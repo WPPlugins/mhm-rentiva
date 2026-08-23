@@ -1,0 +1,290 @@
+[
+  {
+    "version": "6.0.7",
+    "date": "2026-08-17",
+    "type": "patch",
+    "title": "An unused routine that could write WordPress user accounts, removed",
+    "summary": "WordPress.org's fifth review of this plugin found one issue: a batch customer-update method in the customer performance helper wrote WordPress user accounts behind the blanket edit_users capability, without asking whether the caller may edit that particular account or whether the account was one this plugin manages. It had no caller anywhere in either edition, and the two tests written for it in an earlier round asserted the blanket-only behaviour was correct -- which is why 1,740 passing tests said nothing about it. The method and its private helper are gone. The defect class was then swept across the whole plugin: eleven places write a user account and each is now recorded with the check that stands beside it, distinguishing the ones that act on an existing account (which owe a per-target check) from the ones that create a new one (which cannot).",
+    "changes": [
+      "Security: removed an unused routine that could write WordPress user accounts. The plugin's customer performance helper carried a batch-update method that changed accounts' display names, e-mail addresses, phone numbers and postal addresses after checking only that the caller may edit users in general -- never that they may edit that particular account, nor that the account was one this plugin manages. Nothing in this plugin called it, in this release or any earlier one, and there is no screen or address through which it could be reached; it was removed rather than repaired, because unreachable code that writes user accounts should not ship at all. The two places that do edit an existing customer -- the customer edit screen and the delete route -- already asked that per-account question beside the write, and still do. Adding a customer is a different case: it creates the account, so there is no existing account for such a question to be about, and it is gated on the permission WordPress itself requires to create a user.",
+      "Internal: added a development-time inventory of every place in the plugin that creates, updates or deletes a WordPress user account, or changes a role. The existing audit script starts from registered handlers and walks inward, so a service method no handler reaches was invisible to it -- which is exactly how this defect survived the previous round's sweep. The new check starts from the write itself, which a tokenizer cannot miss, and fails when a write appears that nobody has justified. It ships with neither the plugin nor the release package."
+    ]
+  },
+  {
+    "version": "6.0.6",
+    "date": "2026-08-16",
+    "type": "patch",
+    "title": "Vehicles you had not published appearing on public pages, and a calendar that published the bookings behind each day",
+    "summary": "A fourth independent review, of the 6.0.5 package, found two high-severity defects and three smaller ones. Sweeping each defect across the whole plugin rather than fixing only the reported line turned up five more instances the review had not sampled. The common thread is the public side of the plugin: pages and addresses anyone can reach were answering with more than they should -- vehicles that were still drafts, the booking records behind a day in the availability calendar, and as much work as the caller cared to ask for.",
+    "changes": [
+      "Fixed: vehicles you had not published could be shown to visitors. The availability calendar chose its default vehicle from a list that deliberately included drafts and private vehicles, its vehicle switcher offered that same list, and the three addresses the calendar and the vehicle details page call for their data checked only that the ID named a vehicle -- never that it was published. One of those is the address the calendar calls every time you change month, and it answered a draft ID with that vehicle's day-by-day occupancy and its daily prices. A vehicle you were still preparing, or had taken off the site on purpose, could therefore be picked in the calendar and have its details, availability and prices read by anyone. All five now require a published vehicle. The booking form's own availability and price addresses still answer for an unpublished vehicle; that is recorded and will follow.",
+      "Fixed: the public availability calendar published the booking records behind each day. Every day in the data it hands to the browser carried the bookings covering it -- each one's record number, its title and whether it had been paid -- and the calendar's own markup printed those titles into the day's tooltip and into a label on each mark. None of it required logging in; viewing the page was enough to read which of your bookings were unpaid and what their record numbers were. A day now publishes its state and how many bookings cover it, and nothing else; the records stay on the server, where the state is worked out.",
+      "Fixed: the address the calendar calls for its data accepted a request for any number of months. That address answers without logging in, and the number decides how many days the server walks through twice as well as what it files the result under -- so a single request could ask for a span of years and be served. It is now capped at twelve months, far beyond the one to three the calendar itself ever asks for. A malformed start month sent to the same address also failed with a fatal error on PHP 8 instead of being refused; it now falls back to the current month.",
+      "Fixed: the testimonials slider ran three unbounded database reads on every public page it appeared on. Two asked for every matching record and the third for every matching comment, and the code then kept the first five. On a site with a few thousand reviews that is a few thousand records loaded to display five of them. Each read is now bounded, and the total shown is taken from the count the database already reports rather than by loading every matching record and counting them in PHP.",
+      "Fixed: the address that loads more customer reviews published each reviewer's e-mail address. Every review it returned carried an e-mail -- taken from the booking, or from the comment the visitor left -- in a field nothing on the page has ever displayed. The addresses were therefore never visible on screen, but they were in the response, and that address answers without anyone logging in. The field is gone from both sources.",
+      "Fixed: reviews of a vehicle you had taken off the site were still shown publicly, and still named it. The reviews slider read comments without regard to whether the vehicle they belong to is published, and the address that lists one vehicle's reviews checked what kind of content the ID named but not whether it was published. Both now require a published vehicle, and the total behind \"load more\" counts the same reviews the list shows rather than more. That address was also unbounded -- it returned every approved review on a vehicle, however many there were -- and is now capped at fifty per read.",
+      "Fixed: four places worked out which WooCommerce order a booking belongs to, and they disagreed with each other. Four different fields have carried that link over this plugin's life and two of them are still written; the bookings list left out the one current checkouts write, and the WooCommerce bridge read two of them in the opposite order to everywhere else. The same booking could therefore show its order on one screen and appear to have none on another. All four now use a single shared lookup.",
+      "Internal: three addresses that answer with JSON wrapped their reply in an error handler that also caught the signal WordPress raises to end a request, and then appended a second, contradictory reply after the first. The browser acted on the first reply, so the effect was not visible, but it made those addresses impossible to test properly -- the first test written for the calendar's limits could not read its own response. These three are corrected; the same shape remains in ten other places and is recorded to be dealt with."
+    ]
+  },
+  {
+    "version": "6.0.5",
+    "date": "2026-08-16",
+    "type": "patch",
+    "title": "Bookings that reported success without being saved, and a double-booking guard that covered only one of the two ways to book",
+    "summary": "A third independent review, of the 6.0.4 package, found two high-severity defects and four smaller ones. Sweeping each defect across the whole plugin rather than fixing only the reported line turned up three more instances the review had not sampled. The common thread: WordPress reports a failed save as the number zero, and code that only checked for an error object read that zero as success -- so a booking, a contact message or a log entry could fail to save while everyone was told it had worked.",
+    "changes": [
+      "Fixed: two staff members creating a manual booking at the same moment could both book the same vehicle for the same dates. The availability check and the saving of the booking were two separate steps with nothing holding the vehicle in between, so both could see \"free\" and both could save. This is the same defect fixed on the customer checkout path in 6.0.3; the plugin already had the mechanism, but only the customer path used it. The check and the save on the manual path are now one indivisible step, and a booking taken in that instant is refused with a clear message instead of being written.",
+      "Fixed: a booking that failed to save told you it had been created. When WordPress cannot save a record it answers with the number zero rather than an error, and the check here only recognised an error -- so a failed save carried straight on to the success message, and the screen offered a link to edit a booking that did not exist. The same mistake was in five other places: a WooCommerce order could complete with no booking attached and nothing written to the log; a contact message could report \"sent successfully\" to the visitor and e-mail you a copy while nothing was stored for you to answer; and the setup wizard could report a page it had not created. All of them now recognise a failed save, report it as a failure, and record it.",
+      "Fixed: this plugin's own activity log could write its entries onto your first post. The log took care to ask WordPress for a proper error object when saving failed, then converted that object to a number before looking at it -- and converting an object to a number in PHP yields 1. A failed log entry therefore looked like the record with ID 1, which on most sites is a real post, and the log's details were written onto it as hidden fields. Nothing was visibly changed on the post itself, but it was being written to. The failure is now recognised before the conversion.",
+      "Fixed: a manual booking that was refused still created the customer's account. On the manual booking screen, choosing \"new customer\" created the WordPress account before the vehicle's availability was checked, so a booking refused for a full or unavailable vehicle left a real account behind. Worse, retrying with corrected dates was then refused as well, because the e-mail address was now already registered -- to an account the operator had never knowingly created. The account is now created only once the vehicle is known to be free.",
+      "Fixed: the address a visitor appears to come from could be chosen by the visitor. Three separate places worked out the client's IP by trusting headers such as X-Forwarded-For and CF-Connecting-IP, which any caller can set to any value. Two of them fed the limits that stop a form or a public endpoint being hammered -- so changing the header on each request gave a fresh allowance and the limit never engaged -- and the third fed this plugin's own security log, meaning an attacker could record someone else's address against their own requests. All three now use the actual connection address. A site genuinely behind Cloudflare or a load balancer can re-enable specific headers with the mhmrentiva_trusted_proxy_ip_headers filter.",
+      "Fixed: the counters behind those limits could undercount exactly when they mattered. Each request read the counter, added one and wrote it back, so requests arriving together read the same value and wrote the same increment -- many hits could advance the counter by one. Where your site has a persistent object cache (Redis or Memcached) the counter now uses that cache's own atomic increment. Sites without one keep the previous storage, which still limits correctly request by request.",
+      "Fixed: a file attached to the contact form was stored under a name derived from the visitor's own filename, in the folder your site serves to anyone. Attachments are now stored under an unguessable random name. The form's submission limit was also left at a value raised for testing (50 submissions per five minutes) and is now 5.",
+      "Fixed: the manual booking screen never explained the weekend surcharge. It printed \"Daily Price: 2800\" beside \"Vehicle Total: 6720\" for a two-day booking, leaving whoever takes the booking to work out where the other 1120 came from -- it is the weekend rate, which this plugin charges for every Saturday and Sunday in the rental (Settings > Vehicles). The breakdown now shows the surcharge and how many weekend days it covers, the same way the customer-facing booking form already did.",
+      "Fixed: on the manual booking screen, a price worked out for one set of dates could stay on screen beneath another. Change the dates to a range the vehicle is already booked for, and the calculation is refused -- but the previous total remained in place, looking like the answer for the dates now shown, and the \"Create Booking\" button stayed available. The stored booking was never wrong, because the price is always recalculated on the server from the submitted dates and nothing the browser sends is trusted; the risk was the figure being quoted to the customer. A refused calculation now clears the breakdown and hides the button until a valid price is calculated."
+    ]
+  },
+  {
+    "version": "6.0.4",
+    "date": "2026-08-16",
+    "type": "patch",
+    "title": "Refunds that never reached the gateway, cancellations nobody could make, and a reset that deleted your own pages",
+    "summary": "A second independent review, of the 6.0.3 package, found one critical and two high-severity defects plus three of medium severity. The refund button reported success without ever contacting the payment gateway; customers could never cancel their own bookings because the ownership check read a field nothing writes; and resetting the shortcode pages permanently deleted pages the site owner had written. All six are fixed here.",
+    "changes": [
+      "Fixed: the \"process refund\" button on the deposit management screen never refunded any money. It worked out how much was owed back under your cancellation policy, marked the booking refunded and reported \"Refund completed successfully\" -- but it never asked WooCommerce or the payment gateway to send anything. A refund could therefore look done, in the booking and on screen, while the customer was never paid. The button now goes through the plugin's refund service, which contacts the gateway and checks the result: nothing is marked refunded unless money actually moved, and a failure is reported as a failure. If you have marked bookings refunded on this screen, check them against your gateway's own records.",
+      "Fixed: customers could not cancel their own bookings. The permission check read the booking's owner from a field nothing has ever written, so it always came back empty and every customer was refused -- the cancel action and the \"can this be cancelled\" test the interface uses both failed the same way. Ownership is now read from the field the booking actually stores. It failed closed, so nobody could cancel anybody else's booking either.",
+      "Fixed: \"reset shortcode pages\" could permanently delete pages you wrote yourself. It looked up each shortcode's page by searching every published page for that shortcode, then force-deleted what it found -- bypassing the trash. A page of your own that happened to contain a Rentiva shortcode was an equally valid match. Both the reset and the single-page delete now act only on pages this plugin created.",
+      "Fixed: settling the remaining payment could mark a booking completed while the customer still had the car. Only the drop-off date was considered, not the time, so a rental due back at 18:00 counted as finished from midnight that morning. The drop-off time is now taken into account, and a booking with no time recorded is treated as running until the end of its last day rather than from its start. The same correction is applied where a WooCommerce order completes a booking.",
+      "Fixed: the Customers screen listed almost every account on your site -- administrators, editors, subscribers and accounts belonging to other plugins -- as though they were customers, and counted them in the totals and pagination. It now lists only genuine customers, using the same definition the customer detail, delete and export actions already used. This is the narrowing announced as pending in 6.0.2.",
+      "Added: the plugin now checks at startup that PHP's mbstring extension is available and shows a clear notice if it is not, instead of failing later with a fatal error -- including on the customer-facing review form.",
+      "Fixed: sending a contact form with no attachment raised a PHP warning on every submission, because the attachment list was only created when a file was present. The mail was still delivered; only sites running WordPress in debug mode would have seen it recorded."
+    ]
+  },
+  {
+    "version": "6.0.3",
+    "date": "2026-08-15",
+    "type": "patch",
+    "title": "Booking and payment integrity fixes found by an independent code review",
+    "summary": "An independent review of the 6.0.2 package found that the guard against double-booking never actually held its database lock, that uploaded payment receipts sat at guessable public addresses, and that a remaining-payment link requested twice could create two orders. All three are fixed here, together with a review form that accepted any content ID as a vehicle and a payment-type response that always reported zero.",
+    "changes": [
+      "Fixed: two customers checking out at the same moment could both book the same vehicle for the same dates. The check meant to prevent this asked the database to hold the vehicle's records while the booking was written, but never opened the transaction that makes such a hold last -- so the database let go of it immediately, before the booking was created. Both checkouts could read \"available\" and both could write a booking. The check and the booking are now one indivisible step; when a conflict is found the WooCommerce order is cancelled exactly as before. A site where two people rarely start checkout in the same second was unlikely to have hit this, but nothing prevented it.",
+      "Fixed: an uploaded payment receipt was stored under a name taken from the customer's own file, in the folder your site serves directly to visitors. Marking the upload \"private\" keeps it out of WordPress's media listings but puts nothing in front of the file itself, so anyone who guessed the address could open it. Receipts are now stored under an unguessable random name and handed out through an address that checks who is asking -- the customer the booking belongs to, or your staff. Receipts uploaded by earlier versions keep their existing names; re-upload one if you want it renamed.",
+      "Fixed: asking for a remaining-payment link twice in quick succession -- a double click, two open tabs -- could create two separate WooCommerce orders for the same outstanding amount, leaving one of them unpaid and unaccounted for. The lookup and the creation are now a single step, so a second request hands back the order the first one made.",
+      "Fixed: the review form accepted whatever content ID the browser sent it without checking that it was a vehicle, so a review could be attached to a blog post or a page -- which would then also carry this plugin's rating figures. A review is now refused unless its target really is a vehicle.",
+      "Fixed: switching between deposit and full payment answered the browser with an amount of zero on every successful switch, because the figure was worked out into a value nothing ever read. The cart itself was always correct and customers were charged the right amount; only the reported number was wrong. It now reports the cart total."
+    ]
+  },
+  {
+    "version": "6.0.1",
+    "date": "2026-08-04",
+    "type": "patch",
+    "title": "Cleanup release: an old core-table index subsystem removed, and a set of quietly broken things repaired",
+    "summary": "A housekeeping and bug-fix release. The subsystem that used to add custom indexes to WordPress's own core tables is removed and cleaned up automatically, and a dead-code sweep removed a dozen unreachable admin endpoints. The rest is repair work on things that were broken without saying so: favourite and compare buttons that did nothing on block-built pages, seasonal pricing multipliers and four logging settings that no screen could reach, a duplicated daily log-purge job, a broken placeholder image on the customer account screens, and several JavaScript errors that silently killed confirmation messages.",
+    "changes": [
+      "Removed: this plugin used to create up to 20 custom indexes on WordPress's own core tables (wp_posts, wp_postmeta, wp_usermeta) to speed up its own queries. Those tables are shared with every other plugin and theme, and there was no reliable way to know it stayed safe to keep adding to them, so that subsystem has been removed. A one-time cleanup migration drops the old indexes automatically the first time you open the admin after updating; the plugin's own tables are unaffected and no data changes. If your database user is not permitted to drop indexes, the cleanup now stops after three attempts and records which ones it could not remove, instead of retrying on every admin request indefinitely.",
+      "Fixed: submitting a new review through the rating form raised seven PHP warnings and a deprecation notice every time, which any site running WordPress in debug mode wrote to its error log. The cause was that the review was handed to WordPress without the three comment author fields WordPress reads before filling in its own defaults. One consequence was visible without debug mode: a review left by a logged-in customer was stored with no name and no e-mail address on it, so it appeared unattributed in the review list and WordPress's own Tools -> Export/Erase Personal Data could not match it. New reviews now carry the display name, e-mail address and website address from the reviewer's profile, exactly as WordPress's own comment form stores them. Reviews saved by earlier versions are not changed.",
+      "Fixed: on pages built with this plugin's blocks rather than its shortcodes, the favourite and compare buttons did nothing when clicked. They appeared, they showed the correct saved state, and the browser console stayed clean -- the script that handles the click was simply never loaded on those pages. Pages built with shortcodes were never affected.",
+      "Added: seasonal pricing multipliers can now be configured, and switched on. Neither was possible before. The screen that renders the multipliers had no way in, and the setting that applies them had no control anywhere in the admin -- with nothing able to turn it on, the multipliers sat in the database and never reached a price. Both now live on Settings > Vehicle Management, under \"Vehicle Pricing Settings\". The switch defaults to off, so pricing is unchanged unless you turn it on.",
+      "Fixed: four logging settings -- Log Level, Debug Mode, Auto Cleanup Logs and Log Retention (Days) -- had no screen left to appear on, so nobody could see or change them, while the plugin went on reading them. They are back on Settings > System & Performance, under \"Logs & Debugging\".",
+      "Removed: two separate daily jobs were deleting old log entries, and their built-in defaults contradicted each other -- with no setting saved, one treated automatic cleanup as on and the other as off. The redundant job is gone, along with the single unbounded delete it ran, and any copy still scheduled on your site is now cancelled automatically. What remains is the job that honours your Auto Cleanup Logs and Log Retention settings and deletes in small batches.",
+      "Fixed: filtering the vehicle list by \"Featured\" silently cancelled the separate \"active vehicles only\" filter, so an inactive vehicle could appear in a featured-only view. Both filters now combine correctly.",
+      "Fixed: a vehicle with no featured image rendered a broken image nearly everywhere it appeared -- the vehicle grid, list, search results, featured-vehicles and favourites cards, the vehicle detail page, the booking form's selected-vehicle summary and the alternative-vehicle suggestions it offers when your dates are taken, and the My Account bookings list and booking detail. There were two separate causes: the two account screens pointed at a placeholder file that has never been part of this plugin, and everywhere else the built-in fallback was an image embedded directly in the page address, which WordPress's own URL escaping strips out before it reaches the browser -- leaving an empty image behind. This release ships a real placeholder image and points every one of those places at it.",
+      "Fixed: the vehicle add-on price breakdown printed its own HTML as visible text instead of rendering it, and prefixed its total with the three-letter currency code (\"USD1,234.56\") instead of the currency symbol you configured.",
+      "Fixed: adding a custom feature, equipment item or detail on the vehicle edit screen threw a JavaScript error into the browser console every time, because the last thing the script did was call a function that does not exist anywhere in the plugin. The item itself was added and saved correctly -- the error fired after the work was finished, with nothing left to interrupt -- so what you actually got was a console full of errors, not a failed add. Re-ordering existing items by dragging was never affected and is unchanged.",
+      "Fixed: adding or removing a vehicle from your favourites showed no confirmation message at all -- the script referred to a variable that was never defined and stopped there. The message now appears, and says which of the two actions happened.",
+      "Fixed: every dialog on the notification-templates screen -- Send Test Email, Edit Template, and their fields and buttons -- appeared in English on every site regardless of language, because its translations were never passed to the script.",
+      "Fixed: on the vehicle edit screen, one script was being registered twice under two different handles carrying two different sets of data; depending on load order, one registration could silently overwrite data the other needed. It is now registered once.",
+      "Fixed: several screens ran the notification (toast) script without declaring that it depends on its support library, so on those screens WordPress never loaded the library and every success and error message failed to appear. The dependency is now declared everywhere it is used.",
+      "Fixed: the \"Duplicate\" action shown in the add-ons list did nothing when clicked; it has been removed.",
+      "Removed: a dozen admin-ajax endpoints and several settings screens that had no menu entry, button or working caller anywhere in the admin. All were unreachable dead code; nothing you could previously do in the admin is affected.",
+      "Internal: several vehicle-list, search and bookings-by-date queries now name their sort clauses explicitly instead of using a shorthand that made WordPress build a second, redundant table join. The bookings-by-date query loses that extra join; the others return exactly the same rows in the same order as before, and every rewrite was locked by a test written and run against the old code first.",
+      "Internal: a seasonal multiplier stored in a malformed shape could crash the public booking form. The booking form now skips an unusable season instead, and the settings screen will no longer store one.",
+      "Internal: the plugin's full automated test suite -- unit tests plus WordPress integration tests -- passes with zero failures on this release."
+    ],
+    "notice": "No action required. An automatic one-time migration removes some internal database indexes the first time you open the admin after updating, and nothing else changes unless you turn on the new seasonal-pricing master switch. If you build pages with this plugin's blocks, this release repairs the favourite and compare buttons on them."
+  },
+  {
+    "version": "6.0.0",
+    "date": "2026-08-02",
+    "type": "major",
+    "title": "One consistent prefix: every identifier moved, your data migrates automatically",
+    "summary": "A major release. Every identifier this plugin registers moved to a single consistent prefix, and your existing data is carried to the new names automatically the first time you open the admin after updating. You do not need to do anything -- UNLESS you have custom code that hooks into the plugin or queries its post types, in which case read this before you update.",
+    "changes": [
+      "BREAKING: 113 of the plugin's hooks were renamed. Anything attached to one of them -- a snippet in your theme's functions.php, a code-snippets plugin, a custom integration, bespoke work done for you -- simply stops running after the update. There is no error message and nothing in the log; the customisation just quietly stops happening. (Two further hooks, mhm_rentiva_enable_governance_log and mhm_rentiva_governance_violation, were removed rather than renamed, together with the feature behind them.)",
+      "HOW TO CONVERT YOUR CODE -- apply these in the order given, because the order matters. (1) First, in the older slash-style names, replace every / with _ : mhm_rentiva/testimonials/limit becomes mhm_rentiva_testimonials_limit. (2) Then replace the prefix mhm_rentiva_ with mhmrentiva_ : that name finishes as mhmrentiva_testimonials_limit. (3) Two hooks used a bare mhm_ prefix and follow the same idea: mhm_message_created and mhm_message_status_changed become mhmrentiva_message_created and mhmrentiva_message_status_changed. Doing step 2 before step 1 gives you names that do not exist, because mhm_rentiva_ cannot match a name beginning mhm_rentiva/ -- you would end up with a plausible-looking hook that never fires.",
+      "BREAKING, and easy to miss because it is not one of our hook names: the plugin's post types and taxonomies were renamed too, which changes the WordPress core hooks built from them. save_post_vehicle is now save_post_mhmrentiva_vehicle; the same applies to add_meta_boxes_* and to the manage_*_posts_columns and manage_*_posts_custom_column pairs. If you have code that reacts to a vehicle or booking being saved, this is the line most likely to be affected, and neither rule above will find it. The renames: vehicle to mhmrentiva_vehicle, vehicle_booking to mhmrentiva_booking, vehicle_addon to mhmrentiva_addon, mhm_app_log to mhmrentiva_app_log, mhm_email_log to mhmrentiva_email_log, mhm_contact_message to mhmrentiva_contact; taxonomies vehicle_category to mhmrentiva_vehicle_category, addon_context to mhmrentiva_addon_context, addon_category to mhmrentiva_addon_category.",
+      "The same rename affects any query you wrote by hand. A WP_Query with 'post_type' => 'vehicle', a pre_get_posts handler that checks for it, a get_posts call, a shortcode of your own -- all of these now match nothing, silently, because they ask for a post type that no longer exists under that name. The old names were generic enough (vehicle, vehicle_booking, vehicle_category) that this is worth searching for even if you do not think you wrote any.",
+      "What to search your custom code for before updating: mhm_rentiva (catches both the underscore and slash families), mhm_message_, save_post_vehicle, and the quoted literals 'vehicle', 'vehicle_booking', 'vehicle_addon' and 'vehicle_category'.",
+      "BREAKING: the three Elementor widgets named Featured Vehicles, Vehicles Grid and Vehicles List were renamed internally. Pages you have already built with them are migrated automatically and need no attention; this is listed only because a widget name, like a hook name, is something custom code can refer to.",
+      "Changed: every identifier the plugin registers -- settings, custom post types, taxonomies, database tables, scheduled jobs, and the keys it stores against your posts and users -- now uses a single consistent prefix. Your existing data is moved to the new names by a migration that runs once, automatically, the first time you load the admin after updating. Nothing is deleted and nothing needs re-entering. If you also run the paid add-on, update both at the same time: this version refuses to migrate underneath an older add-on rather than leave your data half-moved.",
+      "Fixed: choosing Semi-Automatic or CVT for a vehicle's transmission, or LPG, CNG or Hydrogen for its fuel type, silently saved a different value than the one selected. The list the editor offered and the list it accepted had drifted apart; they are now the same list.",
+      "Fixed: the plugin's custom fields are now registered on every request rather than only inside the admin, so the sanitising rules that protect them apply everywhere instead of only on admin screens.",
+      "Fixed: uninstalling the free plugin no longer removes the paid add-on's tables, which hold commission ledgers, payout records and the audit trail that signs them.",
+      "Security: the remaining places where the plugin built SQL by hand have been reshaped to use WordPress's prepared-statement API, and the comments explaining each remaining direct query were checked line by line against the query they describe."
+    ],
+    "notice": "Your data migrates automatically and nothing needs re-entering. BUT custom code that hooks into this plugin, or queries its post types, stops working silently: 113 hooks and every post type name were renamed. Before updating, search your code for mhm_rentiva, save_post_vehicle and 'vehicle'. Conversion steps are above. Update the paid add-on at the same time."
+  },
+  {
+    "version": "5.2.4",
+    "date": "2026-07-29",
+    "type": "patch",
+    "title": "Admin menu moved out of the way, and every outbound link documented",
+    "summary": "Two changes aimed at fitting into WordPress rather than competing with it: the plugin's top-level menu no longer sits above Appearance, and the readme now lists the external pages its admin screens link to.",
+    "changes": [
+      "Changed: the plugin's top-level admin menu now sits between Tools and Settings instead of directly above Appearance. Nothing else about the menu changes -- the same screens are in the same order underneath it -- but it no longer pushes past WordPress's own items.",
+      "Docs: the readme's \"External services\" section now lists every page outside your site that the admin screens link to (the documentation site, the issue tracker, wpalemi.com with its terms and privacy pages, this plugin's WordPress.org support forum, the wp-mail-smtp and fluent-smtp plugin pages, and a YouTube channel). The plugin still makes no request to any of them -- these are links a user may click. A build check guards against reintroducing the third-party services earlier versions used (geolocation, CDN fonts and scripts, analytics, Gravatar)."
+    ],
+    "notice": "No action required. If you navigate by muscle memory, the MHM Rentiva menu is now lower down the admin sidebar, just above Settings."
+  },
+  {
+    "version": "5.2.3",
+    "date": "2026-07-29",
+    "type": "patch",
+    "title": "A table definition WordPress could not read",
+    "summary": "The background-job table was created with a statement WordPress's schema updater cannot read, which would have made any later change to that table silently fail to apply. Fixed, and the readme's Privacy section has been corrected and expanded.",
+    "changes": [
+      "Fixed: the background-job table was created with \"CREATE TABLE IF NOT EXISTS\". WordPress reads the words after CREATE TABLE as the table's name, so its schema updater had been tracking a table called \"IF\" — a table it cannot describe, and therefore skipped entirely. The real table was created correctly by the database itself and no data was lost, but any column added to it in a later release would silently never have been applied. Measured on a live database: before the fix a newly added column was ignored; after it, the same column was created. Existing tables are updated in place and no data is touched.",
+      "Docs: the readme's Privacy section has been corrected. It now discloses that every contact-form submission is stored with the sender's name, e-mail, telephone, message and the IP address and browser user-agent it came from, and that those records have no retention setting at all. It also notes that reviews left through the rating form are stored as WordPress comments, so WordPress records the reviewer's IP with them, and describes what the activity log and the e-mail log each hold and how long they keep it, and states that bookings placed through WooCommerce checkout record no IP address. What the plugin stores has not changed; the description of it was incomplete."
+    ],
+    "notice": "No action required. No column is pending for this table, so nothing changes on your site today; the fix is what makes the next schema change to it actually apply."
+  },
+  {
+    "version": "5.2.2",
+    "date": "2026-07-28",
+    "type": "patch",
+    "title": "WooCommerce compatibility, declared and corrected",
+    "summary": "The plugin now answers WooCommerce's compatibility questions instead of leaving them blank, and one piece of order data is written through the order object so it is correct on both storage layouts.",
+    "changes": [
+      "Fixed: the plugin now tells WooCommerce which of its storage features it works with. Without that declaration WooCommerce could not confirm compatibility, and site owners turning on High-Performance Order Storage — the default for new stores since WooCommerce 8.2 — were warned about this plugin by name.",
+      "Fixed: the payment type chosen at checkout was written to order storage in a way that only works on the older layout. It is now written through WooCommerce's own order object, so it lands in the right place whichever storage a store uses. On existing stores the value stays exactly where it has always been; nothing is moved and nothing needs migrating.",
+      "Declared: this plugin is NOT compatible with the block-based cart and checkout, and now says so instead of leaving it unanswered. On a block checkout the payment-type selector, the custom tax row and the return-to-cart link do not appear, and — the part that matters most — the availability check that prevents two customers booking the same vehicle for the same dates does not run. Use the classic checkout with this plugin."
+    ],
+    "notice": "No action required and nothing to migrate. If your store uses the block-based checkout, note the third item: switch to the classic checkout to keep the availability check and the payment-type selector."
+  },
+  {
+    "version": "5.2.1",
+    "date": "2026-07-28",
+    "type": "patch",
+    "title": "Truthful dashboard chart label, and translations that actually ship",
+    "summary": "The dashboard revenue chart was named after something it does not measure, and five admin strings shipped in English despite being translated. Both are fixed, and the translation build that caused the second one is now checked on every push.",
+    "changes": [
+      "Fixed: the dashboard chart was labelled \"Revenue (Last 7 Days)\" but sums the value of bookings CREATED in those days, not rental income earned in them — which is why it could read as empty while the table beside it listed upcoming rentals. It is now \"New Bookings Value (Last 7 Days)\", and the daily series is \"Daily Bookings Value\". The figures themselves are unchanged.",
+      "Fixed: five admin strings were translated but shipped in English, because the React translation catalogues could not be regenerated and the stale ones were four months old. Affects \"Pending Payments\", \"Upcoming Operations\", their empty-state messages, and the notice shown if an admin screen fails to load.",
+      "Removed: eleven translation catalogues belonging to screens and blocks that are no longer part of this plugin. Nothing loaded them.",
+      "Docs: the readme now lists Chart.js among the bundled third-party libraries, with its version, licence and upstream source.",
+      "Internal: the translation-catalogue build is deterministic again, and a continuous-integration check now fails if the shipped catalogues fall out of step with the translation source instead of silently going stale."
+    ],
+    "notice": "No action required. Only wording and translations changed; no figure, setting or stored data is affected."
+  },
+  {
+    "version": "5.2.0",
+    "date": "2026-07-25",
+    "type": "minor",
+    "title": "Security hardening and redesigned admin screens",
+    "summary": "Permission checks now test the specific booking or vehicle a request names rather than a general capability, and plugin-generated markup is filtered as it is printed. The Dashboard and Vehicle Settings screens have been redesigned.",
+    "changes": [
+      "Security: booking, deposit, vehicle-gallery and blocked-date handlers check the caller against the specific record the request names, instead of a general \"can edit content\" capability. On multi-author sites this closes paths where one contributor could act on another contributor’s bookings, galleries or availability.",
+      "Security: saving a booking from the editor now always requires a valid security token; the presence of a form field is no longer accepted in its place.",
+      "Security: the database backup screen exports, restores and deletes only backup tables created by this plugin. Other tables in the database can no longer be named in those requests.",
+      "Security: markup the plugin generates is filtered through an explicit allowlist as it is printed, replacing places that relied on the output having been escaped earlier.",
+      "Removed a booking-status endpoint and the script that called it: neither had an interface and the endpoint performed no action.",
+      "Fixed: the translation catalogue now compiles without errors. Strings containing placeholders such as %days% were mis-flagged as printf formats.",
+      "New: redesigned Dashboard and Vehicle Settings screens. Vehicle Settings opens in the new layout by default; add ?ui=legacy to the page URL to use the previous one for this release.",
+      "Removed the Settings → Security tab. Its seventeen controls — \"Brute Force Protection\", \"SQL Injection Protection\", \"XSS Protection\", \"CSRF Protection\", \"Enable Rate Limiting\" and the IP lists — were not connected to anything: switching them on changed nothing. A control that says a protection is active while nothing enforces it is worse than no control at all, because it gets relied on. The saved values are cleaned up automatically when you update.",
+      "Removed the \"Secure API Access Tokens\" section from Integration settings. It issued keys labelled READ, WRITE and ADMIN, but no part of the plugin ever checked them — a key created there opened nothing. Stored keys are removed when you update. The REST API itself is unchanged and still authenticates normally.",
+      "Removed the Integration settings that were also not wired to anything: token duration, token refresh, API caching, debug output and \"Allow Global CORS\". Rate limiting, which does work, stays.",
+      "Removed the \"Scheduled Notifications\" background job. It ran every hour on a queue that no part of the plugin ever added anything to, and the Cron Monitor reported it as healthy. Booking confirmations, reminders and refund notices are sent by the e-mail system and are unaffected.",
+      "Fixed: choosing \"delete all data on uninstall\" stopped partway through. Removing the plugin left tables, scheduled jobs and taxonomy terms behind even though the setting was on.",
+      "Fixed: the database backups screen could go blank. Any .sql file in the backup folder without a matching database record triggered a fatal error while the list was being built.",
+      "Database backups are now written under your uploads folder instead of directly into wp-content. Backups taken by earlier versions stay listed, restorable and deletable — nothing is moved or lost.",
+      "Fixed: vehicle quick edit accepted values the full vehicle editor rejects. A daily price could be saved as a negative number, which then multiplied into rental totals, and the seat count could be set to zero or above the configured maximum.",
+      "Fixed: the vehicle search request accepted any page size, so a single request could ask the site to render the whole fleet. Search and testimonials now cap the page size at the limit their own settings advertise.",
+      "Internal: temporary cache entries, the user's last-login record, background job names and the JavaScript objects our admin screens read now all carry the plugin's own prefix, so they cannot collide with another plugin storing something under the same name. Caches simply expire and are rebuilt. The last-login value is written under the new name from this version on; the old entry is left untouched, because that name is shared with other plugins and is not ours to delete, and the customer dashboard reads whichever exists.",
+      "Internal: removed around 2,000 lines of code that nothing referenced, including one file that registered database-maintenance commands and one that would have exposed protected vehicle and booking fields over the REST API if it had ever been switched on.",
+      "Removed the \"Add Vehicle\" control from the vehicle comparison. It was connected to nothing: the button had no handler, the endpoints behind it were never registered, and the Elementor switch that claimed to turn it on or off had no effect either way. Selecting a vehicle and pressing the button did nothing at all.",
+      "Fixed: \"Auto Cleanup Logs\" and \"Log Retention (Days)\" were ignored by the daily log purge, which always deleted entries older than thirty days — permanently, not to the trash — even with cleanup switched off or retention set higher. It now reads the settings you actually saved.",
+      "Fixed: saving the Vehicle settings tab silently reset \"Vehicles per page\" and \"Default sort order\" on the Frontend tab, two fields the Vehicle tab does not display.",
+      "Fixed: the dashboard's recent-bookings panel could stay up to twelve hours out of date after a booking changed, because its cache was cleared under a name the cache no longer used.",
+      "Fixed: the customers screen re-ran its full set of queries on every load. Its caching was requesting a cache type that had never been registered, so nothing was ever stored or read.",
+      "Internal: every script and stylesheet the plugin registers now carries its full prefix, so it cannot be displaced by another plugin registering the same short name — WordPress keeps whichever was registered first and discards the other without warning.",
+      "Internal: settings saved from an unrecognised tab are no longer written to the database unchecked."
+    ],
+    "notice": "No action required. Site administrators are unaffected by the permission changes; on sites with editor or author roles, those users can now only act on records they are entitled to."
+  },
+  {
+    "version": "5.1.1",
+    "date": "2026-07-21",
+    "type": "patch",
+    "title": "WordPress.org compliance hardening",
+    "summary": "Internal compliance and code-hygiene pass ahead of the WordPress.org listing. No feature or behaviour change.",
+    "changes": [
+      "Internal: the REST API-key and deposit-management AJAX actions now use the full mhm_rentiva_ prefix, and a duplicate registration of the API-key handlers was removed so each action is handled exactly once.",
+      "Internal: removed a leftover reference to a settings class that is not part of the free plugin, unreachable deposit-calculation code, and developer debug logging from the block-editor and search scripts.",
+      "Internal: the customer privacy controls now render only when their handlers are available (they ship with the paid add-on), so the free plugin shows no non-functional buttons; add-on-only scripts were also removed from the free plugin.",
+      "Docs: the readme describes the bundled shared UI library with neutral wording."
+    ],
+    "notice": "No action required; your settings and data are unaffected."
+  },
+  {
+    "version": "5.1.0",
+    "date": "2026-07-20",
+    "type": "minor",
+    "title": "Security and WordPress.org compliance",
+    "summary": "Security hardening and WordPress.org guideline compliance. The free plugin's features and behaviour are unchanged; this release tightens input, output and capability handling, removes the bundled demo-data tool, and documents the source code.",
+    "changes": [
+      "Security: contact-form attachment paths are resolved through WordPress upload APIs with containment checks, closing a file-path handling issue.",
+      "Security: creating a customer WordPress account now requires the create_users capability, and REST routes are gated on the matching user-management capability.",
+      "Security: additional output escaping, settings array-key sanitization and public query-variable registration across the admin and frontend.",
+      "Changed: testimonial and account avatars now render locally from initials, with no external Gravatar request; the plugin makes no third-party calls.",
+      "Removed: the demo-data seeder and its bundled sample images are no longer part of the plugin.",
+      "Added: a Source code section in the readme documenting the React build and the public repository.",
+      "Internal: the paid add-on now attaches only through neutral WordPress hooks; the free plugin ships no licensing or paid-feature scaffolding."
+    ],
+    "notice": "No action required; your settings and data are unaffected."
+  },
+  {
+    "version": "5.0.2",
+    "date": "2026-07-19",
+    "type": "patch",
+    "title": "WordPress.org compliance hardening",
+    "summary": "Housekeeping for the WordPress.org listing. The plugin's features are unchanged; these are prefix, menu-placement and translation-extraction improvements plus removal of an internal developer tool.",
+    "changes": [
+      "Changed: the admin menu now sits lower in the WordPress menu instead of near the top, so it no longer competes with core items.",
+      "Fixed: about 105 error and status messages were previously not extractable for translation; they are now proper gettext calls and fully translated to Turkish.",
+      "Changed: internal AJAX action names on the Vehicle Settings screen are now plugin-prefixed.",
+      "Removed: a developer-only diagnostics test runner that used to ship with the plugin.",
+      "Internal: prepared-statement queries annotated to silence false-positive scanner warnings; the paid add-on's email templates now ship with the add-on."
+    ],
+    "notice": "No action required; existing settings and data are unaffected."
+  },
+  {
+    "version": "5.0.1",
+    "date": "2026-07-18",
+    "type": "patch",
+    "title": "Export screen fixes (shared bundle) and translation update",
+    "summary": "Fixes to a shared React admin bundle that the separate Rentiva add-on registers. The free plugin has no export screen, so its behaviour is unchanged.",
+    "changes": [
+      "Fixed: the export screen's Export button posted its security nonce under the field name \"nonce\", but the handler verifies with check_admin_referer(), which reads _wpnonce — so every export, CSV included, failed with a \"the link you followed has expired\" error. It is now posted as _wpnonce.",
+      "New: the export history table shows which format (CSV or JSON) each entry was exported as.",
+      "i18n: Turkish translation updated for the new export-screen strings.",
+      "Docs: expanded the README.md and README-tr.md feature overview (GitHub only; neither file ships in the plugin ZIP)."
+    ],
+    "notice": "The free plugin's behaviour is unchanged; no action required."
+  },
+  {
+    "version": "5.0.0",
+    "date": "2026-07-18",
+    "type": "major",
+    "title": "First public WordPress.org release",
+    "summary": "MHM Rentiva's first release on WordPress.org: the complete rental core with no artificial limits, no third-party requests, and full WordPress.org coding-standards compliance. Every screen works exactly as before — this release changes how the plugin is packaged and loaded, not what it does.",
+    "changes": [
+      "New: First public release on WordPress.org — fleet management, availability, bookings, customers, WooCommerce payments, email notifications and the customer account pages, with no vehicle, booking or listing caps, no feature timers and no locked screens.",
+      "Compliance: the plugin makes no third-party requests at all — the webfont is bundled and served from your own site, and there are no geolocation, analytics or CDN calls.",
+      "Compliance: every admin and front-end script and style now loads through the WordPress asset system (wp_enqueue) instead of inline <script>/<style> blocks, with no change to how any screen looks or behaves.",
+      "Security: the separate add-on's features now attach only through the free plugin's neutral extension points, closing paths where they could otherwise run unintentionally.",
+      "16 shortcodes, 16 Gutenberg blocks and 17 Elementor widgets share a single renderer (Render Parity) so all three produce identical output. Ships with a full Turkish translation."
+    ],
+    "notice": "First WordPress.org release. If you are upgrading from a pre-release build, no action is required."
+  }
+]

@@ -1,0 +1,522 @@
+<?php
+declare(strict_types=1);
+
+namespace MHMRentiva\Admin\PostTypes\Maintenance;
+
+if (! defined('ABSPATH')) {
+	exit;
+}
+
+
+
+// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Bounded application queries are intentional in this module.
+
+
+
+use MHMRentiva\Admin\PostTypes\Logs\AdvancedLogger;
+use MHMRentiva\Admin\Booking\Core\Status;
+use WP_Query;
+use Exception;
+
+
+
+final class AutoCancel {
+
+
+
+	public const EVENT    = 'mhmrentiva_auto_cancel_event';
+	public const SCHEDULE = 'mhmrentiva_5min'; // Changed to 5min to match DatabaseInitialization
+
+	public static function register(): void
+	{
+		// Add custom schedules - register immediately so it's available when wp_schedule_event is called
+		// The filter is lazy-loaded, so it will be applied when wp_get_schedules() is called
+		// Use priority 1 to ensure it's registered before other plugins
+		add_filter('cron_schedules', array( self::class, 'schedules' ), 1);
+
+		// Also ensure it's registered on plugins_loaded if not already
+		if (! did_action('plugins_loaded')) {
+			add_action(
+				'plugins_loaded',
+				function () {
+					add_filter('cron_schedules', array( self::class, 'schedules' ), 1);
+				},
+				1
+			);
+		}
+
+		// Schedule event if not scheduled
+		add_action('init', array( self::class, 'maybe_schedule' ), 100);
+
+		// Hook runner
+		add_action(self::EVENT, array( self::class, 'run' ));
+	}
+
+	public static function schedules(array $schedules): array
+	{
+		if (! isset($schedules['mhmrentiva_5min'])) {
+			$schedules['mhmrentiva_5min'] = array(
+				'interval' => 300, // 5 min
+				'display'  => __('Every 5 Minutes (Rentiva)', 'mhm-rentiva'),
+			);
+		}
+
+		if (! isset($schedules['mhmrentiva_15min'])) {
+			$schedules['mhmrentiva_15min'] = array(
+				'interval' => 900, // 15 min
+				'display'  => __('Every 15 Minutes (Rentiva)', 'mhm-rentiva'),
+			);
+		}
+
+		return $schedules;
+	}
+
+	public static function maybe_schedule(): void
+	{
+		// Ensure schedule filter is applied before checking schedules
+		add_filter('cron_schedules', array( self::class, 'schedules' ), 1);
+
+		// Get schedules (this will trigger the filter)
+		$schedules = wp_get_schedules();
+
+		if (! isset($schedules[ self::SCHEDULE ])) {
+			AdvancedLogger::warning('Custom schedule not found', array(
+				'schedule'  => self::SCHEDULE,
+				'available' => array_keys($schedules),
+			));
+			return;
+		}
+
+		// If already scheduled, check if it's using the correct schedule
+		$next_scheduled = wp_next_scheduled(self::EVENT);
+		if ($next_scheduled) {
+			// FIX: Check for timezone issue (UTC vs Local)
+			// If the event is scheduled far in the future (> 10 mins), it's likely using Local Time (UTC+3)
+			// WP-Cron runs on UTC, so this would delay execution by 3 hours.
+			if ($next_scheduled > ( time() + 600 )) {
+				AdvancedLogger::warning('Timezone mismatch detected (Event > 10min in future). Unscheduling to fix.');
+				wp_unschedule_event($next_scheduled, self::EVENT);
+				$next_scheduled = false;
+			} else {
+				$current_schedule = wp_get_schedule(self::EVENT);
+				// If schedule is wrong, unschedule and reschedule
+				if ($current_schedule !== self::SCHEDULE) {
+					wp_unschedule_event($next_scheduled, self::EVENT);
+					$next_scheduled = false; // Force reschedule
+				} else {
+					// Verify the schedule is still valid
+					$verify_schedule = wp_get_schedule(self::EVENT);
+					if ($verify_schedule === self::SCHEDULE) {
+						return; // Already scheduled correctly
+					}
+					// Schedule is invalid, unschedule it
+					wp_unschedule_event($next_scheduled, self::EVENT);
+					$next_scheduled = false;
+				}
+			}
+		}
+
+		// Double-check schedule exists before scheduling
+		// Force filter application by calling wp_get_schedules() multiple times
+		$schedules = wp_get_schedules();
+		if (! isset($schedules[ self::SCHEDULE ])) {
+			AdvancedLogger::error('Schedule not available when attempting to schedule event', array(
+				'schedule'  => self::SCHEDULE,
+				'available' => array_keys($schedules),
+			));
+			return;
+		}
+
+		// Verify schedule details
+		$schedule_info = $schedules[ self::SCHEDULE ];
+		if (! isset($schedule_info['interval']) || $schedule_info['interval'] !== 300) {
+			AdvancedLogger::error('Schedule has incorrect interval', array(
+				'schedule' => self::SCHEDULE,
+				'interval' => $schedule_info['interval'] ?? 'missing',
+			));
+			return;
+		}
+
+		// Use direct cron array manipulation to avoid WordPress's schedule validation
+		// This bypasses the invalid_schedule error that occurs when wp_schedule_event()
+		// checks the schedule before the filter is applied
+		self::direct_schedule_event();
+	}
+
+	public static function run(): void
+	{
+		// Read from unified settings array
+		$enabled = (string) \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_booking_auto_cancel_enabled', '0') === '1';
+
+		if (! $enabled) {
+			return;
+		}
+
+		// Use Booking Management setting: payment deadline minutes
+		$minutes = (int) \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_booking_payment_deadline_minutes', 30); // Default 30 min
+		if ($minutes < 5) {
+			$minutes = 5; // Minimum 5 minutes
+		}
+
+		// Reasonable batch limit
+		$limit = 50;
+
+		// 1. Get current UTC timestamp
+		$current_utc_ts = time();
+
+		// 2. Subtract deadline minutes (Minutes -> Seconds)
+		$deadline_ts = $current_utc_ts - ( $minutes * 60 );
+
+		// 3. Convert to MySQL format (Local time)
+		// wp_date will automatically apply the site's timezone setting to the standard UTC timestamp
+		$deadline_str = wp_date('Y-m-d H:i:s', $deadline_ts);
+
+		// Find unpaid bookings created before the time limit
+		$q = new WP_Query(
+			array(
+				'post_type'      => 'mhmrentiva_booking',
+				'post_status'    => 'any', // Check all statuses to be safe, filter later
+				'fields'         => 'ids',
+				'posts_per_page' => $limit,
+				'no_found_rows'  => true,
+				'date_query'     => array(
+					array(
+						'column'    => 'post_date',
+						'before'    => $deadline_str, // "Older than this local time"
+						'inclusive' => true,
+					),
+				),
+				'meta_query'     => array(
+					'relation' => 'AND',
+					array(
+						'key'     => '_mhmrentiva_payment_status',
+						'value'   => array( 'pending', 'pending_payment' ),
+						'compare' => 'IN',
+					),
+					array(
+						'key'     => '_mhmrentiva_status',
+						'value'   => array( 'pending', 'pending_payment' ), // Also check booking status
+						'compare' => 'IN',
+					),
+				),
+			)
+		);
+
+		if (! $q->have_posts()) {
+			return;
+		}
+
+		foreach ($q->posts as $bid) {
+			self::cancel_booking_with_orders(
+				(int) $bid,
+				'Payment deadline expired (' . $minutes . ' minutes)'
+			);
+		}
+		wp_reset_postdata();
+
+		// Second sweep: bookings whose pickup_date is already in the past but
+		// were never paid. These escape the deadline-based sweep when the
+		// payment_deadline_minutes setting was changed, when meta keys were
+		// missing on legacy bookings, or when cron was offline at the time.
+		self::sweep_past_pickup_unpaid();
+	}
+
+	/**
+	 * Sweep bookings whose pickup_date is in the past but payment_status is
+	 * still pending. Idempotent — re-running is safe.
+	 *
+	 * @param int $limit Maximum bookings to process per run.
+	 * @return int Number of bookings cancelled in this sweep.
+	 */
+	private static function sweep_past_pickup_unpaid( int $limit = 50 ): int {
+		$today = wp_date( 'Y-m-d' );
+		$q     = new WP_Query(array(
+			'post_type'      => 'mhmrentiva_booking',
+			'post_status'    => 'any',
+			'fields'         => 'ids',
+			'posts_per_page' => $limit,
+			'no_found_rows'  => true,
+			'meta_query'     => array(
+				'relation' => 'AND',
+				array(
+					'key'     => '_mhmrentiva_pickup_date',
+					'value'   => $today,
+					'compare' => '<',
+					'type'    => 'DATE',
+				),
+				array(
+					'key'     => '_mhmrentiva_payment_status',
+					'value'   => array( 'paid', 'completed', 'refunded', 'cancelled' ),
+					'compare' => 'NOT IN',
+				),
+				array(
+					'key'     => '_mhmrentiva_status',
+					'value'   => array( 'cancelled', 'refunded' ),
+					'compare' => 'NOT IN',
+				),
+			),
+		));
+
+		$count = 0;
+		foreach ( $q->posts as $bid ) {
+			self::cancel_booking_with_orders( (int) $bid, 'Pickup date passed without payment' );
+			++$count;
+		}
+		wp_reset_postdata();
+		return $count;
+	}
+
+	/**
+	 * Centralised cancellation for a single booking: updates booking meta,
+	 * sends notification email, cancels both linked WC orders (deposit +
+	 * remaining), clears availability cache and fires the
+	 * `mhmrentiva_booking_auto_cancelled` action.
+	 *
+	 * Used by both cron sweeps and backfill helpers so the cancellation
+	 * side-effects stay identical.
+	 *
+	 * @param int    $bid    Booking post ID.
+	 * @param string $reason Human-readable reason persisted on the booking.
+	 */
+	private static function cancel_booking_with_orders( int $bid, string $reason ): void {
+		try {
+			$new_status = 'cancelled';
+			update_post_meta($bid, '_mhmrentiva_status', $new_status);
+			update_post_meta($bid, '_mhmrentiva_payment_status', 'cancelled');
+			update_post_meta($bid, '_mhmrentiva_auto_cancelled', current_time('timestamp'));
+			update_post_meta($bid, '_mhmrentiva_auto_cancelled_reason', $reason);
+
+			if (class_exists('\MHMRentiva\Helpers\NotificationHelper')) {
+				\MHMRentiva\Helpers\NotificationHelper::send_auto_cancel_email($bid);
+			}
+
+			// Cancel both WooCommerce orders (deposit + remaining) if present.
+			// Lookup chain mirrors ReportRepository / RemainingPaymentHandler —
+			// historical key drift left several aliases in production data.
+			$wc_orders_to_cancel = array_filter(array(
+				(int) ( get_post_meta($bid, '_mhmrentiva_woocommerce_order_id', true)
+					?: get_post_meta($bid, '_mhmrentiva_wc_order_id', true)
+					?: get_post_meta($bid, '_mhmrentiva_order_id', true)
+					?: get_post_meta($bid, '_mhmrentiva_booking_order_id', true) ),
+				(int) get_post_meta($bid, '_mhmrentiva_remaining_order_id', true),
+			));
+
+			if ($wc_orders_to_cancel && function_exists('wc_get_order')) {
+				foreach (array_unique($wc_orders_to_cancel) as $oid) {
+					$order = call_user_func('\wc_get_order', $oid);
+					if ($order && $order->has_status(array( 'pending', 'on-hold', 'failed', 'processing' ))) {
+						$order->update_status('cancelled', __('Reservation time expired.', 'mhm-rentiva'));
+					}
+				}
+			}
+
+			$vehicle_id = (int) get_post_meta($bid, '_mhmrentiva_vehicle_id', true);
+			if ($vehicle_id && class_exists('MHMRentiva\Admin\Booking\Helpers\Cache')) {
+				\MHMRentiva\Admin\Booking\Helpers\Cache::invalidateVehicle($vehicle_id);
+			}
+
+			if (class_exists(AdvancedLogger::class)) {
+				AdvancedLogger::info(
+					"Booking #$bid auto-cancelled.",
+					array(
+						'booking_id' => $bid,
+						'reason'     => $reason,
+					),
+					'system'
+				);
+			}
+
+			do_action('mhmrentiva_booking_auto_cancelled', $bid, $new_status);
+		} catch (\Throwable $e) {
+			// Routed to the plugin's own logger instead of the site's PHP error
+			// log, so the record is visible in the admin Logs screen and a
+			// distributed plugin does not write to a file the owner never opted into.
+			if (class_exists(\MHMRentiva\Admin\PostTypes\Logs\AdvancedLogger::class)) {
+				\MHMRentiva\Admin\PostTypes\Logs\AdvancedLogger::warning(
+					'Auto-cancel skipped a booking',
+					array(
+						'booking_id' => $bid,
+						'error'      => $e->getMessage(),
+					),
+					\MHMRentiva\Admin\PostTypes\Logs\AdvancedLogger::CATEGORY_SYSTEM
+				);
+			}
+		}
+	}
+
+	/**
+	 * One-time backfill: cancel WC orders left in pending/on-hold for bookings
+	 * that were already auto-cancelled (or whose status is `cancelled`) but
+	 * whose WC order was never synced. Handles the historical key-drift bug
+	 * where AutoCancel only checked the wrong meta key.
+	 *
+	 * Idempotent — re-running is safe; only touches orders still in pending
+	 * statuses.
+	 *
+	 * Usage:
+	 *   wp eval 'echo MHMRentiva\Admin\PostTypes\Maintenance\AutoCancel::sync_orphan_wc_orders();'
+	 *
+	 * @return array{checked: int, cancelled: int, skipped: int}
+	 */
+	public static function sync_orphan_wc_orders(): array
+	{
+		$checked   = 0;
+		$cancelled = 0;
+		$skipped   = 0;
+
+		if (! function_exists('wc_get_order')) {
+			return compact('checked', 'cancelled', 'skipped');
+		}
+
+		$q = new \WP_Query(array(
+			'post_type'      => 'mhmrentiva_booking',
+			'posts_per_page' => -1,
+			'post_status'    => 'any',
+			'fields'         => 'ids',
+			'no_found_rows'  => true,
+			'meta_query'     => array(
+				'relation' => 'OR',
+				array(
+					'key'     => '_mhmrentiva_status',
+					'value'   => 'cancelled',
+					'compare' => '=',
+				),
+				array(
+					'key'     => '_mhmrentiva_auto_cancelled',
+					'compare' => 'EXISTS',
+				),
+			),
+		));
+
+		foreach ($q->posts as $bid) {
+			++$checked;
+			$bid = (int) $bid;
+
+			$candidate_ids = array_filter(array(
+				(int) ( get_post_meta($bid, '_mhmrentiva_woocommerce_order_id', true)
+					?: get_post_meta($bid, '_mhmrentiva_wc_order_id', true)
+					?: get_post_meta($bid, '_mhmrentiva_order_id', true)
+					?: get_post_meta($bid, '_mhmrentiva_booking_order_id', true) ),
+				(int) get_post_meta($bid, '_mhmrentiva_remaining_order_id', true),
+			));
+
+			if (! $candidate_ids) {
+				++$skipped;
+				continue;
+			}
+
+			// Each booking can have BOTH a deposit order and a remaining order;
+			// check & cancel them independently so a deposit already cancelled
+			// in a previous pass doesn't cause the remaining order to be missed.
+			$booking_touched = false;
+			foreach (array_unique($candidate_ids) as $oid) {
+				$order = call_user_func('\wc_get_order', $oid);
+				if (! $order) {
+					continue;
+				}
+				if (! $order->has_status(array( 'pending', 'on-hold', 'failed', 'processing' ))) {
+					continue;
+				}
+				$order->update_status('cancelled', __('Booking auto-cancelled — orphan WC order backfill.', 'mhm-rentiva'));
+				++$cancelled;
+				$booking_touched = true;
+			}
+
+			if (! $booking_touched) {
+				++$skipped;
+			}
+		}
+
+		if (class_exists(AdvancedLogger::class)) {
+			AdvancedLogger::info(
+				'Orphan WC order backfill completed.',
+				compact('checked', 'cancelled', 'skipped'),
+				'system'
+			);
+		}
+
+		return compact('checked', 'cancelled', 'skipped');
+	}
+
+	/**
+	 * One-time backfill: cancel bookings whose pickup date is in the past but
+	 * payment was never received. Catches bookings created before the
+	 * deadline-based sweep existed, or while it was disabled / mis-configured.
+	 *
+	 * Idempotent — bookings already in cancelled/completed/refunded/active
+	 * statuses are skipped.
+	 *
+	 * Usage:
+	 *   wp eval 'echo wp_json_encode(MHMRentiva\Admin\PostTypes\Maintenance\AutoCancel::sync_stale_past_bookings());'
+	 *
+	 * @return array{cancelled: int}
+	 */
+	public static function sync_stale_past_bookings(): array {
+		$cancelled = self::sweep_past_pickup_unpaid( 200 );
+		return array( 'cancelled' => $cancelled );
+	}
+
+	/**
+	 * Direct schedule event - bypasses wp_schedule_event's schedule validation
+	 * This method directly manipulates the cron array to avoid the invalid_schedule error
+	 */
+	private static function direct_schedule_event(): void
+	{
+		// Ensure schedule filter is applied
+		add_filter('cron_schedules', array( self::class, 'schedules' ), 1);
+		$schedules = wp_get_schedules();
+
+		if (! isset($schedules[ self::SCHEDULE ])) {
+			AdvancedLogger::error('Cannot schedule - schedule not available', array( 'schedule' => self::SCHEDULE ));
+			return;
+		}
+
+		// Get cron array
+		$cron = _get_cron_array();
+		if ($cron === false) {
+			$cron = array();
+		}
+
+		// Remove any existing events for this hook
+		foreach ($cron as $timestamp => $cronhooks) {
+			if (isset($cronhooks[ self::EVENT ])) {
+				unset($cron[ $timestamp ][ self::EVENT ]);
+				// Clean up empty timestamps
+				if (empty($cron[ $timestamp ])) {
+					unset($cron[ $timestamp ]);
+				}
+			}
+		}
+
+		// Calculate next run time (5 minutes from now)
+		$next_run = time() + 300;
+
+		// Add to cron array with proper structure
+		$cron[ $next_run ][ self::EVENT ][ md5(serialize(array())) ] = array(
+			'schedule' => self::SCHEDULE,
+			'args'     => array(),
+		);
+
+		// Sort by timestamp
+		ksort($cron);
+
+		// Save cron array
+		_set_cron_array($cron);
+
+		// Verify it was scheduled
+		$verify_next     = wp_next_scheduled(self::EVENT);
+		$verify_schedule = wp_get_schedule(self::EVENT);
+
+		if ($verify_next && $verify_schedule === self::SCHEDULE) {
+			AdvancedLogger::info('Successfully scheduled recurring event', array(
+				'schedule' => self::SCHEDULE,
+				'next_run' => wp_date('Y-m-d H:i:s', $verify_next),
+			));
+		} else {
+			AdvancedLogger::error('Direct schedule failed', array(
+				'next'     => $verify_next ? wp_date('Y-m-d H:i:s', $verify_next) : 'none',
+				'schedule' => $verify_schedule ?: 'none',
+			));
+		}
+	}
+}

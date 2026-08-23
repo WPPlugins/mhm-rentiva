@@ -1,0 +1,167 @@
+{
+    "$schema": "https://schemas.wp.org/trunk/block.json",
+    "apiVersion": 3,
+    "name": "mhm-rentiva/unified-search",
+    "title": "MHM Unified Search",
+    "category": "widgets",
+    "icon": "search",
+    "description": "Vehicle rental search widget with date picker and location selection.",
+    "textdomain": "mhm-rentiva",
+    "supports": {
+        "html": true,
+        "anchor": true,
+        "className": true,
+        "customClassName": true,
+        "align": [
+            "wide",
+            "full",
+            "center"
+        ],
+        "color": {
+            "text": true,
+            "background": true,
+            "link": true,
+            "gradients": true,
+            "__experimentalDefaultControls": {
+                "background": true,
+                "text": true
+            }
+        },
+        "spacing": {
+            "margin": true,
+            "padding": true,
+            "blockGap": true,
+            "__experimentalDefaultControls": {
+                "padding": true
+            }
+        },
+        "border": {
+            "color": true,
+            "radius": true,
+            "style": true,
+            "width": true,
+            "__experimentalDefaultControls": {
+                "radius": true
+            }
+        },
+        "typography": {
+            "fontSize": true,
+            "lineHeight": true,
+            "__experimentalFontFamily": true,
+            "__experimentalFontWeight": true,
+            "__experimentalFontStyle": true,
+            "__experimentalTextTransform": true,
+            "__experimentalDefaultControls": {
+                "fontSize": true
+            }
+        },
+        "layout": {
+            "allowSizingOnChildren": true
+        }
+    },
+    "attributes": {
+        "search_layout": {
+            "type": "string",
+            "default": "horizontal",
+            "enum": [
+                "horizontal",
+                "vertical",
+                "compact"
+            ]
+        },
+        "show_rental_tab": {
+            "type": "string",
+            "default": "default",
+            "enum": [
+                "default",
+                "true",
+                "false"
+            ]
+        },
+        "show_location_select": {
+            "type": "string",
+            "default": "default",
+            "enum": [
+                "default",
+                "true",
+                "false"
+            ]
+        },
+        "show_time_select": {
+            "type": "string",
+            "default": "default",
+            "enum": [
+                "default",
+                "true",
+                "false"
+            ]
+        },
+        "show_date_picker": {
+            "type": "string",
+            "default": "default",
+            "enum": [
+                "default",
+                "true",
+                "false"
+            ]
+        },
+        "show_dropoff_location": {
+            "type": "string",
+            "default": "default",
+            "enum": [
+                "default",
+                "true",
+                "false"
+            ]
+        },
+        "locationRequired": {
+            "type": "string",
+            "default": "default",
+            "enum": [
+                "default",
+                "true",
+                "false"
+            ]
+        },
+        "fieldsRequired": {
+            "type": "string",
+            "default": "default",
+            "enum": [
+                "default",
+                "true",
+                "false"
+            ]
+        },
+        "filter_categories": {
+            "type": "string",
+            "default": ""
+        },
+        "redirect_page": {
+            "type": "string",
+            "default": "default"
+        },
+        "layout": {
+            "type": "string",
+            "default": "horizontal"
+        },
+        "minwidth": {
+            "type": "string",
+            "default": ""
+        },
+        "maxwidth": {
+            "type": "string",
+            "default": ""
+        },
+        "className": {
+            "type": "string",
+            "default": ""
+        }
+    },
+    "editorStyle": [
+        "mhm-rentiva-core-variables",
+        "mhm-rentiva-block-editor-fixes"
+    ],
+    "style": [
+        "mhm-rentiva-unified-search"
+    ]
+}

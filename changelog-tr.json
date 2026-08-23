@@ -1,0 +1,290 @@
+[
+  {
+    "version": "6.0.7",
+    "date": "2026-08-17",
+    "type": "patch",
+    "title": "WordPress kullanıcı hesaplarına yazabilen, hiç çağrılmayan bir yordam kaldırıldı",
+    "summary": "WordPress.org'un bu eklentiye yaptığı beşinci inceleme tek bir bulgu çıkardı: müşteri performans yardımcısındaki toplu müşteri güncelleme yöntemi, WordPress kullanıcı hesaplarına genel edit_users yetkisinin arkasından yazıyor; çağıranın o BELİRLİ hesabı düzenleyip düzenleyemeyeceğini de, hesabın bu eklentinin yönettiği bir hesap olup olmadığını da sormuyordu. Yöntemin her iki sürümde de hiçbir çağıranı yoktu ve önceki bir turda onun için yazılan iki test, yalnızca genel yetkiye bakan bu davranışı DOĞRU diye çapalıyordu -- 1.740 geçen testin bu konuda hiçbir şey söylememesinin sebebi buydu. Yöntem ve özel yardımcısı kaldırıldı. Ardından kusur sınıfı eklentinin tamamında tarandı: kullanıcı hesabına yazan on bir yer var ve her biri, yanında duran denetimle birlikte kayda geçirildi -- mevcut bir hesaba dokunanlar (hedef bazlı denetim borçlular) ile yeni hesap oluşturanlar (borçlanamazlar) ayrı ayrı.",
+    "changes": [
+      "Güvenlik: kullanıcı hesaplarına yazabilen, hiç çağrılmayan bir yordam kaldırıldı. Eklentinin müşteri performans yardımcısı, hesapların görünen adını, e-posta adresini, telefonunu ve adresini değiştiren bir toplu güncelleme yöntemi taşıyordu; yalnızca çağıranın genel olarak kullanıcı düzenleyip düzenleyemediğine bakıyor, o belirli hesabı düzenleme yetkisini de hesabın bu eklentinin yönettiği bir hesap olup olmadığını da hiç sormuyordu. Ne bu sürümde ne de daha öncekilerin herhangi birinde eklentinin hiçbir yeri bu yöntemi çağırmıyordu ve ona ulaşılabilecek bir ekran ya da adres yok. Onarılmak yerine kaldırıldı, çünkü kullanıcı hesabına yazan ve hiçbir yerden ulaşılamayan kod hiç sevk edilmemeli. Mevcut bir müşteriyi düzenleyen iki yer -- müşteri düzenleme ekranı ve silme adresi -- hesap bazındaki bu soruyu yazma işleminin yanında zaten soruyordu, sormaya da devam ediyor. Müşteri eklemek ayrı bir durum: hesabı o oluşturuyor, dolayısıyla sorunun konusu olacak mevcut bir hesap yok; WordPress'in kullanıcı oluşturmak için istediği yetkiyle kapılı.",
+      "İçsel: eklentide bir WordPress kullanıcı hesabı oluşturan, güncelleyen, silen ya da rol değiştiren her yerin geliştirme zamanlı envanteri eklendi. Mevcut denetim betiği kayıtlı işleyicilerden başlayıp içeri doğru yürüyor; hiçbir işleyicinin ulaşmadığı bir servis yöntemi bu yüzden ona görünmezdi -- bu kusurun önceki turun taramasından sağ çıkmasının sebebi tam olarak buydu. Yeni denetim, bir sözcük çözümleyicinin kaçıramayacağı tek şeyden, yazma işleminin kendisinden başlıyor ve kimsenin gerekçelendirmediği bir yazma belirdiğinde kırmızıya dönüyor. Ne eklentiyle ne de sürüm paketiyle sevk ediliyor."
+    ]
+  },
+  {
+    "version": "6.0.6",
+    "date": "2026-08-16",
+    "type": "patch",
+    "title": "Yayınlamadığınız araçların herkese açık sayfalarda görünmesi ve her günün ardındaki rezervasyon kayıtlarını yayınlayan bir takvim",
+    "summary": "6.0.5 paketinin dördüncü bağımsız incelemesi iki yüksek ve üç küçük kusur buldu. Her kusuru bildirilen satırla sınırlı tutmayıp eklentinin tamamında taramak, incelemenin örneklemediği beş örneği daha ortaya çıkardı. Ortak nokta eklentinin herkese açık yüzü: kimsenin giriş yapmasına gerek olmayan sayfalar ve adresler, olmaları gerekenden fazlasını yanıtlıyordu -- henüz taslak olan araçlar, müsaitlik takviminde bir günün ardındaki rezervasyon kayıtları ve çağıranın istediği kadar iş.",
+    "changes": [
+      "Düzeltildi: yayınlamadığınız araçlar ziyaretçilere gösterilebiliyordu. Müsaitlik takvimi varsayılan aracını taslak ve özel araçları da kapsayan bir listeden seçiyor, araç değiştiricisi de aynı listeyi sunuyordu; takvimin ve araç detay sayfasının verilerini istediği üç adres ise yalnızca kimliğin bir aracı işaret ettiğini denetliyor, o aracın yayınlanmış olmasını hiç aramıyordu. Bunlardan biri takvimin her ay değiştirişinizde çağırdığı adres: taslak bir kimliğe o aracın gün gün doluluğunu ve günlük fiyatlarını yanıtlıyordu. Henüz hazırladığınız ya da bilerek siteden kaldırdığınız bir araç bu yüzden takvimde seçilebiliyor, detayları, müsaitliği ve fiyatları herkes tarafından okunabiliyordu. Beşi de artık yayınlanmış araç istiyor. Rezervasyon formunun kendi müsaitlik ve fiyat adresleri yayınlanmamış bir araç için hâlâ yanıt veriyor; bu kayda geçirildi ve arkadan gelecek.",
+      "Düzeltildi: herkese açık müsaitlik takvimi, her günün ardındaki rezervasyon kayıtlarını yayınlıyordu. Tarayıcıya verdiği veride her gün, o güne denk gelen rezervasyonları taşıyordu -- her birinin kayıt numarasını, başlığını ve ödenip ödenmediğini -- ve takvimin kendi işaretlemesi bu başlıkları günün ipucu balonuna ve her işaretin etiketine basıyordu. Bunların hiçbiri giriş yapmayı gerektirmiyordu; sayfayı görüntülemek, hangi rezervasyonlarınızın ödenmediğini ve kayıt numaralarını okumaya yetiyordu. Bir gün artık yalnızca durumunu ve kaç rezervasyonun onu kapsadığını yayınlıyor; kayıtların kendisi, durumun hesaplandığı yerde, sunucuda kalıyor.",
+      "Düzeltildi: takvimin verilerini istediği adres, kaç aylık olursa olsun her isteği kabul ediyordu. Bu adres giriş yapılmadan yanıt verir ve istenen ay sayısı hem sunucunun gün gün iki kez dolaştığı aralığı hem de sonucun hangi ad altında saklandığını belirler; yani tek bir istek yıllarca sürecek bir aralık isteyip yanıt alabiliyordu. Artık on iki ayla sınırlı -- takvimin kendisinin hiçbir zaman istemediği bir ile üç ayın çok ötesinde. Aynı adrese gönderilen bozuk bir başlangıç ayı da reddedilmek yerine PHP 8'de ölümcül hata veriyordu; artık içinde bulunulan aya düşüyor.",
+      "Düzeltildi: müşteri yorumları slider'ı, göründüğü her herkese açık sayfada sınırsız üç veritabanı sorgusu koşuyordu. İkisi eşleşen bütün kayıtları, üçüncüsü eşleşen bütün yorumları istiyor, sonra kod ilk beşini alıkoyuyordu. Birkaç bin yorumu olan bir sitede bu, beş tanesini göstermek için birkaç bin kaydın belleğe alınması demek. Her okuma artık sınırlı ve gösterilen toplam, eşleşen her kaydı yükleyip PHP'de saymak yerine veritabanının zaten bildirdiği sayıdan alınıyor.",
+      "Düzeltildi: daha fazla müşteri yorumu yükleyen adres, her yorumcunun e-posta adresini yayınlıyordu. Döndürdüğü her yorum, rezervasyondan ya da ziyaretçinin bıraktığı yorumdan alınan bir e-postayı, sayfada hiçbir zaman gösterilmeyen bir alanda taşıyordu. Yani adresler ekranda hiç görünmüyordu, ama yanıtın içindeydi ve o adres kimse giriş yapmadan yanıt veriyor. Alan iki kaynaktan da kaldırıldı.",
+      "Düzeltildi: siteden kaldırdığınız bir aracın yorumları herkese açık olarak gösterilmeye ve o aracı adıyla anmaya devam ediyordu. Yorum slider'ı, yorumların ait olduğu aracın yayınlanmış olup olmadığına bakmadan okuyordu; tek bir aracın yorumlarını listeleyen adres ise kimliğin ne tür içeriği işaret ettiğini denetliyor ama yayınlanmış olmasını aramıyordu. İkisi de artık yayınlanmış araç istiyor ve \"daha fazla yükle\" düğmesinin arkasındaki toplam, listenin gösterdiğinden fazlasını değil aynısını sayıyor. Bu adres ayrıca sınırsızdı -- bir araçtaki onaylı yorumların hepsini, kaç tane olursa olsun döndürüyordu -- artık okuma başına elli ile sınırlı.",
+      "Düzeltildi: bir rezervasyonun hangi WooCommerce siparişine ait olduğunu dört ayrı yer hesaplıyordu ve birbirleriyle uyuşmuyorlardı. Bu bağı eklentinin ömrü boyunca dört farklı alan taşıdı, ikisi hâlâ yazılıyor; rezervasyon listesi güncel ödeme akışının yazdığı alanı atlıyor, WooCommerce köprüsü ise ikisini her yerdekinin tersi sırayla okuyordu. Aynı rezervasyon bu yüzden bir ekranda siparişini gösterip başka bir ekranda siparişsiz görünebiliyordu. Dördü de artık tek bir ortak aramayı kullanıyor.",
+      "İçsel: JSON ile yanıt veren üç adres, yanıtını WordPress'in isteği sonlandırmak için verdiği sinyali de yakalayan bir hata kabına sarıyor, sonra ilkinin ardına ikinci ve çelişen bir yanıt ekliyordu. Tarayıcı ilk yanıta göre davrandığı için etkisi görünmüyordu, ama bu adresleri düzgün sınanamaz kılıyordu -- takvimin sınırları için yazılan ilk test kendi yanıtını okuyamadı. Bu üçü düzeltildi; aynı şekil on yerde daha duruyor ve ele alınmak üzere kayda geçirildi."
+    ]
+  },
+  {
+    "version": "6.0.5",
+    "date": "2026-08-16",
+    "type": "patch",
+    "title": "Kaydedilmediği halde başarı bildiren rezervasyonlar ve iki rezervasyon yolundan yalnız birini koruyan çift rezervasyon kilidi",
+    "summary": "6.0.4 paketinin üçüncü bağımsız incelemesi iki yüksek ve dört küçük kusur buldu. Her kusuru bildirilen satırla sınırlı tutmayıp eklentinin tamamında taramak, incelemenin örneklemediği üç örneği daha ortaya çıkardı. Ortak nokta şu: WordPress başarısız bir kaydı sıfır sayısıyla bildirir; yalnızca hata nesnesi arayan kod bu sıfırı başarı sanıyordu. Bu yüzden bir rezervasyon, bir iletişim mesajı veya bir günlük kaydı kaydedilemediği halde herkese kaydedildiği söyleniyordu.",
+    "changes": [
+      "Düzeltildi: aynı anda elle rezervasyon oluşturan iki personel, aynı aracı aynı tarihler için iki kez rezerve edebiliyordu. Müsaitlik denetimi ile rezervasyonun kaydedilmesi iki ayrı adımdı ve arada aracı tutan hiçbir şey yoktu; ikisi de \"boş\" görüp ikisi de kaydedebiliyordu. Bu, 6.0.3'te müşteri ödeme yolunda düzeltilen kusurun aynısıdır: eklentide mekanizma zaten vardı, ama yalnız müşteri yolu onu kullanıyordu. Elle rezervasyon yolunda denetim ve kayıt artık bölünemez tek bir adım; o an içinde kapılan bir araç için rezervasyon yazılmıyor, açık bir mesajla reddediliyor.",
+      "Düzeltildi: kaydedilemeyen bir rezervasyon size oluşturuldu diyordu. WordPress bir kaydı yazamadığında hata yerine sıfır sayısı döndürür; buradaki denetim yalnız hatayı tanıdığı için başarısız kayıt doğruca başarı mesajına gidiyor, ekran da var olmayan bir rezervasyonu düzenleme bağlantısı veriyordu. Aynı hata beş yerde daha vardı: bir WooCommerce siparişi hiçbir rezervasyon bağlanmadan ve günlüğe hiçbir şey yazılmadan tamamlanabiliyordu; bir iletişim mesajı ziyaretçiye \"başarıyla gönderildi\" deyip size kopyasını e-postalarken yanıtlayabileceğiniz hiçbir kayıt bırakmıyordu; kurulum sihirbazı da oluşturmadığı bir sayfayı oluşturdum diye bildirebiliyordu. Hepsi artık başarısız kaydı tanıyor, başarısızlık olarak bildiriyor ve kaydediyor.",
+      "Düzeltildi: eklentinin kendi işlem günlüğü, kayıtlarını sitenizin ilk yazısının üzerine yazabiliyordu. Günlük, kayıt başarısız olduğunda WordPress'ten düzgün bir hata nesnesi istemeye özen gösteriyor, ama o nesneye bakmadan önce onu sayıya çeviriyordu -- PHP'de bir nesneyi sayıya çevirmek 1 verir. Başarısız bir günlük kaydı bu yüzden 1 numaralı kayıt gibi görünüyordu; çoğu sitede bu gerçek bir yazıdır ve günlüğün ayrıntıları gizli alanlar olarak onun üzerine yazılıyordu. Yazının görünen içeriği değişmiyordu, ama üzerine yazılıyordu. Başarısızlık artık çevrimden önce tanınıyor.",
+      "Düzeltildi: reddedilen bir elle rezervasyon yine de müşteri hesabını oluşturuyordu. Elle rezervasyon ekranında \"yeni müşteri\" seçildiğinde WordPress hesabı, aracın müsaitliği denetlenmeden önce oluşuyordu; dolu veya kullanım dışı bir araç için reddedilen rezervasyon geride gerçek bir hesap bırakıyordu. Dahası, tarihleri düzeltip yeniden denemek de reddediliyordu: e-posta adresi artık kayıtlıydı -- personelin bilerek oluşturmadığı bir hesaba. Hesap artık yalnızca aracın boş olduğu bilindikten sonra oluşturuluyor.",
+      "Düzeltildi: bir ziyaretçinin hangi adresten geldiği, ziyaretçinin kendi seçebildiği bir şeydi. Üç ayrı yer istemcinin IP adresini X-Forwarded-For ve CF-Connecting-IP gibi başlıklara güvenerek buluyordu; bu başlıkları herhangi bir çağıran istediği değere ayarlayabilir. İkisi bir formun veya açık bir ucun dövülmesini engelleyen limitleri besliyordu -- her istekte başlığı değiştirmek yeni bir hak veriyor, limit hiç devreye girmiyordu -- üçüncüsü ise eklentinin kendi güvenlik günlüğünü besliyordu; yani bir saldırgan kendi isteklerini başkasının adresine yazdırabiliyordu. Üçü de artık gerçek bağlantı adresini kullanıyor. Gerçekten Cloudflare veya yük dengeleyici arkasındaki siteler mhmrentiva_trusted_proxy_ip_headers süzgeciyle belirli başlıkları yeniden açabilir.",
+      "Düzeltildi: bu limitlerin arkasındaki sayaçlar, tam da önemli olduğu anda eksik sayabiliyordu. Her istek sayacı okuyup bir ekliyor ve geri yazıyordu; aynı anda gelen istekler aynı değeri okuyup aynı artışı yazdığı için çok sayıda istek sayacı yalnızca bir artırabiliyordu. Sitenizde kalıcı bir nesne önbelleği (Redis veya Memcached) varsa sayaç artık o önbelleğin kendi bölünemez artırma işlemini kullanıyor. Olmayan siteler önceki depolamayı sürdürüyor; o da istek istek doğru sınırlıyor.",
+      "Düzeltildi: iletişim formuna eklenen bir dosya, ziyaretçinin kendi dosya adından türetilen bir adla ve sitenizin herkese sunduğu klasörde saklanıyordu. Ekler artık tahmin edilemez rastgele bir adla saklanıyor. Formun gönderim limiti de test için yükseltilmiş değerinde (beş dakikada 50 gönderim) kalmıştı; artık 5.",
+      "Düzeltildi: elle rezervasyon ekranı hafta sonu farkını hiç açıklamıyordu. İki günlük bir rezervasyonda \"Günlük Fiyat: 2800\" ile \"Araç Toplamı: 6720\" yan yana yazıyor, aradaki 1120'nin nereden geldiğini rezervasyonu alan kişinin kendi bulması gerekiyordu -- bu, eklentinin kiralamadaki her Cumartesi ve Pazar için uyguladığı hafta sonu fiyatıdır (Ayarlar > Araçlar). Döküm artık farkı ve kaç hafta sonu gününü kapsadığını gösteriyor; müşteriye açık rezervasyon formu bunu zaten gösteriyordu.",
+      "Düzeltildi: elle rezervasyon ekranında, bir tarih aralığı için hesaplanan fiyat başka tarihlerin altında ekranda kalabiliyordu. Tarihleri aracın dolu olduğu bir aralığa çevirdiğinizde hesaplama reddediliyor, ama önceki toplam yerinde duruyor ve şimdi görünen tarihlere aitmiş gibi okunuyordu; üstelik \"Rezervasyon Oluştur\" düğmesi de kullanılabilir kalıyordu. Kaydedilen rezervasyon hiçbir zaman yanlış olmadı, çünkü fiyat her zaman sunucuda gönderilen tarihlerden yeniden hesaplanır ve tarayıcıdan gelen hiçbir tutara güvenilmez; risk, müşteriye söylenen rakamdı. Reddedilen bir hesaplama artık dökümü temizliyor ve geçerli bir fiyat hesaplanana kadar düğmeyi gizliyor."
+    ]
+  },
+  {
+    "version": "6.0.4",
+    "date": "2026-08-16",
+    "type": "patch",
+    "title": "Ödeme kuruluşuna hiç ulaşmayan iadeler, kimsenin yapamadığı iptaller ve kendi sayfalarınızı silen bir sıfırlama",
+    "summary": "6.0.3 paketinin ikinci bağımsız incelemesi bir kritik, iki yüksek ve üç orta seviyeli kusur buldu. İade düğmesi ödeme kuruluşuna hiç başvurmadan başarı bildiriyordu; müşteriler kendi rezervasyonlarını hiçbir zaman iptal edemiyordu çünkü sahiplik denetimi hiçbir yerin yazmadığı bir alanı okuyordu; kısa kod sayfalarını sıfırlamak ise site sahibinin kendi yazdığı sayfaları kalıcı olarak siliyordu. Altısı da bu sürümde düzeltildi.",
+    "changes": [
+      "Düzeltildi: kapora yönetimi ekranındaki \"iade işle\" düğmesi hiçbir zaman para iadesi yapmıyordu. İptal politikanıza göre iade tutarını hesaplıyor, rezervasyonu iade edilmiş olarak işaretliyor ve \"İade başarıyla tamamlandı\" diyordu — ama WooCommerce'e ya da ödeme kuruluşuna hiçbir şey göndermesini söylemiyordu. Böylece iade hem rezervasyonda hem ekranda yapılmış görünürken müşteriye para geri ödenmemiş olabiliyordu. Düğme artık eklentinin iade servisinden geçiyor; bu servis ödeme kuruluşuna başvurur ve sonucu denetler: para gerçekten hareket etmedikçe hiçbir şey iade edilmiş sayılmaz, başarısızlık başarısızlık olarak bildirilir. Bu ekrandan iade işaretlediğiniz rezervasyonlar varsa, ödeme kuruluşunuzun kendi kayıtlarıyla karşılaştırın.",
+      "Düzeltildi: müşteriler kendi rezervasyonlarını iptal edemiyordu. Yetki denetimi, rezervasyonun sahibini hiçbir yerin yazmadığı bir alandan okuyordu; alan hep boş döndüğü için her müşteri reddediliyordu — iptal işlemi de, arayüzün \"bu iptal edilebilir mi\" denetimi de aynı şekilde başarısızdı. Sahiplik artık rezervasyonun gerçekten sakladığı alandan okunuyor. Kapalı tarafa düştüğü için kimse bir başkasının rezervasyonunu da iptal edemiyordu.",
+      "Düzeltildi: \"kısa kod sayfalarını sıfırla\" kendi yazdığınız sayfaları kalıcı olarak silebiliyordu. Her kısa kodun sayfasını, yayınlanmış tüm sayfalarda o kısa kodu arayarak buluyor ve bulduğunu çöp kutusuna uğratmadan kalıcı siliyordu. İçinde bir Rentiva kısa kodu geçen kendi sayfanız da geçerli bir eşleşmeydi. Hem sıfırlama hem tekil sayfa silme artık yalnızca bu eklentinin oluşturduğu sayfalara dokunuyor.",
+      "Düzeltildi: kalan ödemenin alınması, müşteri henüz araçtayken rezervasyonu tamamlanmış olarak işaretleyebiliyordu. Yalnızca teslim tarihi dikkate alınıyor, saat alınmıyordu; bu yüzden 18:00'de dönecek bir kiralama o sabah gece yarısından itibaren bitmiş sayılıyordu. Teslim saati artık hesaba katılıyor ve saati kayıtlı olmayan bir rezervasyon, gününün başından değil sonundan itibaren bitmiş sayılıyor. Aynı düzeltme, bir WooCommerce siparişinin rezervasyonu tamamladığı yere de uygulandı.",
+      "Düzeltildi: Müşteriler ekranı, sitenizdeki neredeyse tüm hesapları — yöneticiler, editörler, aboneler ve başka eklentilere ait hesaplar — müşteriymiş gibi listeliyor, toplamlarda ve sayfalamada da sayıyordu. Artık yalnızca gerçek müşterileri listeliyor; müşteri detayı, silme ve dışa aktarma işlemlerinin zaten kullandığı tanımı kullanıyor. Bu, 6.0.2'de \"bekliyor\" diye duyurulan daraltmadır.",
+      "Eklendi: eklenti artık açılışta PHP'nin mbstring uzantısının var olup olmadığını denetliyor ve yoksa açık bir uyarı gösteriyor; böylece ilerleyen bir noktada — müşteriye görünen yorum formu dahil — ölümcül hatayla durmuyor.",
+      "Düzeltildi: eki olmayan bir iletişim formu gönderimi her seferinde bir PHP uyarısı üretiyordu, çünkü ek listesi yalnızca dosya varken oluşturuluyordu. Posta yine de gönderiliyordu; bunu yalnızca WordPress'i hata ayıklama kipinde çalıştıran siteler kayıtlarında görürdü."
+    ]
+  },
+  {
+    "version": "6.0.3",
+    "date": "2026-08-15",
+    "type": "patch",
+    "title": "Bağımsız kod incelemesinin bulduğu rezervasyon ve ödeme bütünlüğü düzeltmeleri",
+    "summary": "6.0.2 paketinin bağımsız incelemesi, çift rezervasyonu önlemesi gereken korumanın veritabanı kilidini gerçekte hiç tutmadığını, yüklenen ödeme dekontlarının tahmin edilebilir genel adreslerde durduğunu ve iki kez istenen kalan-ödeme bağlantısının iki ayrı sipariş oluşturabildiğini gösterdi. Üçü de bu sürümde düzeltildi; ayrıca her içerik kimliğini araç kabul eden yorum formu ve her zaman sıfır bildiren ödeme türü yanıtı da onarıldı.",
+    "changes": [
+      "Düzeltildi: aynı anda ödeme adımına giren iki müşteri, aynı aracı aynı tarihler için birlikte rezerve edebiliyordu. Bunu önlemesi gereken denetim, rezervasyon yazılırken aracın kayıtlarını tutmasını veritabanından istiyordu; ama bu tutmayı kalıcı kılan işlemi (transaction) hiç açmıyordu — veritabanı kilidi hemen, rezervasyon oluşturulmadan bırakıyordu. Böylece iki ödeme akışı da \"müsait\" okuyup ikisi de rezervasyon yazabiliyordu. Denetim ile rezervasyon artık bölünemez tek bir adım; çakışma bulunduğunda WooCommerce siparişi eskisi gibi iptal ediliyor. İki kişinin aynı saniyede ödemeye başlamasının seyrek olduğu sitelerde bu durumla karşılaşılmamış olabilir, ama hiçbir şey engellemiyordu.",
+      "Düzeltildi: yüklenen ödeme dekontu, müşterinin kendi dosya adıyla ve sitenizin ziyaretçilere doğrudan sunduğu klasörde saklanıyordu. Yüklemeyi \"özel\" işaretlemek onu WordPress'in ortam listelerinden gizler, ama dosyanın kendisinin önüne hiçbir engel koymaz; adresi tahmin eden herkes açabilirdi. Dekontlar artık tahmin edilemez rastgele bir adla saklanıyor ve kimin istediğini denetleyen bir adres üzerinden veriliyor — rezervasyonun sahibi müşteri ya da personeliniz. Önceki sürümlerde yüklenen dekontlar eski adlarını korur; yeniden adlandırılmasını istiyorsanız yeniden yükleyin.",
+      "Düzeltildi: kalan-ödeme bağlantısının kısa aralıkla iki kez istenmesi — çift tıklama, iki açık sekme — aynı kalan tutar için iki ayrı WooCommerce siparişi oluşturabiliyor, bunlardan biri ödenmemiş ve hesabı tutulmamış hâlde kalıyordu. Arama ile oluşturma artık tek adım; ikinci istek, ilkinin oluşturduğu siparişi geri veriyor.",
+      "Düzeltildi: yorum formu, tarayıcının gönderdiği içerik kimliğini araç olup olmadığını denetlemeden kabul ediyordu; bu yüzden bir yorum bir blog yazısına ya da sayfaya iliştirilebiliyor, o içerik bu eklentinin puan verilerini de taşımaya başlıyordu. Hedef gerçekten bir araç değilse yorum artık reddediliyor.",
+      "Düzeltildi: kapora ile tam ödeme arasında geçiş yapmak, her başarılı geçişte tarayıcıya sıfır tutar bildiriyordu; çünkü hesaplanan değer hiçbir yerin okumadığı bir değişkene yazılıyordu. Sepetin kendisi her zaman doğruydu ve müşterilerden doğru tutar tahsil edildi; yalnızca bildirilen sayı yanlıştı. Artık sepet toplamını bildiriyor."
+    ]
+  },
+  {
+    "version": "6.0.1",
+    "date": "2026-08-04",
+    "type": "patch",
+    "title": "Temizlik sürümü: eski çekirdek-tablo indeks alt sistemi kaldırıldı, sessizce bozuk olan bir dizi şey onarıldı",
+    "summary": "Bir bakım ve hata düzeltme sürümü. Eklentinin WordPress'in kendi çekirdek tablolarına özel indeks eklemesini sağlayan alt sistem kaldırıldı ve otomatik olarak temizleniyor; bir ölü-kod taraması yönetim panelinde erişilemeyen bir düzine uç noktayı kaldırdı. Geri kalanı, bozuk olduğunu hiç söylemeyen şeylerin onarımı: blokla kurulan sayfalarda hiçbir şey yapmayan favori ve karşılaştırma butonları, hiçbir ekranın ulaşamadığı sezonluk fiyat çarpanları ve dört günlük kaydı ayarı, günlükleri silen ikinci bir gereksiz günlük görev, müşteri hesap ekranlarındaki kırık yer tutucu görsel ve onay mesajlarını sessizce öldüren birkaç JavaScript hatası.",
+    "changes": [
+      "Kaldırıldı: bu eklenti kendi sorgularını hızlandırmak için WordPress'in kendi çekirdek tablolarına (wp_posts, wp_postmeta, wp_usermeta) özel olarak 20'ye kadar indeks oluşturuyordu. Bu tablolar diğer her eklenti ve temayla paylaşıldığından ve bunlara eklemeye devam etmenin güvenli kaldığını bilmenin güvenilir bir yolu olmadığından, bu alt sistem kaldırıldı. Güncellemeden sonra yönetim panelini ilk açtığınızda, tek seferlik bir temizlik göçü eski indeksleri otomatik olarak kaldırır; eklentinin kendi tabloları etkilenmez ve hiçbir veri değişmez. Veritabanı kullanıcınızın indeks silme yetkisi yoksa temizlik artık üç denemeden sonra duruyor ve kaldıramadıklarını kaydediyor; her yönetim isteğinde sonsuza dek yeniden denemiyor.",
+      "Düzeltildi: değerlendirme formundan yeni bir yorum gönderildiğinde her seferinde yedi PHP uyarısı ve bir kullanımdan kaldırma bildirimi oluşuyordu; WordPress'i hata ayıklama kipinde çalıştıran her site bunları hata günlüğüne yazıyordu. Nedeni, yorumun WordPress'e, WordPress'in kendi varsayılanlarını doldurmadan önce okuduğu üç yorum-yazarı alanı verilmeden aktarılmasıydı. Sonuçlarından biri hata ayıklama kipi olmadan da görülüyordu: giriş yapmış bir müşterinin bıraktığı değerlendirme, üzerinde ad ve e-posta adresi olmadan saklanıyordu; bu yüzden değerlendirme listesinde isimsiz görünüyor ve WordPress'in kendi Araçlar -> Kişisel Verileri Dışa Aktar/Sil araçları onu eşleştiremiyordu. Yeni değerlendirmeler artık, WordPress'in kendi yorum formunun sakladığı gibi, değerlendirmeyi yazanın profilindeki görünen adı, e-posta adresini ve web sitesi adresini taşıyor. Eski sürümlerin kaydettiği değerlendirmeler değişmiyor.",
+      "Düzeltildi: bu eklentinin kısa kodlarıyla değil bloklarıyla kurulan sayfalarda, favori ve karşılaştırma butonları tıklandığında hiçbir şey yapmıyordu. Butonlar görünüyordu, kayıtlı durumu doğru gösteriyorlardı ve tarayıcı konsolu tertemizdi -- tıklamayı işleyen betik o sayfalarda hiç yüklenmiyordu. Kısa kodlarla kurulan sayfalar hiçbir zaman etkilenmedi.",
+      "Eklendi: sezonluk fiyat çarpanları artık hem yapılandırılabiliyor hem de açılabiliyor. Daha önce ikisi de mümkün değildi. Çarpanları çizen ekrana hiçbir yerden girilemiyordu ve onları fiyata uygulayan ayarın yönetim panelinde hiçbir kontrolü yoktu -- onu açabilecek bir şey olmadığı için çarpanlar veritabanında duruyor ama hiçbir fiyata ulaşmıyordu. İkisi de artık Ayarlar > Araç Yönetimi altındaki \"Araç Fiyatlandırma Ayarları\" bölümünde. Anahtar varsayılan olarak kapalı geliyor, yani siz açmadıkça fiyatlandırma değişmez.",
+      "Düzeltildi: dört günlük kaydı ayarı -- Günlük Seviyesi, Hata Ayıklama Modu, Günlükleri Otomatik Temizle ve Günlük Saklama (Gün) -- görünecekleri bir ekran kalmamıştı; kimse onları görüp değiştiremiyordu, oysa eklenti okumaya devam ediyordu. Ayarlar > Sistem ve Performans altındaki \"Günlükler ve Hata Ayıklama\" bölümüne geri geldiler.",
+      "Kaldırıldı: eski günlük kayıtlarını iki ayrı günlük görev siliyordu ve yerleşik varsayılanları birbiriyle çelişiyordu -- kayıtlı bir ayar yokken biri otomatik temizliği açık, diğeri kapalı sayıyordu. Gereksiz olan görev, çalıştırdığı tek seferlik sınırsız silme işlemiyle birlikte kaldırıldı; sitenizde hâlâ zamanlanmış bir kopya varsa artık otomatik olarak iptal ediliyor. Geriye, Günlükleri Otomatik Temizle ve Günlük Saklama ayarlarınıza uyan ve küçük partiler hâlinde silen görev kalıyor.",
+      "Düzeltildi: araç listesini \"Öne Çıkan\" ile filtrelemek, ayrı olan \"yalnızca aktif araçlar\" filtresini sessizce iptal ediyordu; bu yüzden yalnızca öne çıkanların gösterildiği bir görünümde aktif olmayan bir araç görünebiliyordu. İki filtre artık doğru şekilde birleşiyor.",
+      "Düzeltildi: öne çıkan görseli olmayan bir araç, göründüğü hemen her yerde kırık bir görsel basıyordu -- araç ızgarası, listesi, arama sonuçları, öne çıkan araçlar ve favoriler kartlarında, araç detay sayfasında, rezervasyon formunun seçili araç özetinde ve tarihleriniz doluyken önerdiği alternatif araç kartlarında, ayrıca Hesabım'daki rezervasyon listesi ile rezervasyon detayında. Bunun iki ayrı sebebi vardı: iki hesap ekranı, bu eklentinin içinde hiçbir zaman yer almamış bir yer tutucu dosyayı işaret ediyordu; geri kalan her yerde ise yerleşik yedek, doğrudan sayfa adresinin içine gömülmüş bir görseldi ve WordPress'in kendi adres temizleme katmanı onu tarayıcıya ulaşmadan siliyor, geriye boş bir görsel bırakıyordu. Bu sürüm gerçek bir yer tutucu görsel getiriyor ve bu yerlerin hepsini ona yönlendiriyor.",
+      "Düzeltildi: araç ek hizmet fiyat dökümü, kendi HTML'ini işlemek yerine görünür metin olarak basıyordu ve toplamın başına, yapılandırdığınız para birimi simgesi yerine üç harfli para birimi kodunu koyuyordu (\"USD1.234,56\").",
+      "Düzeltildi: araç düzenleme ekranında özel bir özellik, donanım veya detay eklemek her seferinde tarayıcı konsoluna bir JavaScript hatası düşürüyordu; çünkü betiğin yaptığı son iş, eklentinin hiçbir yerinde tanımlı olmayan bir fonksiyonu çağırmaktı. Öğenin kendisi doğru şekilde ekleniyor ve kaydediliyordu -- hata, iş bittikten sonra, kesintiye uğratacak bir şey kalmamışken tetikleniyordu -- yani sonuç başarısız bir ekleme değil, hatalarla dolu bir konsoldu. Mevcut öğeleri sürükleyerek yeniden sıralamak hiç etkilenmemişti ve değişmedi.",
+      "Düzeltildi: bir aracı favorilere ekleme veya favorilerden çıkarma sonrasında hiçbir onay mesajı görünmüyordu -- betik, hiç tanımlanmamış bir değişkene atıfta bulunuyor ve orada duruyordu. Mesaj artık görünüyor ve iki işlemden hangisinin gerçekleştiğini söylüyor.",
+      "Düzeltildi: bildirim şablonları ekranındaki her iletişim kutusu -- Test E-postası Gönder, Şablonu Düzenle ve bunların alanlarıyla butonları -- sitenin dili ne olursa olsun İngilizce görünüyordu; çünkü çevirileri betiğe hiç aktarılmıyordu.",
+      "Düzeltildi: araç düzenleme ekranında bir betik, farklı iki veri kümesi taşıyan iki ayrı adla iki kez kaydediliyordu; yükleme sırasına bağlı olarak biri diğerinin ihtiyaç duyduğu veriyi sessizce ezebiliyordu. Artık yalnızca bir kez kaydediliyor.",
+      "Düzeltildi: birkaç ekran, bildirim (\"toast\") betiğini dayandığı destek kütüphanesine bağımlı olduğunu belirtmeden çalıştırıyordu; bu yüzden WordPress o ekranlarda kütüphaneyi hiç yüklemiyor ve her başarı ile hata mesajı görünmüyordu. Bağımlılık artık kullanıldığı her yerde belirtiliyor.",
+      "Düzeltildi: ek hizmetler listesinde görünen \"Çoğalt\" işlemi tıklandığında hiçbir şey yapmıyordu; kaldırıldı.",
+      "Kaldırıldı: yönetim panelinde hiçbir menü öğesi, buton veya çalışan çağıranı olmayan bir düzine admin-ajax uç noktası ve birkaç ayarlar ekranı kaldırıldı. Hepsi erişilemeyen ölü koddu; yönetim panelinde daha önce yapabildiğiniz hiçbir şey etkilenmiyor.",
+      "İç değişiklik: araç listesi, arama ve tarih aralığına göre rezervasyon sorgularının birkaçı, WordPress'e ikinci ve gereksiz bir tablo birleştirmesi kurduran kısayol yerine sıralama koşullarını artık açıkça adlandırıyor. Tarih aralığı rezervasyon sorgusu o fazladan birleştirmeden kurtuluyor; diğerleri öncekiyle tam olarak aynı satırları aynı sırada döndürüyor ve her yeniden yazım, önce eski koda karşı yazılıp çalıştırılan bir testle kilitlendi.",
+      "İç değişiklik: bozuk biçimde saklanan bir sezonluk çarpan, herkese açık rezervasyon formunu çökertebiliyordu. Rezervasyon formu artık kullanılamaz bir sezonu atlıyor ve ayarlar ekranı böyle bir sezonu artık hiç saklamıyor.",
+      "İç değişiklik: eklentinin otomatik test takımının tamamı -- birim testleri ve WordPress entegrasyon testleri -- bu sürümde sıfır hatayla geçiyor."
+    ],
+    "notice": "Herhangi bir işlem gerekmiyor. Güncellemeden sonra yönetim panelini ilk açtığınızda otomatik, tek seferlik bir göç bazı iç veritabanı indekslerini kaldırır; yeni sezonluk fiyatlandırma ana anahtarını açmadıkça başka hiçbir şey değişmez. Sayfalarınızı bu eklentinin bloklarıyla kuruyorsanız, bu sürüm o sayfalardaki favori ve karşılaştırma butonlarını onarıyor."
+  },
+  {
+    "version": "6.0.0",
+    "date": "2026-08-02",
+    "type": "major",
+    "title": "Tek tutarlı önek: tüm tanımlayıcılar taşındı, verileriniz otomatik göç ediyor",
+    "summary": "Bu bir ANA sürüm. Eklentinin kaydettiği her tanımlayıcı tek bir tutarlı öneke taşındı ve mevcut verileriniz güncellemeden sonraki ilk yönetim ziyaretinde otomatik olarak yeni adlara aktarılıyor. Sizin bir şey yapmanız gerekmiyor -- ANCAK eklentinin hook'larına bağlı ya da içerik türlerini sorgulayan ÖZEL KODUNUZ varsa, güncellemeden önce okuyun.",
+    "changes": [
+      "🔴 Kırıcı: eklentinin hook'larından 113'ü yeniden adlandırıldı. Bunlardan birine bağlı olan her şey -- temanızın functions.php'sindeki bir kod parçası, bir snippet eklentisi, size özel yaptırılmış bir entegrasyon -- güncellemeden sonra ÇALIŞMAYI SESSİZCE BIRAKIR. Hata mesajı çıkmaz, günlüğe bir şey düşmez; özelleştirme yalnızca olmaz. (İki hook daha, `mhm_rentiva_enable_governance_log` ve `mhm_rentiva_governance_violation`, yeniden adlandırılmadı; arkalarındaki özellikle birlikte KALDIRILDI.)",
+      "KENDİ KODUNUZU NASIL ÇEVİRİRSİNİZ -- adımları VERİLEN SIRAYLA uygulayın, çünkü sıra önemli. (1) Önce eski eğik-çizgili adlarda her `/` yerine `_` koyun: `mhm_rentiva/testimonials/limit` → `mhm_rentiva_testimonials_limit`. (2) Sonra `mhm_rentiva_` önekini `mhmrentiva_` yapın: aynı ad `mhmrentiva_testimonials_limit` olarak biter. (3) İki hook düz `mhm_` öneki kullanıyordu, aynı mantıkla: `mhm_message_created` ve `mhm_message_status_changed` → `mhmrentiva_message_created` ve `mhmrentiva_message_status_changed`. 2. adımı 1. adımdan önce uygularsanız var olmayan adlar elde edersiniz: `mhm_rentiva_` öneki `mhm_rentiva/` ile başlayan bir adla eşleşemez ve elinizde hiç tetiklenmeyen, makul görünen bir hook kalır.",
+      "🔴 Kırıcı ve gözden kaçması kolay, çünkü bizim hook adlarımızdan biri değil: eklentinin içerik türleri ve taksonomileri de yeniden adlandırıldı; bu da onlardan türeyen WordPress ÇEKİRDEK hook'larını değiştiriyor. `save_post_vehicle` artık `save_post_mhmrentiva_vehicle`; aynısı `add_meta_boxes_*` ile `manage_*_posts_columns` ve `manage_*_posts_custom_column` çiftleri için de geçerli. Bir aracın ya da rezervasyonun kaydedilmesine tepki veren kodunuz varsa en muhtemel etkilenen satır budur ve yukarıdaki kuralların hiçbiri onu bulmaz. Adlar: `vehicle` → `mhmrentiva_vehicle`, `vehicle_booking` → `mhmrentiva_booking`, `vehicle_addon` → `mhmrentiva_addon`, `mhm_app_log` → `mhmrentiva_app_log`, `mhm_email_log` → `mhmrentiva_email_log`, `mhm_contact_message` → `mhmrentiva_contact`; taksonomiler `vehicle_category` → `mhmrentiva_vehicle_category`, `addon_context` → `mhmrentiva_addon_context`, `addon_category` → `mhmrentiva_addon_category`.",
+      "Aynı yeniden adlandırma elle yazdığınız her sorguyu da etkiler. `'post_type' => 'vehicle'` içeren bir `WP_Query`, bunu kontrol eden bir `pre_get_posts` işleyicisi, bir `get_posts` çağrısı, kendi kısa kodunuz -- hepsi artık SESSİZCE hiçbir şeyle eşleşmez, çünkü o adla artık var olmayan bir içerik türünü istiyorlar. Eski adlar yeterince genel olduğundan (`vehicle`, `vehicle_booking`, `vehicle_category`) yazmadığınızı düşünseniz bile aramaya değer.",
+      "Güncellemeden önce özel kodunuzda şunları arayın: `mhm_rentiva` (hem alt çizgili hem eğik çizgili aileyi yakalar), `mhm_message_`, `save_post_vehicle`, ve tırnak içindeki `'vehicle'`, `'vehicle_booking'`, `'vehicle_addon'`, `'vehicle_category'` değerleri.",
+      "🔴 Kırıcı: \"Öne Çıkan Araçlar\", \"Araç Izgarası\" ve \"Araç Listesi\" Elementor bileşenlerinin iç adları değişti. Bunlarla kurduğunuz sayfalar otomatik taşınıyor ve ilginizi gerektirmiyor; burada anılmasının tek sebebi, bir bileşen adının da tıpkı bir hook adı gibi özel kodun atıfta bulunabileceği bir şey olması.",
+      "Değişti: eklentinin kaydettiği her tanımlayıcı -- ayarlar, özel içerik türleri, taksonomiler, veritabanı tabloları, zamanlanmış görevler ve yazılarınızla kullanıcılarınıza iliştirdiği anahtarlar -- artık tek ve tutarlı bir önek kullanıyor. Mevcut verileriniz, güncellemeden sonra yönetim panelini ilk açtığınızda bir kez çalışan bir göç işlemiyle taşınıyor. Hiçbir şey silinmiyor, hiçbir şeyi yeniden girmeniz gerekmiyor. Ücretli eklentiyi de kullanıyorsanız ikisini aynı anda güncelleyin: bu sürüm, eski bir eklentinin altında göç etmeyi reddeder -- verinizi yarı taşınmış bırakmaktansa durur.",
+      "Düzeltildi: bir aracın vitesi için \"Yarı Otomatik\" veya \"CVT\", yakıt türü için \"LPG\", \"CNG\" veya \"Hidrojen\" seçtiğinizde kayıt sessizce başka bir değere dönüyordu. Düzenleyicinin SUNDUĞU liste ile KABUL ETTİĞİ liste ayrı düşmüştü; artık ikisi aynı liste.",
+      "Düzeltildi: eklentinin özel alanları artık yalnızca yönetim tarafında değil her istekte kaydediliyor, böylece onları koruyan temizleme kuralları her yerde geçerli.",
+      "Düzeltildi: ücretsiz eklentiyi kaldırmak artık ücretli eklentinin tablolarını silmiyor -- komisyon defteri, hakediş kayıtları ve bunları imzalayan denetim izi bu tablolarda duruyor.",
+      "Güvenlik: eklentinin SQL'i elle kurduğu son yerler WordPress'in hazırlanmış-ifade API'sini kullanacak şekilde yeniden yazıldı ve kalan her doğrudan sorgunun gerekçesi, anlattığı sorguya karşı satır satır denetlendi."
+    ],
+    "notice": "Verileriniz otomatik taşınıyor, yeniden girmeniz gereken bir şey yok. ANCAK eklentinin hook'larına bağlı ya da içerik türlerini sorgulayan özel kodunuz sessizce çalışmayı bırakır: 113 hook ve bütün içerik türü adları değişti. Güncellemeden önce kodunuzda `mhm_rentiva`, `save_post_vehicle` ve `'vehicle'` arayın. Çevirme adımları yukarıda. Ücretli eklentiyi aynı anda güncelleyin."
+  },
+  {
+    "version": "5.2.4",
+    "date": "2026-07-29",
+    "type": "patch",
+    "title": "Yönetim menüsü yoldan çekildi, dışarı giden her bağlantı belgelendi",
+    "summary": "WordPress ile yarışmak yerine ona uymayı hedefleyen iki değişiklik: eklentinin üst düzey menüsü artık Görünüm'ün üstünde durmuyor ve readme, yönetim ekranlarının bağlantı verdiği dış sayfaları listeliyor.",
+    "changes": [
+      "Değişti: eklentinin üst düzey yönetim menüsü artık Görünüm'ün hemen üstünde değil, Araçlar ile Ayarlar arasında. Menünün başka hiçbir yanı değişmedi -- altındaki ekranlar aynı sırada -- ama artık WordPress'in kendi öğelerinin önüne geçmiyor.",
+      "Belge: readme'nin \"External services\" bölümü artık yönetim ekranlarının bağlantı verdiği sitenizin dışındaki her sayfayı listeliyor (belge sitesi, hata takip sayfası, wpalemi.com ile şartlar ve gizlilik sayfaları, bu eklentinin WordPress.org destek forumu, wp-mail-smtp ve fluent-smtp eklenti sayfaları ve bir YouTube kanalı). Eklenti bunların hiçbirine istek göndermiyor -- bunlar kullanıcının tıklayabileceği bağlantılar. Derlememizdeki bir denetim ise eski sürümlerin kullandığı üçüncü taraf servislerin (konum sorgusu, CDN yazı tipi ve betikleri, analitik, Gravatar) geri gelmesine karşı koruyor."
+    ],
+    "notice": "Yapmanız gereken bir şey yok. Menüde alışkanlıkla geziniyorsanız, MHM Rentiva artık kenar çubuğunda daha aşağıda, Ayarlar'ın hemen üstünde."
+  },
+  {
+    "version": "5.2.3",
+    "date": "2026-07-29",
+    "type": "patch",
+    "title": "WordPress'in okuyamadığı bir tablo tanımı",
+    "summary": "Arka plan iş tablosu, WordPress'in şema güncelleyicisinin okuyamadığı bir ifadeyle oluşturulmuştu; bu yüzden o tabloya sonradan yapılacak her değişiklik sessizce uygulanmayacaktı. Düzeltildi ve readme'nin Gizlilik bölümü düzeltilip genişletildi.",
+    "changes": [
+      "Düzeltildi: arka plan iş tablosu \"CREATE TABLE IF NOT EXISTS\" ile oluşturuluyordu. WordPress, CREATE TABLE'dan sonraki kelimeleri tablonun adı olarak okur; yani şema güncelleyicisi \"IF\" adlı, tarif edemediği ve bu yüzden tamamen atladığı bir tabloyu izliyordu. Gerçek tabloyu veritabanının kendisi doğru oluşturdu ve kaybolan veri yok, ama sonraki bir sürümde o tabloya eklenecek her sütun sessizce uygulanmayacaktı. Canlı veritabanında ölçüldü: düzeltmeden önce yeni eklenen bir sütun yok sayıldı, sonra aynı sütun oluşturuldu. Mevcut tablolar yerinde güncellenir, hiçbir veriye dokunulmaz.",
+      "Belge: readme'nin Gizlilik bölümü düzeltildi. Artık her iletişim formu gönderiminin gönderenin adı, e-postası, telefonu, mesajı ve geldiği IP adresi ile tarayıcı bilgisiyle saklandığını ve bu kayıtların hiçbir saklama süresi ayarı olmadığını açıkça söylüyor. Değerlendirme formundan gelen yorumların WordPress yorumu olarak saklandığını, dolayısıyla IP'yi WordPress'in kendisinin kaydettiğini de belirtiyor. Etkinlik günlüğü ile e-posta günlüğünün her birinin neyi ne kadar tuttuğunu da anlatıyor ve WooCommerce ödeme sayfasından geçen rezervasyonların IP adresi kaydetmediğini belirtiyor. Eklentinin ne sakladığı değişmedi; eksik olan bu tarifti."
+    ],
+    "notice": "Yapmanız gereken bir şey yok. Bu tablo için bekleyen bir sütun yok, yani bugün sitenizde bir şey değişmez; düzeltme, o tabloya yapılacak bir sonraki şema değişikliğinin gerçekten uygulanmasını sağlar."
+  },
+  {
+    "version": "5.2.2",
+    "date": "2026-07-28",
+    "type": "patch",
+    "title": "WooCommerce uyumluluğu: beyan edildi ve düzeltildi",
+    "summary": "Eklenti artık WooCommerce'in uyumluluk sorularını boş bırakmak yerine cevaplıyor ve bir sipariş verisi, iki depolama düzeninde de doğru olacak şekilde sipariş nesnesi üzerinden yazılıyor.",
+    "changes": [
+      "Düzeltildi: eklenti artık WooCommerce'e hangi depolama özellikleriyle çalıştığını söylüyor. Bu beyan olmadan WooCommerce uyumluluğu doğrulayamıyordu ve Yüksek Başarımlı Sipariş Depolama'yı — WooCommerce 8.2'den beri yeni mağazalarda varsayılan — açan site sahipleri bu eklenti hakkında adıyla uyarılıyordu.",
+      "Düzeltildi: ödeme sırasında seçilen ödeme tipi, sipariş deposuna yalnızca eski düzende çalışan bir yolla yazılıyordu. Artık WooCommerce'in kendi sipariş nesnesi üzerinden yazılıyor, yani mağaza hangi depolamayı kullanırsa kullansın doğru yere iniyor. Mevcut mağazalarda değer tam olarak hep bulunduğu yerde kalır; hiçbir şey taşınmaz, göç gerekmez.",
+      "Beyan edildi: bu eklenti blok tabanlı sepet ve ödeme sayfasıyla UYUMLU DEĞİL ve artık bunu cevapsız bırakmak yerine açıkça söylüyor. Blok ödeme sayfasında ödeme tipi seçici, özel vergi satırı ve sepete dön bağlantısı görünmez; ve en önemlisi, iki müşterinin aynı aracı aynı tarihlere rezerve etmesini engelleyen müsaitlik kontrolü çalışmaz. Bu eklentiyle klasik ödeme sayfasını kullanın."
+    ],
+    "notice": "Yapmanız gereken bir şey yok, göç de gerekmiyor. Mağazanız blok tabanlı ödeme sayfasını kullanıyorsa üçüncü maddeye dikkat: müsaitlik kontrolünü ve ödeme tipi seçiciyi korumak için klasik ödeme sayfasına geçin."
+  },
+  {
+    "version": "5.2.1",
+    "date": "2026-07-28",
+    "type": "patch",
+    "title": "Kontrol panelinde dürüst grafik etiketi ve gerçekten sevk edilen çeviriler",
+    "summary": "Kontrol panelindeki gelir grafiği ölçmediği bir şeyin adını taşıyordu ve beş yönetim dizesi çevrili olduğu hâlde İngilizce sevk ediliyordu. İkisi de düzeltildi; ikincisine yol açan çeviri derlemesi artık her gönderimde denetleniyor.",
+    "changes": [
+      "Düzeltildi: kontrol panelindeki grafik \"Gelir (Son 7 Gün)\" diyordu, oysa o günlerde OLUŞTURULAN rezervasyonların tutarını topluyor — kazanılan kiralama gelirini değil. Grafiğin yanındaki tablo yaklaşan kiralamaları listelerken grafiğin boş görünmesinin nedeni buydu. Etiket artık \"Yeni Rezervasyon Tutarı (Son 7 Gün)\", günlük seri ise \"Günlük Rezervasyon Tutarı\". Rakamların kendisi değişmedi.",
+      "Düzeltildi: beş yönetim dizesi çevrili olduğu hâlde İngilizce sevk ediliyordu; React çeviri katalogları yeniden üretilemiyordu ve sevk edilenler dört aylıktı. Etkilenenler: \"Bekleyen Ödemeler\", \"Yaklaşan Operasyonlar\", bunların boş durum mesajları ve bir yönetim ekranı yüklenemediğinde gösterilen uyarı.",
+      "Kaldırıldı: artık bu eklentinin parçası olmayan ekran ve bloklara ait on bir çeviri kataloğu. Hiçbiri yüklenmiyordu.",
+      "Belgeler: readme artık paketlenen üçüncü taraf kütüphaneler arasında Chart.js'i de sürümü, lisansı ve kaynak adresiyle listeliyor.",
+      "İç: çeviri kataloğu derlemesi yeniden belirlenimli hâle geldi ve sürekli entegrasyon denetimi, sevk edilen kataloglar çeviri kaynağıyla uyumsuz düştüğünde sessizce bayatlamak yerine artık başarısız oluyor."
+    ],
+    "notice": "Herhangi bir işlem gerekmiyor. Yalnızca ifadeler ve çeviriler değişti; hiçbir rakam, ayar ya da kayıtlı veri etkilenmedi."
+  },
+  {
+    "version": "5.2.0",
+    "date": "2026-07-25",
+    "type": "minor",
+    "title": "Güvenlik sertleştirmesi ve yeniden tasarlanan yönetim ekranları",
+    "summary": "Yetki kontrolleri artık genel bir yetki yerine isteğin adını verdiği rezervasyon ya da aracı denetliyor; eklentinin ürettiği HTML ise basılırken süzülüyor. Kontrol Paneli ve Araç Ayarları ekranları yeniden tasarlandı.",
+    "changes": [
+      "Güvenlik: rezervasyon, kapora, araç galerisi ve bloke tarih işlemleri artık çağıranı “içerik düzenleyebilir” gibi genel bir yetkiyle değil, isteğin adını verdiği kayıtla birlikte denetliyor. Çok yazarlı sitelerde bir kullanıcının başkasının rezervasyonuna, galerisine veya müsaitliğine müdahale edebildiği yollar kapandı.",
+      "Güvenlik: rezervasyonu düzenleyiciden kaydetmek artık her durumda geçerli bir güvenlik anahtarı gerektiriyor; bir form alanının var olması artık anahtarın yerini tutmuyor.",
+      "Güvenlik: veritabanı yedek ekranı yalnızca bu eklentinin oluşturduğu yedek tablolarını dışa aktarıyor, geri yüklüyor ve siliyor. Veritabanındaki diğer tablolar bu isteklerde artık adlandırılamıyor.",
+      "Güvenlik: eklentinin ürettiği HTML, “daha önce kaçış uygulandı” varsayımı yerine basıldığı anda açık bir izin listesinden geçiriliyor.",
+      "Arayüzü olmayan ve hiçbir iş yapmayan bir rezervasyon-durumu uç noktası ile onu çağıran betik kaldırıldı.",
+      "Düzeltme: çeviri kataloğu artık hatasız derleniyor. %days% gibi yer tutucular içeren metinler yanlışlıkla printf biçimi sayılıyordu.",
+      "Yeni: Kontrol Paneli ve Araç Ayarları ekranları yeniden tasarlandı. Araç Ayarları varsayılan olarak yeni düzende açılıyor; bu sürüm için sayfa adresine ?ui=legacy ekleyerek eski düzeni kullanabilirsiniz.",
+      "Ayarlar → Güvenlik sekmesi kaldırıldı. İçindeki on yedi kontrol — \"Kaba Kuvvet Koruması\", \"SQL Enjeksiyon Koruması\", \"XSS Koruması\", \"CSRF Koruması\", \"Hız Sınırlamayı Etkinleştir\" ve IP listeleri — hiçbir şeye bağlı değildi: açıp kapatmak hiçbir şeyi değiştirmiyordu. Bir korumayı açık gösteren ama arkasında hiçbir şey çalışmayan düğme, hiç olmamasından kötüdür; çünkü ona güvenilir. Kayıtlı değerler güncelleme sırasında kendiliğinden temizlenir.",
+      "Entegrasyon ayarlarındaki \"Güvenli API Erişim Anahtarları\" bölümü kaldırıldı. OKUMA, YAZMA ve YÖNETİCİ yetkileriyle anahtar üretiyordu, ama eklentinin hiçbir yeri bu anahtarları denetlemiyordu — orada üretilen bir anahtar hiçbir kapıyı açmıyordu. Kayıtlı anahtarlar güncellemede silinir. REST API'nin kendisi değişmedi, kimlik doğrulaması eskisi gibi çalışıyor.",
+      "Entegrasyon ayarlarında yine hiçbir şeye bağlı olmayan seçenekler kaldırıldı: token süresi, token yenileme, API önbelleği, hata ayıklama çıktısı ve \"Global CORS'a izin ver\". Gerçekten çalışan hız sınırlama kalıyor.",
+      "\"Zamanlanmış Bildirimler\" arka plan işi kaldırıldı. Her saat başı çalışıyordu, ama beslediği kuyruğa eklentinin hiçbir yeri kayıt eklemiyordu; Cron İzleyici de bunu sağlıklı gösteriyordu. Rezervasyon onayları, hatırlatmalar ve iade bildirimleri e-posta sistemi üzerinden gidiyor ve etkilenmedi.",
+      "Düzeltme: \"kaldırırken tüm verileri sil\" seçeneği yarıda kalıyordu. Ayar açık olmasına rağmen eklenti silindiğinde tablolar, zamanlanmış işler ve terimler geride kalıyordu.",
+      "Düzeltme: veritabanı yedekleri ekranı boş açılabiliyordu. Yedek klasöründe veritabanı kaydı olmayan herhangi bir .sql dosyası, liste oluşturulurken ölümcül hataya yol açıyordu.",
+      "Veritabanı yedekleri artık doğrudan wp-content içine değil, yükleme (uploads) klasörünüzün altına yazılıyor. Önceki sürümlerle alınmış yedekler listelenmeye, geri yüklenmeye ve silinmeye devam eder — hiçbiri taşınmaz veya kaybolmaz.",
+      "Düzeltme: araç hızlı düzenleme, tam araç düzenleyicinin kabul etmediği değerleri kaydediyordu. Günlük fiyat negatif bir sayı olarak kaydedilebiliyor ve kiralama toplamlarına çarpım olarak yansıyordu; koltuk sayısı da sıfır ya da ayarlanan üst sınırın üzerinde olabiliyordu.",
+      "Düzeltme: araç arama isteği herhangi bir sayfa boyutunu kabul ediyordu; tek bir istek tüm filoyu birden getirtebiliyordu. Arama ve müşteri yorumları artık kendi ayarlarında yazılı olan üst sınırı uyguluyor.",
+      "İç düzen: geçici önbellek kayıtları, kullanıcının son giriş bilgisi, arka plan iş adları ve yönetim ekranlarımızın okuduğu JavaScript nesneleri artık eklentinin kendi ön ekini taşıyor; böylece aynı adı kullanan başka bir eklentiyle çakışamıyor. Önbellekler kendi süreleri dolunca yeniden oluşur. Son giriş bilgisi bu sürümden itibaren yeni adla yazılıyor; eski kayda dokunulmuyor, çünkü o ad başka eklentilerle paylaşılıyor ve silmek bize düşmez — müşteri paneli hangisi varsa onu okuyor.",
+      "İç düzen: hiçbir yerden çağrılmayan yaklaşık 2.000 satır kod kaldırıldı. Bunların biri veritabanı bakım komutları kaydediyordu, biri de etkinleştirilmiş olsaydı korumalı araç ve rezervasyon alanlarını REST API üzerinden açık hale getirecekti.",
+      "Araç karşılaştırmasındaki \"Araç Ekle\" kontrolü kaldırıldı. Hiçbir şeye bağlı değildi: düğmenin bir işleyicisi yoktu, arkasındaki uç noktalar hiç kaydedilmemişti ve onu açıp kapattığını söyleyen Elementor anahtarının da bir etkisi yoktu. Araç seçip düğmeye basmak hiçbir şey yapmıyordu.",
+      "Düzeltme: \"Otomatik Log Temizliği\" ve \"Log Saklama (Gün)\" ayarları günlük log temizliği tarafından yok sayılıyordu; temizlik kapalı olsa da, saklama süresi daha uzun ayarlanmış olsa da 30 günden eski kayıtlar her gün kalıcı olarak siliniyordu (çöp kutusuna değil). Artık kaydettiğiniz ayarları okuyor.",
+      "Düzeltme: Araç ayarları sekmesini kaydetmek, Ön Yüz sekmesindeki \"sayfa başına araç\" ve \"varsayılan sıralama\" ayarlarını sessizce sıfırlıyordu — Araç sekmesinin göstermediği iki alanı.",
+      "Düzeltme: Kontrol panelindeki son rezervasyonlar bölümü, bir rezervasyon değiştikten sonra 12 saate kadar güncellenmeyebiliyordu; önbelleği artık kullanılmayan bir adla temizleniyordu.",
+      "Düzeltme: Müşteriler ekranı her açılışta tüm sorgularını yeniden koşuyordu. Önbelleği hiç tanımlanmamış bir tip üzerinden istiyordu, dolayısıyla hiçbir şey saklanmıyor ve okunmuyordu.",
+      "İç düzen: eklentinin kaydettiği her betik ve stil dosyası artık tam ön ekini taşıyor; böylece aynı kısa adı kullanan başka bir eklenti tarafından devre dışı bırakılamıyor — WordPress ilk kaydedileni tutup diğerini uyarı vermeden atıyor.",
+      "İç düzen: tanınmayan bir sekmeden kaydedilen ayarlar artık denetlenmeden veritabanına yazılmıyor."
+    ],
+    "notice": "Herhangi bir işlem gerekmiyor. Yöneticiler yetki değişikliklerinden etkilenmez; editör veya yazar rolü bulunan sitelerde bu kullanıcılar artık yalnızca hak sahibi oldukları kayıtlar üzerinde işlem yapabilir."
+  },
+  {
+    "version": "5.1.1",
+    "date": "2026-07-21",
+    "type": "patch",
+    "title": "WordPress.org uyumluluk sıkılaştırması",
+    "summary": "WordPress.org listelemesi öncesi dahili uyumluluk ve kod-hijyeni turu. Özellik veya davranış değişikliği yok.",
+    "changes": [
+      "Dahili: REST API-anahtarı ve depozito-yönetimi AJAX eylemleri artık tam mhm_rentiva_ önekini kullanıyor ve API-anahtarı işleyicilerinin çift kaydı kaldırıldı; her eylem artık tam olarak bir kez işleniyor.",
+      "Dahili: ücretsiz eklentinin parçası olmayan bir ayar sınıfına yapılan artık referans, erişilemeyen depozito-hesaplama kodu ve blok-düzenleyici ile arama betiklerindeki geliştirici hata-ayıklama kayıtları kaldırıldı.",
+      "Dahili: müşteri gizlilik kontrolleri artık yalnızca işleyicileri mevcut olduğunda görünüyor (bunlar ücretli eklentiyle geliyor), böylece ücretsiz eklenti işlevsel olmayan buton göstermiyor; ücretli-eklentiye-özel betikler de ücretsiz eklentiden kaldırıldı.",
+      "Belgeler: readme, birlikte gelen paylaşılan arayüz kütüphanesini nötr ifadeyle açıklıyor."
+    ],
+    "notice": "İşlem gerekmez; mevcut ayarlar ve veriler etkilenmez."
+  },
+  {
+    "version": "5.1.0",
+    "date": "2026-07-20",
+    "type": "minor",
+    "title": "Güvenlik ve WordPress.org uyumluluğu",
+    "summary": "Güvenlik sıkılaştırması ve WordPress.org kılavuz uyumluluğu. Ücretsiz eklentinin özellikleri ve davranışı değişmedi; bu sürüm girdi, çıktı ve yetki işlemlerini sıkılaştırır, birlikte gelen demo-veri aracını kaldırır ve kaynak kodu belgeler.",
+    "changes": [
+      "Güvenlik: iletişim formu ek dosya yolları artık kapsama denetimleriyle WordPress yükleme API'leri üzerinden çözülüyor; bir dosya-yolu işleme açığı kapatıldı.",
+      "Güvenlik: müşteri WordPress hesabı oluşturmak artık create_users yetkisini gerektiriyor ve REST uçları ilgili kullanıcı-yönetimi yetkisine göre kapılanıyor.",
+      "Güvenlik: yönetici ve ön yüz genelinde ek çıktı escape, ayar dizi-anahtarı temizleme ve public sorgu-değişkeni kaydı.",
+      "Değişti: referans ve hesap avatarları artık harici Gravatar isteği olmadan yerel olarak baş harflerden çiziliyor; eklenti hiçbir üçüncü-taraf çağrısı yapmıyor.",
+      "Kaldırıldı: demo-veri yükleyici ve birlikte gelen örnek görseller artık eklentinin parçası değil.",
+      "Eklendi: readme'ye React derlemesini ve public depoyu belgeleyen bir Kaynak Kodu bölümü.",
+      "Dahili: ücretli eklenti artık yalnızca nötr WordPress hook'ları üzerinden bağlanıyor; ücretsiz eklenti hiçbir lisans veya ücretli-özellik iskelesi içermiyor."
+    ],
+    "notice": "İşlem gerekmez; mevcut ayarlar ve veriler etkilenmez."
+  },
+  {
+    "version": "5.0.2",
+    "date": "2026-07-19",
+    "type": "patch",
+    "title": "WordPress.org uyumluluk iyileştirmeleri",
+    "summary": "WordPress.org listelemesi için düzenlemeler. Eklentinin özellikleri değişmedi; bunlar prefix, menü konumu ve çeviri-çıkarımı iyileştirmeleri ile dahili bir geliştirici aracının kaldırılmasıdır.",
+    "changes": [
+      "Değişti: yönetici menüsü artık en üst yerine daha aşağıda görünüyor, böylece çekirdek öğelerle yarışmıyor.",
+      "Düzeltildi: yaklaşık 105 hata ve durum mesajı önceden çeviri için çıkarılamıyordu; artık düzgün gettext çağrıları ve tamamı Türkçeye çevrildi.",
+      "Değişti: Araç Ayarları ekranındaki dahili AJAX eylem adları artık eklenti önekli.",
+      "Kaldırıldı: eklentiyle birlikte gelen, yalnızca geliştiriciye yönelik bir teşhis test aracı.",
+      "Dahili: hazırlanmış (prepared) veritabanı sorguları yanlış-pozitif tarayıcı uyarılarını susturmak için işaretlendi; ücretli eklentinin e-posta şablonları artık ücretli eklentiyle birlikte geliyor."
+    ],
+    "notice": "İşlem gerekmez; mevcut ayarlar ve veriler etkilenmez."
+  },
+  {
+    "version": "5.0.1",
+    "date": "2026-07-18",
+    "type": "patch",
+    "title": "Dışa aktarma ekranı düzeltmeleri (paylaşılan paket) ve çeviri güncellemesi",
+    "summary": "Ayrı Rentiva eklentisinin kaydettiği, paylaşılan bir React yönetici paketindeki düzeltmeler. Ücretsiz eklentide dışa aktarma ekranı yoktur, dolayısıyla davranışı değişmez.",
+    "changes": [
+      "Düzeltme: dışa aktarma ekranının Dışa Aktar düğmesi güvenlik nonce'unu \"nonce\" alan adıyla gönderiyordu; oysa işleyici check_admin_referer() ile doğrulama yapıyor ve _wpnonce alanını okuyor — bu yüzden CSV dahil her dışa aktarma \"bağlantının süresi doldu\" hatasıyla başarısız oluyordu. Artık _wpnonce olarak gönderiliyor.",
+      "Yeni: dışa aktarma geçmişi tablosu, her girdinin hangi biçimde (CSV veya JSON) dışa aktarıldığını gösteriyor.",
+      "i18n: yeni dışa aktarma ekranı metinleri için Türkçe çeviri güncellendi.",
+      "Belgeler: README.md ve README-tr.md özellik özeti genişletildi (yalnızca GitHub; ikisi de eklenti ZIP'ine girmiyor)."
+    ],
+    "notice": "Ücretsiz eklentinin davranışı değişmez; işlem gerekmez."
+  },
+  {
+    "version": "5.0.0",
+    "date": "2026-07-18",
+    "type": "major",
+    "title": "WordPress.org'daki ilk genel sürüm",
+    "summary": "MHM Rentiva'nın WordPress.org'daki ilk sürümü: yapay sınır içermeyen, hiçbir üçüncü taraf isteği yapmayan ve WordPress.org kodlama standartlarına tam uyumlu, eksiksiz kiralama çekirdeği. Her ekran önceki gibi çalışır — bu sürüm eklentinin ne yaptığını değil, nasıl paketlenip yüklendiğini değiştirir.",
+    "changes": [
+      "Yeni: WordPress.org'da ilk genel sürüm — filo yönetimi, uygunluk, rezervasyonlar, müşteriler, WooCommerce ödemeleri, e-posta bildirimleri ve müşteri hesap sayfaları; araç, rezervasyon veya ilan sınırı, özellik sayacı ya da kilitli ekran olmadan.",
+      "Uyum: eklenti hiçbir üçüncü taraf isteği yapmaz — web yazı tipi eklentiyle birlikte gelir ve kendi sitenizden sunulur; coğrafi konum, analitik veya CDN çağrısı yoktur.",
+      "Uyum: tüm yönetici ve ön yüz betikleri ile stilleri artık satır içi <script>/<style> blokları yerine WordPress varlık sistemi (wp_enqueue) üzerinden yüklenir; hiçbir ekranın görünümü veya davranışı değişmez.",
+      "Güvenlik: ayrı eklentinin özellikleri artık yalnızca ücretsiz eklentinin nötr genişletme noktaları üzerinden bağlanır; istenmeden çalışabildikleri yollar kapatıldı.",
+      "16 kısa kod, 16 Gutenberg bloğu ve 17 Elementor widget'ı tek bir işleyiciyi paylaşır (Render Parity), böylece üçü de aynı çıktıyı üretir. Tam Türkçe çeviriyle birlikte gelir."
+    ],
+    "notice": "İlk WordPress.org sürümü. Bir ön sürüm yapısından yükseltiyorsanız herhangi bir işlem gerekmez."
+  }
+]

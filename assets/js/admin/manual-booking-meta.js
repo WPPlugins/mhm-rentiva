@@ -1,0 +1,485 @@
+/**
+ * Manuel Rezervasyon Meta Box JavaScript
+ */
+
+(function ($) {
+	'use strict';
+
+	const ManualBooking = {
+		init: function () {
+			this.bindEvents();
+			this.setupDateDefaults();
+			this.calculateAddonTotal();
+		},
+
+		bindEvents: function () {
+			// Fiyat hesaplama butonu
+			$( document ).on( 'click', '#mhm-calculate-price', this.calculatePrice );
+
+			// Rezervasyon oluşturma butonu
+			$( document ).on( 'click', '#mhm-create-booking', this.createBooking );
+
+			// Araç seçimi değiştiğinde
+			$( document ).on( 'change', '#mhmrentiva_manual_vehicle_id', this.onVehicleChange );
+
+			// Tarih değişikliklerinde otomatik hesaplama
+			// Times as well as dates: the pickup/return time changes the rental
+			// day count, so a time edited after the price was calculated left
+			// a total on screen that no longer matched the form.
+			$( document ).on( 'change', '#mhmrentiva_manual_pickup_date, #mhmrentiva_manual_dropoff_date, #mhmrentiva_manual_pickup_time, #mhmrentiva_manual_dropoff_time', this.onDateChange );
+
+			// Ödeme türü değiştiğinde
+			$( document ).on( 'change', '#mhmrentiva_manual_payment_type', this.onPaymentTypeChange );
+
+			// Ek hizmetler seçimi değiştiğinde
+			$( document ).on( 'change', '.mhm-addon-checkbox', this.onAddonChange );
+
+			// Müşteri seçimi değiştiğinde
+			$( document ).on( 'change', '#mhmrentiva_manual_customer_id', this.onCustomerChange );
+		},
+
+		setupDateDefaults: function () {
+			// Bugünün tarihini alış tarihi olarak ayarla
+			const today = new Date().toISOString().split( 'T' )[0];
+			$( '#mhmrentiva_manual_pickup_date' ).val( today );
+
+			// Yarının tarihini teslim tarihi olarak ayarla
+			const tomorrow = new Date();
+			tomorrow.setDate( tomorrow.getDate() + 1 );
+			$( '#mhmrentiva_manual_dropoff_date' ).val( tomorrow.toISOString().split( 'T' )[0] );
+		},
+
+		onVehicleChange: function () {
+			const vehicleId = $( this ).val();
+
+			// Whatever is on screen was calculated for the vehicle that was
+			// selected a moment ago, so it cannot survive this change --
+			// otherwise vehicle A's total sits under vehicle B's name with a
+			// live "Create Booking" button beneath it.
+			// displayPriceCalculation() reveals the panel again as soon as a
+			// fresh price comes back.
+			ManualBooking.invalidatePriceCalculation();
+
+			if (vehicleId) {
+				const $option = $( this ).find( 'option:selected' );
+				const price   = $option.data( 'price' );
+
+				// Araç bilgilerini göster
+				ManualBooking.showVehicleInfo( $option.text(), price );
+
+				// Recalculate immediately when the dates are already filled
+				// in, so changing vehicle does not leave an empty panel.
+				if ($( '#mhmrentiva_manual_pickup_date' ).val() && $( '#mhmrentiva_manual_dropoff_date' ).val()) {
+					ManualBooking.calculatePrice();
+				}
+			}
+		},
+
+		onDateChange: function () {
+			const pickupDate  = $( '#mhmrentiva_manual_pickup_date' ).val();
+			const dropoffDate = $( '#mhmrentiva_manual_dropoff_date' ).val();
+
+			if (pickupDate && dropoffDate) {
+				// Tarih doğrulama
+				if (new Date( dropoffDate ) <= new Date( pickupDate )) {
+					// Drop the old breakdown too: it was calculated for the
+					// previous dates and must not stay on screen beside
+					// invalid new ones.
+					ManualBooking.invalidatePriceCalculation();
+					ManualBooking.showMessage( 'error', mhmManualBooking.text.dropoffAfterPickup || 'Dropoff date must be after pickup date.' );
+					return;
+				}
+
+				// Otomatik fiyat hesaplama (eğer araç seçilmişse)
+				if ($( '#mhmrentiva_manual_vehicle_id' ).val()) {
+					ManualBooking.calculatePrice();
+				}
+			}
+		},
+
+		onPaymentTypeChange: function () {
+			// Ödeme türü değiştiğinde fiyat hesaplama alanını güncelle
+			if ($( '#mhmrentiva_manual_vehicle_id' ).val()) {
+				ManualBooking.calculatePrice();
+			}
+		},
+
+		onAddonChange: function () {
+			// Ek hizmetler toplamını hesapla
+			ManualBooking.calculateAddonTotal();
+
+			// Eğer araç seçilmişse genel fiyat hesaplamasını da güncelle
+			if ($( '#mhmrentiva_manual_vehicle_id' ).val()) {
+				ManualBooking.calculatePrice();
+			}
+		},
+
+		onCustomerChange: function () {
+			const customerId        = $( '#mhmrentiva_manual_customer_id' ).val();
+			const newCustomerFields = $( '#mhmrentiva_new_customer_fields' );
+
+			if (customerId === 'new_customer') {
+				newCustomerFields.removeClass( 'mhm-hidden' );
+				// Yeni müşteri alanlarını zorunlu yap
+				newCustomerFields.find( 'input' ).prop( 'required', true );
+			} else {
+				newCustomerFields.addClass( 'mhm-hidden' );
+				// Yeni müşteri alanlarını zorunlu olmaktan çıkar
+				newCustomerFields.find( 'input' ).prop( 'required', false );
+			}
+		},
+
+		calculateAddonTotal: function () {
+			let total             = 0;
+			const $selectedAddons = $( '.mhm-addon-checkbox:checked' );
+
+			// Gün sayısını hesapla
+			const pickupDate  = $( '#mhmrentiva_manual_pickup_date' ).val();
+			const dropoffDate = $( '#mhmrentiva_manual_dropoff_date' ).val();
+			let days          = 1;
+
+			if (pickupDate && dropoffDate) {
+				const start = new Date( pickupDate );
+				const end   = new Date( dropoffDate );
+				days        = Math.ceil( (end - start) / (1000 * 60 * 60 * 24) );
+				if (days <= 0) {
+					days = 1;
+				}
+			}
+
+			$selectedAddons.each(
+				function () {
+					const price = parseFloat( $( this ).attr( 'data-price' ) ) || 0;
+					total      += price * days; // Günlük hesaplama
+				}
+			);
+
+			// Toplam tutarı göster/gizle
+			const $addonTotal       = $( '.mhm-addon-total' );
+			const $addonTotalAmount = $( '.mhm-addon-total-amount' );
+
+			if (total > 0) {
+				$addonTotal.removeClass( 'mhm-hidden' );
+				const formattedTotal = total.toLocaleString(
+					mhmManualBooking.locale,
+					{
+						minimumFractionDigits: 2,
+						maximumFractionDigits: 2
+					}
+				);
+				$addonTotalAmount.text( formattedTotal + ' ' + mhmManualBooking.currency );
+			} else {
+				$addonTotal.addClass( 'mhm-hidden' );
+			}
+		},
+
+		showVehicleInfo: function (vehicleName, price) {
+			const selectedVehicleText = mhmManualBooking.text.selectedVehicle || 'Selected Vehicle';
+			const vehicleText         = mhmManualBooking.text.vehicle || 'Vehicle';
+			const dailyPriceText      = mhmManualBooking.text.dailyPrice || 'Daily Price';
+			const notSpecifiedText    = mhmManualBooking.text.notSpecified || 'Not specified';
+
+			let infoHtml = `
+				<div class="mhm-vehicle-info">
+					<h5>${selectedVehicleText}</h5>
+					<div class="mhm-vehicle-details">
+						<div class="mhm-vehicle-detail">
+							<strong>${vehicleText}:</strong>
+							<span>${$('<span>').text(vehicleName).html()}</span>
+						</div>
+						<div class="mhm-vehicle-detail">
+							<strong>${dailyPriceText}:</strong>
+							<span>${$('<span>').text(price ? price + ' ' + mhmManualBooking.currency : notSpecifiedText).html()}</span>
+						</div>
+					</div>
+				</div>
+			`;
+
+			$( '.mhm-form-card:first-child .mhm-form-card-body' ).find( '#mhm-vehicle-info' ).remove();
+			$( '.mhm-form-card:first-child .mhm-form-card-body' ).append( infoHtml );
+		},
+
+		calculatePrice: function () {
+			const vehicleId   = $( '#mhmrentiva_manual_vehicle_id' ).val();
+			const pickupDate  = $( '#mhmrentiva_manual_pickup_date' ).val();
+			const pickupTime  = $( '#mhmrentiva_manual_pickup_time' ).val();
+			const dropoffDate = $( '#mhmrentiva_manual_dropoff_date' ).val();
+			const dropoffTime = $( '#mhmrentiva_manual_dropoff_time' ).val();
+			const paymentType = $( '#mhmrentiva_manual_payment_type' ).val();
+
+			if ( ! vehicleId || ! pickupDate || ! dropoffDate) {
+				ManualBooking.showMessage( 'error', mhmManualBooking.text.fillAllFields || 'Please fill all required fields.' );
+				return;
+			}
+
+			// Loading state
+			$( '#mhm-calculate-price' ).prop( 'disabled', true ).text( mhmManualBooking.text.calculating );
+			$( '.mhm-manual-booking-form' ).addClass( 'mhm-calculating' );
+
+			// Seçilen ek hizmetleri al
+			const selectedAddons = [];
+			$( '.mhm-addon-checkbox:checked' ).each(
+				function () {
+					selectedAddons.push( $( this ).val() );
+				}
+			);
+
+			$.ajax(
+				{
+					url: mhmManualBooking.ajaxUrl,
+					type: 'POST',
+					data: {
+						action: 'mhmrentiva_calculate_manual_booking',
+						nonce: mhmManualBooking.nonce,
+						vehicle_id: vehicleId,
+						pickup_date: pickupDate,
+						pickup_time: pickupTime,
+						dropoff_date: dropoffDate,
+						dropoff_time: dropoffTime,
+						payment_type: paymentType,
+						selected_addons: selectedAddons
+					},
+					success: function (response) {
+						if (response.success) {
+							ManualBooking.displayPriceCalculation( response.data );
+							$( '#mhm-create-booking' ).removeClass( 'mhm-hidden' );
+							ManualBooking.showMessage( 'success', mhmManualBooking.text.priceCalculated || 'Price calculated.' );
+						} else {
+							// Clear the previous breakdown. Leaving it on screen
+							// showed a price calculated for OTHER dates directly
+							// beneath the new ones -- change the dates to a range
+							// the vehicle is already booked for, the request
+							// fails, and the earlier range's total sits there
+							// looking like the answer. The booking itself was
+							// never at risk (the server recomputes the price from
+							// the submitted dates and ignores anything the
+							// browser sends), but the operator quotes what they
+							// see. The create button goes with it: an
+							// uncalculated booking must not be submittable.
+							ManualBooking.invalidatePriceCalculation();
+							ManualBooking.showMessage( 'error', response.data.message || mhmManualBooking.text.error );
+						}
+					},
+					error: function () {
+						ManualBooking.invalidatePriceCalculation();
+						ManualBooking.showMessage( 'error', mhmManualBooking.text.error );
+					},
+					complete: function () {
+						$( '#mhm-calculate-price' ).prop( 'disabled', false ).text( mhmManualBooking.text.calculatePrice || 'Calculate Price' );
+						$( '.mhm-manual-booking-form' ).removeClass( 'mhm-calculating' );
+					}
+				}
+			);
+		},
+
+		/**
+		 * Drop a breakdown that no longer describes what is on the form, and
+		 * hide the create button with it.
+		 *
+		 * Called whenever a calculation fails and whenever an input that
+		 * feeds the price changes. The alternative -- leaving the last good
+		 * figures on screen -- means the operator reads a total belonging to
+		 * dates, a vehicle or add-ons that are no longer selected.
+		 */
+		invalidatePriceCalculation: function () {
+			$( '.mhm-price-details' ).empty();
+			$( '.mhm-price-calculation' ).addClass( 'mhm-hidden' );
+			$( '#mhm-create-booking' ).addClass( 'mhm-hidden' );
+		},
+
+		displayPriceCalculation: function (data) {
+			const currency  = mhmManualBooking.currency;
+			const text      = mhmManualBooking.text;
+			const priceHtml = `
+				<div class="mhm-price-item">
+					<span class="mhm-price-label">${text.rentalDays || 'Rental Days'}:</span>
+					<span class="mhm-price-value">${data.days} ${text.days || 'days'}</span>
+				</div>
+				<div class="mhm-price-item">
+					<span class="mhm-price-label">${text.dailyPrice || 'Daily Price'}:</span>
+					<span class="mhm-price-value">${data.price_per_day} ${currency}</span>
+				</div>
+				${data.weekend_surcharge > 0 ? `
+					<div class="mhm-price-item">
+					<span class="mhm-price-label">${text.weekendDifference || 'Weekend Difference:'} ${data.weekend_days ? `(${( text.weekendDaysCount || '%d weekend day(s)' ).replace( '%d', data.weekend_days )})` : ''}</span>
+					<span class="mhm-price-value">+${data.weekend_surcharge} ${currency}</span>
+					</div>
+					` : ''}
+				<div class="mhm-price-item">
+					<span class="mhm-price-label">${text.vehicleTotal || 'Vehicle Total'}:</span>
+					<span class="mhm-price-value">${data.vehicle_total || data.total_amount} ${currency}</span>
+				</div>
+				${data.addon_total > 0 ? `
+					<div class="mhm-price-item">
+					<span class="mhm-price-label">${text.addons || 'Add-ons'}:</span>
+					<span class="mhm-price-value">${data.addon_total} ${currency}</span>
+					</div>
+					` : ''}
+				<div class="mhm-price-item">
+					<span class="mhm-price-label">${text.grandTotal || 'Grand Total'}:</span>
+					<span class="mhm-price-value">${data.final_total || data.total_amount} ${currency}</span>
+				</div>
+				${data.payment_type === 'deposit' ? `
+					<div class="mhm-price-item">
+					<span class="mhm-price-label">${text.deposit || 'Deposit'}:</span>
+					<span class="mhm-price-value">${data.deposit_amount} ${currency}</span>
+					</div>
+					<div class="mhm-price-item">
+					<span class="mhm-price-label">${text.remaining || 'Remaining'}:</span>
+					<span class="mhm-price-value">${data.remaining_amount} ${currency}</span>
+					</div>
+					` : ''}
+			`;
+
+			$( '.mhm-price-details' ).html( priceHtml );
+			$( '.mhm-price-calculation' ).removeClass( 'mhm-hidden' );
+
+			// Sync addon total display from AJAX data
+			if ( data.addon_total > 0 ) {
+				const formattedAddon = parseFloat( data.addon_total ).toLocaleString(
+					mhmManualBooking.locale,
+					{ minimumFractionDigits: 2, maximumFractionDigits: 2 }
+				);
+				$( '.mhm-addon-total' ).removeClass( 'mhm-hidden' );
+				$( '.mhm-addon-total-amount' ).text( formattedAddon + ' ' + mhmManualBooking.currency );
+			}
+		},
+
+		createBooking: function () {
+			// Form validasyonu
+			if ( ! ManualBooking.validateForm()) {
+				return;
+			}
+
+			// Seçilen ek hizmetleri al
+			const selectedAddons = [];
+			$( '.mhm-addon-checkbox:checked' ).each(
+				function () {
+					selectedAddons.push( $( this ).val() );
+				}
+			);
+
+			const formData = {
+				action: 'mhmrentiva_create_manual_booking',
+				nonce: mhmManualBooking.nonce,
+				vehicle_id: $( '#mhmrentiva_manual_vehicle_id' ).val(),
+				customer_id: $( '#mhmrentiva_manual_customer_id' ).val(),
+				pickup_date: $( '#mhmrentiva_manual_pickup_date' ).val(),
+				pickup_time: $( '#mhmrentiva_manual_pickup_time' ).val(),
+				dropoff_date: $( '#mhmrentiva_manual_dropoff_date' ).val(),
+				dropoff_time: $( '#mhmrentiva_manual_dropoff_time' ).val(),
+				guests: $( '#mhmrentiva_manual_guests' ).val(),
+				payment_type: $( '#mhmrentiva_manual_payment_type' ).val(),
+				payment_method: $( '#mhmrentiva_manual_payment_method' ).val(),
+				status: $( '#mhmrentiva_manual_status' ).val(),
+				notes: $( '#mhmrentiva_manual_notes' ).val(),
+				selected_addons: selectedAddons
+			};
+
+			// Eğer yeni müşteri seçildiyse bilgilerini ekle
+			if ($( '#mhmrentiva_manual_customer_id' ).val() === 'new_customer') {
+				formData.new_customer_first_name = $( '#mhmrentiva_new_customer_first_name' ).val();
+				formData.new_customer_last_name  = $( '#mhmrentiva_new_customer_last_name' ).val();
+				formData.new_customer_email      = $( '#mhmrentiva_new_customer_email' ).val();
+				formData.new_customer_phone      = $( '#mhmrentiva_new_customer_phone' ).val();
+			}
+
+			// Loading state
+			$( '#mhm-create-booking' ).prop( 'disabled', true ).text( mhmManualBooking.text.creating || 'Creating...' );
+			$( '.mhm-manual-booking-form' ).addClass( 'mhm-calculating' );
+
+			$.ajax(
+				{
+					url: mhmManualBooking.ajaxUrl,
+					type: 'POST',
+					data: formData,
+					success: function (response) {
+						if (response.success) {
+							ManualBooking.showMessage( 'success', response.data.message );
+
+							// 2 saniye sonra rezervasyon sayfasına yönlendir
+							setTimeout(
+								function () {
+									window.location.href = response.data.redirect_url;
+								},
+								2000
+							);
+						} else {
+							ManualBooking.showMessage( 'error', response.data.message || mhmManualBooking.text.error );
+						}
+					},
+					error: function () {
+						ManualBooking.showMessage( 'error', mhmManualBooking.text.error );
+					},
+					complete: function () {
+						$( '#mhm-create-booking' ).prop( 'disabled', false ).text( mhmManualBooking.text.createBooking || 'Create Booking' );
+						$( '.mhm-manual-booking-form' ).removeClass( 'mhm-calculating' );
+					}
+				}
+			);
+		},
+
+		validateForm: function () {
+			let isValid = true;
+
+			// Gerekli alanları kontrol et
+			const requiredFields = [
+				'#mhmrentiva_manual_vehicle_id',
+				'#mhmrentiva_manual_customer_id',
+				'#mhmrentiva_manual_pickup_date',
+				'#mhmrentiva_manual_dropoff_date'
+			];
+
+			requiredFields.forEach(
+				function (field) {
+					const $field = $( field );
+					if ( ! $field.val()) {
+						$field.addClass( 'error' );
+						isValid = false;
+					} else {
+						$field.removeClass( 'error' );
+					}
+				}
+			);
+
+			// Tarih doğrulama
+			const pickupDate  = new Date( $( '#mhmrentiva_manual_pickup_date' ).val() );
+			const dropoffDate = new Date( $( '#mhmrentiva_manual_dropoff_date' ).val() );
+
+			if (dropoffDate <= pickupDate) {
+				ManualBooking.showMessage( 'error', mhmManualBooking.text.dropoffAfterPickup || 'Dropoff date must be after pickup date.' );
+				isValid = false;
+			}
+
+			return isValid;
+		},
+
+		showMessage: function (type, message) {
+			// Önceki mesajları kaldır
+			$( '.mhm-message' ).remove();
+
+			const $msg = $( '<div>' )
+				.addClass( 'mhm-message ' + type )
+				.text( message );
+			$( '.mhm-manual-booking-form' ).prepend( $msg );
+
+			// 5 saniye sonra mesajı kaldır (success için)
+			if (type === 'success') {
+				setTimeout(
+					function () {
+						$( '.mhm-message' ).fadeOut();
+					},
+					5000
+				);
+			}
+		}
+	};
+
+	// Sayfa yüklendiğinde başlat
+	$( document ).ready(
+		function () {
+			ManualBooking.init();
+		}
+	);
+
+})( jQuery );
