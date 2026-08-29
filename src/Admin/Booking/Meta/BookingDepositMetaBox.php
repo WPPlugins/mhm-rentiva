@@ -87,7 +87,7 @@ final class BookingDepositMetaBox extends AbstractMetaBox {
 			wp_enqueue_style(
 				'mhm-rentiva-deposit-management',
 				MHMRENTIVA_PLUGIN_URL . 'assets/css/admin/deposit-management.css',
-				array(),
+				array( 'mhm-rentiva-css-variables' ),
 				MHMRENTIVA_VERSION
 			);
 
@@ -451,6 +451,15 @@ final class BookingDepositMetaBox extends AbstractMetaBox {
 
 		// Capability check
 		if ( ! current_user_can( 'edit_post', $post_id ) ) {
+			return;
+		}
+
+		// This override drops the parent's type check (AbstractMetaBox::save_meta tests
+		// $post->post_type first), and register() here does not call parent::register(),
+		// so nothing hooks it today -- it is unreachable. The check is here anyway: the
+		// day someone wires it up, the M-1 defect would arrive with it, and an anchor
+		// added after the wiring is an anchor added after the incident.
+		if ( 'mhmrentiva_booking' !== $post->post_type ) {
 			return;
 		}
 

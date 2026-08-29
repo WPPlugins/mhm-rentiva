@@ -1,6 +1,6 @@
 {
     "name": "mhm/ui-core",
-    "description": "Shared WordPress UI infrastructure for MHM plugins: component factory and React admin kit.",
+    "description": "Shared WordPress UI infrastructure for MHM plugins: component factory, React admin kit, free-core/Pro tier seam.",
     "type": "library",
     "license": "GPL-2.0-or-later",
     "require": {
