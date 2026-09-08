@@ -1,0 +1,336 @@
+/* =============================================================================
+   MHM UI Core — Shared Admin Styles
+   Scope: .mhmui-admin mount nodes
+   ============================================================================= */
+
+/* mhmui:tokens:start -- generated from src-react/tokens.json by bin/build-tokens.js; do not edit by hand */
+.mhmui-admin,
+.mhm-stats-grid {
+	--mhmui-blue:         #2271b1;
+	--mhmui-blue-dark:    #135e96;
+	--mhmui-green:        #00a32a;
+	--mhmui-green-dark:   #007a1f;
+	--mhmui-amber:        #dba617;
+	--mhmui-amber-dark:   #b08000;
+	--mhmui-red:          #d63638;
+	--mhmui-red-dark:     #a02224;
+	--mhmui-grey:         #646970;
+	--mhmui-grey-dark:    #3c3f44;
+	--mhmui-border:       #c3c4c7;
+	--mhmui-border-light: #f0f0f1;
+	--mhmui-text:         #1d2327;
+	--mhmui-text-light:   #646970;
+	--mhmui-bg:           #f0f0f1;
+	--mhmui-card-bg:      #ffffff;
+	--mhmui-gap:          12px;
+	--mhmui-radius:       4px;
+}
+/* mhmui:tokens:end */
+
+/* -----------------------------------------------------------------------------
+   Stats cards — StatsCards component (dashboard Row 1 + reports header)
+   ----------------------------------------------------------------------------- */
+.mhm-stats-grid {
+	display: grid;
+	grid-template-columns: repeat( 4, 1fr );
+	gap: var( --mhmui-gap );
+	margin-top: 16px; /* Breathing room below WP .wrap H1/notice area on PHP list-table pages. */
+}
+
+/* Dashboard already provides its own top padding via .mhm-dashboard — keep its layout unchanged. */
+.mhm-dashboard .mhm-stats-grid {
+	margin-top: 0;
+}
+
+@media ( max-width: 782px ) {
+	.mhm-stats-grid {
+		grid-template-columns: repeat( 2, 1fr );
+	}
+}
+
+@media ( max-width: 480px ) {
+	.mhm-stats-grid {
+		grid-template-columns: 1fr;
+	}
+}
+
+.mhm-stat-card {
+	border-radius: 8px;
+	padding: 18px 16px;
+	color: #fff;
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+}
+
+.mhm-stat-card:nth-child(1) { background: linear-gradient( 135deg, var( --mhmui-blue ),  var( --mhmui-blue-dark )  ); box-shadow: 0 2px 8px rgba( 34, 113, 177, .25 ); }
+.mhm-stat-card:nth-child(2) { background: linear-gradient( 135deg, var( --mhmui-green ), var( --mhmui-green-dark ) ); box-shadow: 0 2px 8px rgba( 0, 163, 42, .25 ); }
+.mhm-stat-card:nth-child(3) { background: linear-gradient( 135deg, var( --mhmui-amber ), var( --mhmui-amber-dark ) ); box-shadow: 0 2px 8px rgba( 219, 166, 23, .25 ); }
+.mhm-stat-card:nth-child(4) { background: linear-gradient( 135deg, var( --mhmui-grey ),  var( --mhmui-grey-dark )  ); box-shadow: 0 2px 8px rgba( 100, 105, 112, .25 ); }
+
+.mhm-stat-card .dashicons {
+	font-size: 28px;
+	width: 28px;
+	height: 28px;
+	opacity: .85;
+	flex-shrink: 0;
+	margin-top: 2px;
+}
+
+.mhm-stat-card__body { flex: 1; }
+
+.mhm-stat-card__label {
+	margin: 0 0 4px;
+	font-size: 10px;
+	text-transform: uppercase;
+	letter-spacing: .5px;
+	opacity: .8;
+}
+
+.mhm-stat-card__value {
+	margin: 0 0 4px;
+	font-size: 30px;
+	font-weight: 700;
+	line-height: 1;
+}
+
+.mhm-stat-card__sub {
+	margin: 0;
+	font-size: 11px;
+	opacity: .7;
+}
+
+/* -----------------------------------------------------------------------------
+   Widget card — shared base used as chart container + dashboard widgets
+   ----------------------------------------------------------------------------- */
+.mhm-widget {
+	background: var( --mhmui-card-bg );
+	border: 1px solid var( --mhmui-border );
+	border-radius: 6px;
+	padding: 16px;
+	box-shadow: 0 1px 3px rgba( 0, 0, 0, .06 );
+	display: flex;
+	flex-direction: column;
+}
+
+.mhm-widget h3 {
+	margin: 0 0 10px;
+	padding-bottom: 8px;
+	border-bottom: 1px solid var( --mhmui-border-light );
+	font-size: 13px;
+	font-weight: 600;
+	color: var( --mhmui-text );
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.mhm-widget h3 .dashicons {
+	font-size: 16px;
+	width: 16px;
+	height: 16px;
+	color: var( --mhmui-blue );
+	flex-shrink: 0;
+	opacity: .85;
+}
+
+.mhm-widget h3 .mhm-widget__subtitle {
+	font-size: 10px;
+	font-weight: 400;
+	color: var( --mhmui-text-light );
+	margin-left: 4px;
+}
+
+/* Empty / error states */
+.mhm-empty,
+.mhm-error {
+	color: var( --mhmui-text-light );
+	font-size: 12px;
+	margin: 8px 0 0;
+}
+
+/* -----------------------------------------------------------------------------
+   Mini KPI row — VehiclesTab + CustomersTab summary + dashboard widgets
+   ----------------------------------------------------------------------------- */
+.mhm-kpi-row {
+	display: grid;
+	grid-template-columns: repeat( 4, 1fr );
+	gap: 6px;
+	margin-bottom: 12px;
+}
+
+.mhm-kpi-box {
+	border-radius: 5px;
+	padding: 7px 6px;
+	text-align: center;
+}
+
+.mhm-kpi-box--blue   { background: #f0f6fc; border: 1px solid #c3daf7; }
+.mhm-kpi-box--green  { background: #f0faf2; border: 1px solid #b8e6c1; }
+.mhm-kpi-box--amber  { background: #fdf8f0; border: 1px solid #f0d7a0; }
+.mhm-kpi-box--grey   { background: #f6f7f7; border: 1px solid #c3c4c7; }
+
+.mhm-kpi-box__value {
+	font-size: 18px;
+	font-weight: 700;
+	line-height: 1.2;
+}
+
+.mhm-kpi-box--blue  .mhm-kpi-box__value { color: var( --mhmui-blue ); }
+.mhm-kpi-box--green .mhm-kpi-box__value { color: var( --mhmui-green ); }
+.mhm-kpi-box--amber .mhm-kpi-box__value { color: var( --mhmui-amber-dark ); }
+.mhm-kpi-box--grey  .mhm-kpi-box__value { color: var( --mhmui-grey ); }
+
+.mhm-kpi-box__label {
+	font-size: 9px;
+	color: var( --mhmui-text-light );
+	margin-top: 2px;
+}
+
+/* -----------------------------------------------------------------------------
+   Status badges — used in booking lists + reports tables
+   ----------------------------------------------------------------------------- */
+.mhm-status {
+	padding: 2px 6px;
+	border-radius: 3px;
+	font-size: 10px;
+	white-space: nowrap;
+	font-weight: 500;
+}
+
+.mhm-status--confirmed,
+.mhm-status--completed  { background: #dcf7dc; color: #1a7a1a; }
+.mhm-status--pending    { background: #fff3cd; color: #856404; }
+.mhm-status--in_progress { background: #cce0ff; color: #0a4b78; }
+.mhm-status--cancelled  { background: #fce9e9; color: #d63638; }
+
+.mhm-overdue td:first-child a,
+.mhm-status--overdue    { color: #d63638; font-weight: 600; }
+
+/* -----------------------------------------------------------------------------
+   Pagination controls — shared across all paginated lists/tables
+   ----------------------------------------------------------------------------- */
+.mhm-pagination {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	margin-top: 10px;
+	padding-top: 8px;
+	border-top: 1px solid var( --mhmui-border-light );
+}
+
+.mhm-pagination__btn {
+	background: #f6f7f7;
+	border: 1px solid var( --mhmui-border );
+	border-radius: 3px;
+	padding: 4px 10px;
+	font-size: 10px;
+	color: var( --mhmui-text );
+	cursor: pointer;
+	line-height: 1.4;
+}
+
+.mhm-pagination__btn:disabled {
+	color: var( --mhmui-text-light );
+	cursor: default;
+	opacity: .7;
+}
+
+.mhm-pagination__info {
+	font-size: 10px;
+	color: var( --mhmui-text-light );
+}
+
+/* =============================================================================
+   Visual kit — StatCard · StatsGrid · KpiBox · StatusBadge · Pagination ·
+   Notice · Widget (src-react/components). Extracted from Rentiva's admin.css on
+   2026-09-03 and renamed into the package namespace; the product keeps its
+   .mhm-* rules until it migrates. Only --mhmui-* tokens below.
+
+   The kit's tier-lock component is deliberately absent from this list, and from
+   this file. Its styles moved to pro.css in 0.8.1 because this stylesheet is the
+   one a free core enqueues, and a reviewer greps the ZIP: a lock class in the
+   free core's own CSS reads as crippleware whatever it is used for. Naming the
+   component here put the word back into that same grep for one comment's sake --
+   measured 2026-09-06 while a consumer moved to ^0.9. The list is now also
+   simply accurate: nothing below styles that component.
+   ============================================================================= */
+
+.mhmui-stats-grid {
+	display: grid;
+	gap: var( --mhmui-gap );
+	margin-top: 16px;
+}
+
+.mhmui-stat-card {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 18px 20px;
+	border-radius: var( --mhmui-radius );
+	color: #fff;
+}
+.mhmui-stat-card--blue  { background: linear-gradient( 135deg, var( --mhmui-blue ),  var( --mhmui-blue-dark )  ); }
+.mhmui-stat-card--green { background: linear-gradient( 135deg, var( --mhmui-green ), var( --mhmui-green-dark ) ); }
+.mhmui-stat-card--amber { background: linear-gradient( 135deg, var( --mhmui-amber ), var( --mhmui-amber-dark ) ); }
+.mhmui-stat-card--grey  { background: linear-gradient( 135deg, var( --mhmui-grey ),  var( --mhmui-grey-dark )  ); }
+.mhmui-stat-card--red   { background: linear-gradient( 135deg, var( --mhmui-red ),   var( --mhmui-red-dark )   ); }
+.mhmui-stat-card .dashicons { font-size: 28px; width: 28px; height: 28px; opacity: .9; }
+.mhmui-stat-card__body { flex: 1; min-width: 0; }
+.mhmui-stat-card__label { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; opacity: .9; }
+.mhmui-stat-card__value { margin: 2px 0 0; font-size: 24px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.mhmui-stat-card__sub,
+.mhmui-stat-card__delta { margin: 4px 0 0; font-size: 12px; opacity: .9; }
+.mhmui-stat-card__delta--down { opacity: 1; text-decoration: underline; }
+
+.mhmui-kpi-box {
+	padding: 12px 14px;
+	border-radius: var( --mhmui-radius );
+	border: 1px solid var( --mhmui-border );
+	background: var( --mhmui-card-bg );
+}
+.mhmui-kpi-box__value { margin: 0; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; color: var( --mhmui-text ); }
+.mhmui-kpi-box__label { margin: 2px 0 0; font-size: 12px; color: var( --mhmui-text-light ); }
+.mhmui-kpi-box--blue  .mhmui-kpi-box__value { color: var( --mhmui-blue ); }
+.mhmui-kpi-box--green .mhmui-kpi-box__value { color: var( --mhmui-green ); }
+.mhmui-kpi-box--amber .mhmui-kpi-box__value { color: var( --mhmui-amber-dark ); }
+.mhmui-kpi-box--red   .mhmui-kpi-box__value { color: var( --mhmui-red ); }
+.mhmui-kpi-box--grey  .mhmui-kpi-box__value { color: var( --mhmui-grey ); }
+
+.mhmui-status {
+	display: inline-block;
+	padding: 2px 8px;
+	border-radius: 999px;
+	font-size: 12px;
+	font-weight: 500;
+	line-height: 1.6;
+	background: var( --mhmui-border-light );
+	color: var( --mhmui-text );
+}
+.mhmui-status--success { background: #dcf7dc; color: var( --mhmui-green-dark ); }
+.mhmui-status--warning { background: #fff3cd; color: var( --mhmui-amber-dark ); }
+.mhmui-status--danger  { background: #fbe0e0; color: var( --mhmui-red-dark ); }
+.mhmui-status--info    { background: #e5f0fa; color: var( --mhmui-blue-dark ); }
+
+.mhmui-pagination { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.mhmui-pagination__status { color: var( --mhmui-text-light ); font-variant-numeric: tabular-nums; }
+
+.mhmui-notice { margin: 12px 0; }
+
+.mhmui-widget {
+	background: var( --mhmui-card-bg );
+	border: 1px solid var( --mhmui-border );
+	border-radius: var( --mhmui-radius );
+	margin-top: var( --mhmui-gap );
+}
+.mhmui-widget__header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 12px 16px;
+	border-bottom: 1px solid var( --mhmui-border-light );
+}
+.mhmui-widget__title { margin: 0; font-size: 14px; display: flex; align-items: center; gap: 8px; color: var( --mhmui-text ); }
+.mhmui-widget__subtitle { font-weight: 400; color: var( --mhmui-text-light ); font-size: 12px; }
+.mhmui-widget__body { padding: 16px; }

@@ -17,8 +17,56 @@ if ( defined( 'MHMUICORE_VERSION' ) ) {
 	return;
 }
 
-define( 'MHMUICORE_VERSION', '0.4.1' );
+define( 'MHMUICORE_VERSION', '0.9.4' );
 define( 'MHMUICORE_DIR', __DIR__ );
+
+/*
+ * ─── Class loading ───────────────────────────────────────────────────────────
+ *
+ * WHY THIS EXISTS AT ALL
+ *
+ * composer.json declares a PSR-4 map, and this file used to claim src/ was
+ * "PSR-4 autoloaded out of each consumer's own vendor/ directory". Measured
+ * 2026-08-30: FALSE. Neither consumer requires vendor/autoload.php; each
+ * registers an autoloader for its OWN namespace only. Nothing could load a
+ * MHMUiCore class in production -- VersionSelector included.
+ *
+ * WHY IT BINDS __DIR__ AND NOT A PSR-4 LOOKUP
+ *
+ * mhmuicore_boot() loads exactly one bootstrap.php: the highest registered
+ * version. Binding that copy's own src/ makes the facade and the classes it
+ * hands out the SAME copy by construction, so facade/engine version skew
+ * cannot happen and needs no runtime check. A shared PSR-4 registration would
+ * reintroduce "whichever autoloader answers first wins".
+ *
+ * WHY $prepend IS true, NOT JUST "no consumer loads Composer's autoloader"
+ *
+ * spl_autoload_register()'s third parameter defaults to false, which APPENDS
+ * to the autoload queue. "Skew is impossible by construction" would otherwise
+ * rest on a MEASUREMENT (no consumer happens to load vendor/autoload.php
+ * today) rather than a mechanism -- a future consumer that does load Composer's
+ * autoloader for some unrelated reason could have its map answer for
+ * MHMUiCore\ first, resolving classes from a DIFFERENT copy than the one this
+ * bootstrap bound. Prepending costs nothing here: the closure below returns
+ * silently for every foreign namespace, so it is a no-op for any class this
+ * copy does not own, checked first or last.
+ */
+spl_autoload_register(
+	static function ( string $class_name ): void {
+		if ( 0 !== strpos( $class_name, 'MHMUiCore\\' ) ) {
+			return;
+		}
+
+		$relative = substr( $class_name, strlen( 'MHMUiCore\\' ) );
+		$path     = MHMUICORE_DIR . '/src/' . str_replace( '\\', '/', $relative ) . '.php';
+
+		if ( is_readable( $path ) ) {
+			require_once $path;
+		}
+	},
+	true,
+	true
+);
 
 /*
  * ─── Asset locators ──────────────────────────────────────────────────────────
@@ -114,11 +162,12 @@ if ( ! function_exists( 'mhmuicore_asset_url' ) ) {
  *
  * WHY IT IS A FUNCTION HERE AND NOT A CLASS IN src/
  *
- * src/ is PSR-4 autoloaded out of each consumer's own vendor/ directory, so the
- * FIRST autoloader to resolve a class name wins -- possibly an older copy whose
- * enqueue contract no longer matches the bundles being enqueued. bootstrap.php
- * is loaded by mhmuicore_boot() from the HIGHEST registered version. The loader
- * has to follow the same rule as the assets it points at.
+ * src/ is loaded by the autoloader this same file registers, bound to this
+ * copy's own __DIR__. Functions and classes therefore always come from the
+ * winning copy together. (Before 0.6.0 this comment claimed PSR-4 loading out
+ * of the consumer's vendor/; that was never true here -- no consumer loads
+ * vendor/autoload.php -- and a whole version-skew gate was designed against
+ * the phantom risk it described.)
  *
  * Callers MUST guard with function_exists(): a site may still be running an
  * older ui-core (0.3.x or earlier) as the winner, where this does not exist.
@@ -193,7 +242,15 @@ if ( ! function_exists( 'mhmuicore_enqueue_react_page' ) ) {
 
 		$extra_deps = array();
 		if ( isset( $args['deps'] ) && is_array( $args['deps'] ) ) {
-			$extra_deps = array_values( array_filter( $args['deps'], 'is_string' ) );
+			// Empty strings survive is_string() and would be enqueued as a
+			// dependency on the handle "", which never resolves. The caller is
+			// another plugin, so this is filtered here rather than assumed.
+			$extra_deps = array_values(
+				array_filter(
+					$args['deps'],
+					static fn( $dep ): bool => is_string( $dep ) && '' !== $dep
+				)
+			);
 		}
 
 		$build_dir = ( isset( $args['build_dir'] ) && is_string( $args['build_dir'] ) && '' !== $args['build_dir'] )
@@ -243,7 +300,12 @@ if ( ! function_exists( 'mhmuicore_enqueue_react_page' ) ) {
 
 			if ( is_array( $asset ) ) {
 				if ( isset( $asset['dependencies'] ) && is_array( $asset['dependencies'] ) ) {
-					$dependencies = array_values( array_filter( $asset['dependencies'], 'is_string' ) );
+					$dependencies = array_values(
+						array_filter(
+							$asset['dependencies'],
+							static fn( $dep ): bool => is_string( $dep ) && '' !== $dep
+						)
+					);
 				}
 				if ( isset( $asset['version'] ) && is_string( $asset['version'] ) && '' !== $asset['version'] ) {
 					$version = $asset['version'];
@@ -262,5 +324,145 @@ if ( ! function_exists( 'mhmuicore_enqueue_react_page' ) ) {
 		);
 
 		wp_set_script_translations( $handle, $values['text_domain'], $languages_dir );
+	}
+}
+
+/*
+ * ─── Layout engine facade ────────────────────────────────────────────────────
+ *
+ * WHY THIS IS HERE AND NOT IN register.php
+ *
+ * Same rule as the asset locators and the React page loader above, and the
+ * stakes are higher here: LayoutEngine wires LayoutContract into
+ * BlueprintValidator and CompositionBuilder, both loaded through the
+ * autoloader THIS file registers, bound to THIS copy's own __DIR__. Defining
+ * the facade in register.php -- first-plugin-to-load-wins -- could hand a
+ * consumer an engine built from an OLDER copy than the classes it now hands
+ * out elsewhere, a version-skew bug this file's own binding design (see the
+ * "Class loading" section above) exists specifically to make impossible.
+ * Defined here, the facade and the engine it returns are always the same
+ * winning copy by construction.
+ *
+ * Callers MUST guard with function_exists(): a site may still be running an
+ * older ui-core as the winner, where this does not exist.
+ *
+ *     if ( function_exists( 'mhmuicore_layout_engine' ) ) {
+ *         $engine = mhmuicore_layout_engine( array( ... ) );
+ *     }
+ */
+
+if ( ! function_exists( 'mhmuicore_layout_engine' ) ) {
+	/**
+	 * Builds a Layout engine from a consumer contract.
+	 *
+	 * @param array<string,mixed> $config Contract configuration: error_prefix,
+	 *                                    markup_prefix, adapters.
+	 * @return \MHMUiCore\Layout\LayoutEngine
+	 *
+	 * @throws \InvalidArgumentException When the contract is malformed. This
+	 *                                   propagates out of LayoutContract's own
+	 *                                   constructor and is deliberately NOT
+	 *                                   caught and converted to a WP_Error: a
+	 *                                   malformed contract is a programmer
+	 *                                   error, not a domain error, and no
+	 *                                   runtime path can recover from it.
+	 */
+	function mhmuicore_layout_engine( array $config ): \MHMUiCore\Layout\LayoutEngine {
+		return new \MHMUiCore\Layout\LayoutEngine( new \MHMUiCore\Layout\LayoutContract( $config ) );
+	}
+}
+
+/*
+ * ─── Component factory and tier seam facades ─────────────────────────────────
+ *
+ * The design document's responsibilities 1 and 3, reachable the same way as the
+ * Layout facade above: functions declared in the WINNING copy's bootstrap, so
+ * the factory and the classes it hands out are always the same copy.
+ *
+ * Callers MUST guard with function_exists(): a site may still be running an
+ * older ui-core as the winner, where these do not exist.
+ *
+ *     if ( function_exists( 'mhmuicore_component_factory' ) ) {
+ *         $factory = mhmuicore_component_factory( array(
+ *             'prefix'          => 'rentiva',
+ *             'block_namespace' => 'mhm-rentiva',
+ *             'text_domain'     => 'mhm-rentiva',
+ *         ) );
+ *         $factory->register( new ComponentContract( require 'contracts/hero.php' ), new HeroRenderer() );
+ *     }
+ */
+
+if ( ! function_exists( 'mhmuicore_component_factory' ) ) {
+	/**
+	 * Build a component factory for one product.
+	 *
+	 * @param array<string,mixed> $config prefix, block_namespace, text_domain.
+	 * @return \MHMUiCore\Component\ComponentFactory
+	 *
+	 * @throws \InvalidArgumentException When the identity is malformed --
+	 *                                   deliberately not converted to WP_Error,
+	 *                                   for the same reason as the Layout facade.
+	 */
+	function mhmuicore_component_factory( array $config ): \MHMUiCore\Component\ComponentFactory {
+		return new \MHMUiCore\Component\ComponentFactory( $config );
+	}
+}
+
+if ( ! function_exists( 'mhmuicore_slot_registry' ) ) {
+	/**
+	 * Build the seam's slot registry for one product.
+	 *
+	 * @param string $prefix Product prefix.
+	 * @return \MHMUiCore\Seam\SlotRegistry
+	 */
+	function mhmuicore_slot_registry( string $prefix ): \MHMUiCore\Seam\SlotRegistry {
+		return new \MHMUiCore\Seam\SlotRegistry( $prefix );
+	}
+}
+
+if ( ! function_exists( 'mhmuicore_capabilities' ) ) {
+	/**
+	 * Build the seam's capability set for one product.
+	 *
+	 * @param string $prefix Product prefix.
+	 * @return \MHMUiCore\Seam\Capabilities
+	 */
+	function mhmuicore_capabilities( string $prefix ): \MHMUiCore\Seam\Capabilities {
+		return new \MHMUiCore\Seam\Capabilities( $prefix );
+	}
+}
+
+/*
+ * ─── WP-CLI commands ─────────────────────────────────────────────────────────
+ *
+ *   wp mhm-ui make:component <slug> --prefix= --block-namespace= --text-domain= --php-namespace=
+ *   wp mhm-ui check:purity <dir>
+ *
+ * Registered only under WP-CLI; the classes exist regardless, so a product's
+ * own tooling can call them without the CLI.
+ */
+if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( 'WP_CLI' ) ) {
+	/*
+	 * Each command is offered only if its class is actually here.
+	 *
+	 * WP_CLI::add_command() refuses a class name it cannot find and calls
+	 * WP_CLI::error(), which ABORTS the whole command -- so a consumer that
+	 * leaves src/Cli/ out of its ZIP does not lose two commands, it loses `wp`.
+	 * A compliance audit measured that on a real WP-CLI 2.12.0: every `wp`
+	 * invocation on the site died, `wp plugin check` included, which is the
+	 * tool the WordPress.org submission checklist requires.
+	 *
+	 * Guarding on WP_CLI's existence answered "is there a CLI to register
+	 * with"; it never answered "is there anything to register".
+	 */
+	foreach (
+		array(
+			'mhm-ui make:component' => \MHMUiCore\Cli\MakeComponentCommand::class,
+			'mhm-ui check:purity'   => \MHMUiCore\Cli\CheckPurityCommand::class,
+		) as $mhmuicore_command => $mhmuicore_class
+	) {
+		if ( class_exists( $mhmuicore_class ) ) {
+			\WP_CLI::add_command( $mhmuicore_command, $mhmuicore_class );
+		}
 	}
 }
