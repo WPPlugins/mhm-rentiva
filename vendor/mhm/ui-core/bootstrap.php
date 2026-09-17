@@ -17,7 +17,7 @@ if ( defined( 'MHMUICORE_VERSION' ) ) {
 	return;
 }
 
-define( 'MHMUICORE_VERSION', '0.9.4' );
+define( 'MHMUICORE_VERSION', '0.10.0' );
 define( 'MHMUICORE_DIR', __DIR__ );
 
 /*
@@ -139,6 +139,111 @@ if ( ! function_exists( 'mhmuicore_asset_url' ) ) {
 			'assets/' . ltrim( $relative, '/\\' ),
 			MHMUICORE_DIR . '/bootstrap.php'
 		);
+	}
+}
+
+if ( ! function_exists( 'mhmuicore_kit_handle' ) ) {
+	/**
+	 * The package-constant style handle for a kit surface.
+	 *
+	 * The handle is the package's, never the consumer's: two plugins on one
+	 * page must not enqueue two copies of the same stylesheet under two names.
+	 *
+	 * @param string $surface One of 'admin', 'front', 'pro'.
+	 * @return string Handle.
+	 * @throws InvalidArgumentException When the surface is unknown.
+	 */
+	function mhmuicore_kit_handle( string $surface ): string {
+		$handles = array(
+			'admin' => 'mhmuicore-admin',
+			'front' => 'mhmuicore-front',
+			'pro'   => 'mhmuicore-pro',
+		);
+
+		if ( ! isset( $handles[ $surface ] ) ) {
+			throw new InvalidArgumentException(
+				esc_html( 'mhmuicore_kit_handle: unknown surface "' . $surface . '".' )
+			);
+		}
+
+		return $handles[ $surface ];
+	}
+}
+
+if ( ! function_exists( 'mhmuicore_enqueue_kit' ) ) {
+	/**
+	 * Enqueue one kit stylesheet from the winning copy.
+	 *
+	 * $fallback_root exists for assets a free core PRUNES from its own vendored
+	 * copy. The loader boots the highest registered version and serves everyone
+	 * from it; if that copy is a free core's, `assets/react/pro.css` is not in
+	 * it and the URL would 404. A Pro consumer therefore declares the root it
+	 * can fall back to. It is still the package that enqueues and that owns the
+	 * handle -- the consumer only names a directory.
+	 *
+	 * `'pro'` is not self-contained: its tokens live in `admin.css` (see that
+	 * file's own header), so this function also enqueues `'admin'` and wires
+	 * it in as `'pro'`'s dependency. A caller asking for `'pro'` gets both
+	 * stylesheets from one call, in the right order; it does not need to (and
+	 * should not) call this twice.
+	 *
+	 * `'front'` today carries ONLY the token block -- no structural or skin
+	 * rules. That is deliberate for this slice (those rules belong to the
+	 * vendor-panel slice, not the admin one), not a gap in this function:
+	 * enqueueing `'front'` and mounting `.mhmui-front` renders unstyled until
+	 * that slice lands.
+	 *
+	 * @param string $surface       One of 'admin', 'front', 'pro'.
+	 * @param string $fallback_root Absolute path to the caller's own ui-core copy.
+	 * @return string The handle that was registered, or empty string if no
+	 *                stylesheet could be found (primary missing, fallback absent
+	 *                or not provided). An empty string means no enqueue occurred.
+	 */
+	function mhmuicore_enqueue_kit( string $surface, string $fallback_root = '' ): string {
+		$handle   = mhmuicore_kit_handle( $surface );
+		$relative = 'react/' . $surface . '.css';
+		$src      = mhmuicore_asset_url( $relative );
+
+		$primary_path = mhmuicore_asset_path( $relative );
+
+		if ( ! file_exists( $primary_path ) ) {
+			// Primary copy does not have the stylesheet.
+			if ( '' !== $fallback_root && file_exists( $fallback_root . '/assets/' . $relative ) ) {
+				// Fallback was given and the file exists there.
+				$src = plugins_url( 'assets/' . $relative, $fallback_root . '/bootstrap.php' );
+			} else {
+				// No fallback given or file does not exist at fallback root.
+				// Do not enqueue; return empty string to signal measurable non-existence.
+				return '';
+			}
+		}
+
+		$deps = array();
+
+		if ( 'pro' === $surface ) {
+			// pro.css's own header says its tokens live in admin.css, and
+			// .mhmui-pro-lock reads four of them with var(). Enqueueing pro
+			// alone therefore renders the lock card with unresolved custom
+			// properties and no error -- nothing looks broken until someone
+			// checks a computed style.
+			//
+			// Passing array( 'mhmuicore-admin' ) here would not fix that if
+			// nothing ever registered that handle: WordPress silently drops a
+			// stylesheet whose dependency was never enqueued. So this enqueues
+			// admin itself first (registering + enqueueing it) and THEN
+			// declares it pro's dependency, which is what makes WordPress order
+			// the two <link> tags correctly regardless of what else on the page
+			// already asked for 'pro' first.
+			$admin_handle = mhmuicore_enqueue_kit( 'admin', $fallback_root );
+
+			if ( '' !== $admin_handle ) {
+				$deps = array( $admin_handle );
+			}
+		}
+
+		wp_enqueue_style( $handle, $src, $deps, MHMUICORE_VERSION );
+
+		return $handle;
 	}
 }
 
