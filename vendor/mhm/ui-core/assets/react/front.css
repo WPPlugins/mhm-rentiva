@@ -6,16 +6,27 @@
    temadir; `inherit` de bir bildirimdir ve bileseni ebeveynin hesaplanmis
    fontuna baglar -- istenen o degil, HIC bildirmemektir.
 
-   🔴 @layer KULLANILMAZ. Katmansiz yazar bildirimi, ozgullukten bagimsiz
-   olarak, her katmanliyi yener; WP cekirdeginde ve WooCommerce stillerinde
+   🔴 @layer KULLANILMAZ. Katmansiz NORMAL yazar bildirimi, ozgullukten
+   bagimsiz olarak, her katmanli normal bildirimi yener (`!important`'ta
+   katman onceligi tersine doner -- asagidaki Ingilizce nota bakin);
+   WP cekirdeginde ve WooCommerce stillerinde
    @layer yoktur. Yapi kurallari katmansiz + normal ozgullukte, skin
-   :where(...) ile sifir ozgullukte yazilir.
+   kurallarinin TUM secicisi :where( ... ) icine alinarak sifir ozgullukte
+   yazilir -- yalniz .mhmui-front atasi degil, cunku :where(.mhmui-front) .x
+   0-1-0'dir, 0-0-0 degil.
 
-   Bu dosya bugün YALNIZ token bloğunu taşır -- .mhmui-stat-card,
-   .mhmui-status vb. için yapı/skin kuralı yok. Bilinçli: bu dilimin işi
-   admin yüzeyi; bileşen kuralları vendor-panel diliminde buraya gelecek.
-   Bu haliyle .mhmui-front içine mount edilen bir bileşen (ör. StatCard)
-   şimdilik biçimsiz render olur -- eksik değil, henüz sırası gelmemiş.
+   Since 0.11.0 this file carries the key-figure card, its grid and the page
+   shell. Structure rules are unlayered at normal specificity; skin rules
+   wrap their WHOLE selector inside :where( ... ) at zero specificity so an
+   UNLAYERED host-theme rule wins on look but not on layout. A NORMAL theme
+   rule inside @layer loses to all of this regardless of specificity or load
+   order; an `!important` one -- layered or not, any specificity -- wins,
+   because the cascade reverses layer precedence for `!important` and this
+   file declares none (measured 2026-09-19, 0.13.1 served). Keep it that
+   way: the "nothing !important" gate in tests/Gate/layout.test.js is what
+   keeps that escape hatch open for layered design systems. The Turkish note
+   above says why the kit stays unlayered; this is what that costs, and
+   leaves, the theme author.
    ============================================================================= */
 
 /* mhmui:tokens:start -- generated from src-react/tokens.json by bin/build-tokens.js; do not edit by hand */
@@ -26,14 +37,19 @@
 	--mhmui-success-strong: #116329;
 	--mhmui-warning:        #9a6700;
 	--mhmui-warning-strong: #7d5300;
+	--mhmui-warning-ink:    #9a6700;
 	--mhmui-danger:         #cf222e;
 	--mhmui-danger-strong:  #a40e26;
+	--mhmui-danger-ink:     #a40e26;
 	--mhmui-neutral:        #57606a;
 	--mhmui-neutral-strong: #424a53;
 	--mhmui-border:         #d0d7de;
 	--mhmui-border-light:   #eaeef2;
+	--mhmui-border-divider: #d0d7de;
+	--mhmui-border-strong:  #8c959f;
 	--mhmui-text:           #1f2328;
 	--mhmui-text-muted:     #57606a;
+	--mhmui-text-secondary: #4a525b;
 	--mhmui-surface-sunken: transparent;
 	--mhmui-surface:        #ffffff;
 	--mhmui-gap:            12px;
@@ -52,5 +68,193 @@
 	--mhmui-space-2:        8px;
 	--mhmui-space-3:        12px;
 	--mhmui-space-4:        20px;
+	--mhmui-page-max:       72rem;
+	--mhmui-measure:        48rem;
+	--mhmui-card-min:       11rem;
 }
 /* mhmui:tokens:end */
+
+/* Page shell (spec §3.5): centred, capped at page-max on a wide theme
+   container, filling a narrow one. The query container for every layout that
+   must follow the space it was GIVEN, not the viewport.
+
+   PRECONDITION (consumer contract, not something this repo can enforce):
+   this class must go on an element that carries NO horizontal margin from
+   any other source -- no theme wrapper margin, no Elementor/page-builder
+   section margin, no inline `style="margin:…"` (inline always wins the
+   cascade over this class either way). `width: 100%` here is safe ONLY
+   because `margin-inline: auto` is the box's only margin: when `max-width`
+   caps the computed width below the container, the auto margins split the
+   remainder and centre the box; when it doesn't, they compute to zero --
+   neither case overflows. This is the front-end twin of L1 (2026-09-18):
+   `.mhmui-admin-page` broke because `width: 100%` was forced on an element
+   that ALSO carried a fixed, non-auto margin from elsewhere (WP core's own
+   `.wrap`, margin: 10px 20px 0 2px) -- the box overflowed its container by
+   exactly that margin. `.mhmui-front-page` is consumer-applied exactly like
+   `.mhmui-admin-page` was; the same overflow reproduces here the moment a
+   consumer's markup adds a margin this class does not know about. */
+.mhmui-front-page {
+	container: mhmui-page / inline-size;
+	width: 100%;
+	max-width: var( --mhmui-page-max );
+	margin-inline: auto;
+	box-sizing: border-box;
+}
+
+/* Vertical rhythm, owned by the PAGE SHELL and targeted at KIT MEMBERS (design
+   v2 K3/§5). Before 0.14.0 `.mhmui-stats-grid` carried `margin-top: 16px`
+   while the front-end twin (this file) carried none, so one component had
+   two rhythms and every consumer added its own margin after a strip. Fixed
+   on the admin side by removing that declaration -- there was nothing to
+   remove here.
+
+   Unlike admin.css, this file defines none of the rule's other three targets
+   (`.mhmui-widget`, `.mhmui-pagination`, `.mhmui-notice` have no base rules
+   here at all -- measured 2026-09-20), so there is no own-margin to conflict
+   with: the shell rule below is their only source of spacing on the front
+   end today.
+
+   Front end has no rival core rule to out-rank: no admin wrapper class, and
+   no admin stylesheet's `p`/`h1`/`h2` element rules, load on a logged-out
+   page -- those are wp-admin's own furniture. (0,2,0) is kept here anyway, not for
+   specificity -- nothing on this surface would beat a lower one -- but for
+   SYMMETRY with admin.css: the same selector shape on both surfaces is one
+   rule to read and one rule to change, and a consumer who moves a strip
+   between admin and front keeps the same rhythm rather than re-deriving a
+   weaker selector that only happens to still win on an empty battlefield.
+   Measured logged out, on this file, in Tasks 5 and 7 (see admin.css for the
+   admin-side measurement against `.wrap`).
+
+   Known limit, deliberate: a surface that does not use the shell gets no
+   rhythm, and a grid nested inside a wrapper is spaced by its wrapper, not
+   itself. Rentiva has five shell-less strips today; that debt is written in
+   its own notebook, not papered over here.
+
+   0.15.0: tabs, page header and detail layout join the list; they are spaced
+   only as DIRECT children of the shell. */
+.mhmui-front-page > * + :is( .mhmui-stats-grid, .mhmui-widget, .mhmui-pagination, .mhmui-notice, .mhmui-tabs, .mhmui-page-header, .mhmui-detail-layout ) {
+	margin-block-start: var( --mhmui-space-3 );
+}
+
+/* Key-figure grid -- same ceiling formula as admin.css. */
+.mhmui-front .mhmui-stats-grid {
+	--mhmui-columns: 4;
+	display: grid;
+	gap: var( --mhmui-gap );
+	grid-template-columns: repeat( auto-fit, minmax( max( var( --mhmui-card-min ), calc( ( 100% - ( var( --mhmui-columns ) - 1 ) * var( --mhmui-gap ) ) / var( --mhmui-columns ) ) ), 1fr ) );
+}
+
+/* Card structure. Sizes follow the approved vendor-panel card, not admin. */
+.mhmui-front .mhmui-stat-card {
+	display: grid;
+	gap: var( --mhmui-space-1 );
+	min-width: 0;
+	padding: var( --mhmui-space-3 );
+	border: 1px solid var( --mhmui-border-light );
+	border-radius: var( --mhmui-radius );
+	background: var( --mhmui-surface );
+}
+.mhmui-front .mhmui-stat-card__label,
+.mhmui-front .mhmui-stat-card__value,
+.mhmui-front .mhmui-stat-card__sub,
+.mhmui-front .mhmui-stat-card__delta { margin: 0; }
+/* The direction mark (aria-hidden ↑/↓/→, StatCard.php / StatCard.jsx): inherits
+   the delta line's colour, no colour of its own -- this is the non-colour
+   cue WCAG 1.4.1 needs, so it must render regardless of colour perception,
+   never be styled to disappear. */
+.mhmui-front .mhmui-stat-card__delta-mark { margin-inline-end: var( --mhmui-space-1 ); color: inherit; }
+/* delta.label (0.13.0+): the delta line's optional, consumer-supplied
+   accessible name. Visually hidden, standard clip-to-1px pattern -- NEVER
+   display:none / visibility:hidden, either of which would drop it from the
+   accessibility tree too, defeating the reason it exists (P1: an up delta
+   and a down delta otherwise announce identically). No font-family here,
+   like the rest of this stylesheet. */
+.mhmui-front .mhmui-stat-card__delta-sr {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect( 0, 0, 0, 0 );
+	white-space: nowrap;
+	border: 0;
+}
+
+/* Card hierarchy -- the value MUST dominate its label; that dominance is
+   what makes a KPI card a KPI card, not skin. Normal specificity (0-2-0),
+   same weight the structure rules above already use (.mhmui-front
+   .mhmui-stats-grid, the card box, the label/value/sub/delta margin reset)
+   -- deliberately NOT inside :where(...). These declarations used to live
+   in the zero-specificity skin block below; measured 2026-09-18 on a real
+   page (Astra, WooCommerce My Account), that lost the fight to Astra's own
+   CSS reset in main.min.css (`address, blockquote, body, dd, …, p, … {
+   font-size: 100%; font-weight: inherit }`, specificity 0-0-1 -- not
+   deliberate theme typography, just a reset almost every theme ships):
+   .mhmui-stat-card__value rendered at 16px / weight 400, IDENTICAL to its
+   16px label, the number did not stand out at all. Injecting the same
+   declarations at 0-2-0 on that page measured 28px / 600 on the value and
+   13px on the label -- that is the fix below. Do not move these back inside
+   :where() to "match" the skin block; that is the regression this file's
+   gate (tests/Gate/layout.test.js, "front.css hierarchy declarations live
+   outside :where()") exists to catch. */
+.mhmui-front .mhmui-stat-card__label { font-size: 0.8125rem; letter-spacing: 0.04em; text-transform: uppercase; }
+.mhmui-front .mhmui-stat-card__value { font-size: 1.75rem; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.mhmui-front .mhmui-stat-card__sub,
+.mhmui-front .mhmui-stat-card__delta { font-size: 0.75rem; }
+
+/* Card skin -- zero specificity: the WHOLE selector sits inside :where(...),
+   not just the .mhmui-front ancestor -- :where( .mhmui-front ) .x is 0-1-0,
+   not 0-0-0 (MDN, CSS cascade / specificity: :where() only zeroes its own
+   argument). This block is COLOUR ONLY -- the brand colours a host theme is
+   free to restyle by outweighing 0-0-0 with any real, UNLAYERED selector of
+   its own. "Any real selector" is not enough on its own: a NORMAL theme rule
+   inside @layer loses even to this zero-specificity block, because for
+   normal declarations unlayered beats layered before specificity is
+   consulted (measured: a layered label colour rule left the label muted;
+   the same rule unlayered turned it red; the layered rule with `!important`
+   also turned it red).
+   It must NOT hold the hierarchy typography that defines the component
+   (font-size / font-weight / line-height / letter-spacing / text-transform /
+   font-variant-numeric): a same-page measurement against Astra found a
+   0-0-1 CSS reset beats a 0-0-0 :where() rule every time (see the comment
+   above) -- the value and its label rendered identically, 16px / 400, on a
+   real theme. That hierarchy now lives above, unwrapped, at 0-2-0. Zero
+   specificity for colour is a DELIBERATE choice, not a safe one -- themes
+   are meant to be able to restyle it, and the cost of that choice is that
+   ordinary content-colour rules absorb it too, not just deliberate
+   restyling: on the very page that motivated this fix, a WooCommerce My
+   Account content rule (`.woocommerce-account .woocommerce-MyAccount-
+   content p { color: … }`, 0-2-1) beat the label's muted colour, and a
+   theme's own `.entry-content p { color }` is just as common and would do
+   the same to a delta's up/down green and red. The up/down distinction
+   survives that because the kit also draws a non-colour direction mark
+   (`.mhmui-stat-card__delta-mark`, ↑/↓/→) -- that mark exists for exactly
+   this reason (WCAG 1.4.1: colour must never be the only cue). */
+:where( .mhmui-front .mhmui-stat-card__label ) { color: var( --mhmui-text-muted ); }
+:where( .mhmui-front .mhmui-stat-card__value ) { color: var( --mhmui-text ); }
+:where( .mhmui-front .mhmui-stat-card__sub ),
+:where( .mhmui-front .mhmui-stat-card__delta ) { color: var( --mhmui-text-muted ); }
+:where( .mhmui-front .mhmui-stat-card__delta--up ) { color: var( --mhmui-success-strong ); }
+:where( .mhmui-front .mhmui-stat-card__delta--down ) { color: var( --mhmui-danger-strong ); }
+/* --flat deliberately gets NO colour rule: the base .mhmui-stat-card__delta
+   rule above (var( --mhmui-text-muted )) already reads as neutral, and a
+   flat delta must read as neither good nor bad -- the → mark is its whole
+   cue. Do not "fix" this gap by inventing a colour for it. */
+
+/* Tone fills, same roles as admin.css. */
+.mhmui-front .mhmui-stat-card--info,
+.mhmui-front .mhmui-stat-card--success,
+.mhmui-front .mhmui-stat-card--warning,
+.mhmui-front .mhmui-stat-card--danger,
+.mhmui-front .mhmui-stat-card--neutral { border-color: transparent; color: var( --mhmui-on-accent ); }
+.mhmui-front .mhmui-stat-card--info    { background: linear-gradient( 135deg, var( --mhmui-info ),    var( --mhmui-info-strong )    ); }
+.mhmui-front .mhmui-stat-card--success { background: linear-gradient( 135deg, var( --mhmui-success ), var( --mhmui-success-strong ) ); }
+.mhmui-front .mhmui-stat-card--warning { background: linear-gradient( 135deg, var( --mhmui-warning ), var( --mhmui-warning-strong ) ); }
+.mhmui-front .mhmui-stat-card--danger  { background: linear-gradient( 135deg, var( --mhmui-danger ),  var( --mhmui-danger-strong )  ); }
+.mhmui-front .mhmui-stat-card--neutral { background: linear-gradient( 135deg, var( --mhmui-neutral ), var( --mhmui-neutral-strong ) ); }
+:is( .mhmui-stat-card--success, .mhmui-stat-card--warning, .mhmui-stat-card--danger, .mhmui-stat-card--info, .mhmui-stat-card--neutral ) :is( .mhmui-stat-card__label, .mhmui-stat-card__value, .mhmui-stat-card__sub, .mhmui-stat-card__delta ) { color: inherit; }
+
+/* Emphasis (spec §3.2) -- see admin.css for the specificity argument. */
+.mhmui-stat-card--emphasis .mhmui-stat-card__value { color: var( --mhmui-accent-strong ); }
+:is( .mhmui-stat-card--success, .mhmui-stat-card--warning, .mhmui-stat-card--danger, .mhmui-stat-card--info, .mhmui-stat-card--neutral ).mhmui-stat-card--emphasis .mhmui-stat-card__value { color: inherit; }

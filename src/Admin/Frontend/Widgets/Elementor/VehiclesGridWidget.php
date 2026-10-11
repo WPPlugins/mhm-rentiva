@@ -176,21 +176,22 @@ class VehiclesGridWidget extends ElementorWidgetBase {
 		$this->register_standard_style_controls(
 			'title_style',
 			__( 'Vehicle Title', 'mhm-rentiva' ),
-			'.rv-vehicle-card__title a'
+			'.mhm-vehicle-card .mhm-card-title a',
+			'title_style_typography'
 		);
 
 		$this->register_standard_style_controls(
 			'price_style',
 			__( 'Price Tag', 'mhm-rentiva' ),
-			'.rv-price-amount'
+			'.mhm-vehicle-card .mhm-price-amount',
+			'price_style_typography'
 		);
 
 		$this->register_parity_controls_from_block();
 	}
 
 	protected function render(): void {
-		$atts = $this->prepare_shortcode_attributes( $this->get_settings_for_display() );
-		$this->output_shortcode( 'rentiva_vehicles_grid', $atts );
+		$this->render_canonical( 'rentiva_vehicles_grid' );
 	}
 
 	private static function include_template_with_vars( string $template_path, array $template_data ): void {

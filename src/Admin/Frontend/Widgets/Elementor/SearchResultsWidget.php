@@ -7,6 +7,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+use MHMRentiva\Admin\Frontend\Shortcodes\SearchResults;
 use MHMRentiva\Admin\Frontend\Widgets\Base\ElementorWidgetBase;
 use Elementor\Controls_Manager;
 
@@ -84,30 +85,16 @@ class SearchResultsWidget extends ElementorWidgetBase {
 			)
 		);
 
+		// The first request's order. Its options are the values the shortcode's sort
+		// switch applies; the former Order By / Order selects never reached it
+		// (spec 3A §2.5 E).
 		$this->add_control(
-			'orderby',
+			'default_sort',
 			array(
-				'label'   => __( 'Order By', 'mhm-rentiva' ),
+				'label'   => __( 'Default Sort Order', 'mhm-rentiva' ),
 				'type'    => 'select',
-				'default' => 'date',
-				'options' => array(
-					'date'  => __( 'Date', 'mhm-rentiva' ),
-					'title' => __( 'Title', 'mhm-rentiva' ),
-					'price' => __( 'Price', 'mhm-rentiva' ),
-				),
-			)
-		);
-
-		$this->add_control(
-			'order',
-			array(
-				'label'   => __( 'Order', 'mhm-rentiva' ),
-				'type'    => 'select',
-				'default' => 'DESC',
-				'options' => array(
-					'ASC'  => __( 'Ascending', 'mhm-rentiva' ),
-					'DESC' => __( 'Descending', 'mhm-rentiva' ),
-				),
+				'default' => 'price_asc',
+				'options' => SearchResults::get_sorting_options(),
 			)
 		);
 
@@ -189,32 +176,32 @@ class SearchResultsWidget extends ElementorWidgetBase {
 	}
 
 	protected function prepare_shortcode_attributes( array $settings ): array {
-		$limit = (string) max( 1, (int) ( $settings['limit'] ?? 12 ) );
-		$order = strtoupper( sanitize_text_field( (string) ( $settings['order'] ?? 'DESC' ) ) );
-		if ( ! in_array( $order, array( 'ASC', 'DESC' ), true ) ) {
-			$order = 'DESC';
+		$atts = array();
+
+		// The Elementor limit control feeds the shortcode's page size; the shortcode has no separate 'limit'.
+		if ( array_key_exists( 'limit', $settings ) ) {
+			$atts['results_per_page'] = (string) max( 1, (int) $settings['limit'] );
 		}
 
-		return array(
-			'limit'                => $limit,
-			'results_per_page'     => $limit,
-			'layout'               => sanitize_text_field( (string) ( $settings['layout'] ?? 'grid' ) ),
-			'orderby'              => sanitize_text_field( (string) ( $settings['orderby'] ?? 'date' ) ),
-			'order'                => $order,
-			'show_filters'         => $this->convert_switcher_to_boolean( $settings['show_filters'] ?? 'yes' ),
-			'show_pagination'      => $this->convert_switcher_to_boolean( $settings['show_pagination'] ?? 'yes' ),
-			'show_sorting'         => $this->convert_switcher_to_boolean( $settings['show_sorting'] ?? 'yes' ),
-			'show_favorite_button' => $this->convert_switcher_to_boolean( $settings['show_favorite_button'] ?? 'yes' ),
-			'show_compare_button'  => $this->convert_switcher_to_boolean( $settings['show_compare_button'] ?? 'yes' ),
-			'show_booking_button'  => $this->convert_switcher_to_boolean( $settings['show_booking_button'] ?? 'yes' ),
-			'show_price'           => $this->convert_switcher_to_boolean( $settings['show_price'] ?? 'yes' ),
-		);
+		// Map only keys Elementor delivered; an absent key must fall through to the shortcode default.
+		foreach ( array( 'layout', 'default_sort' ) as $key ) {
+			if ( array_key_exists( $key, $settings ) ) {
+				$atts[ $key ] = sanitize_text_field( (string) $settings[ $key ] );
+			}
+		}
+
+		foreach ( array( 'show_filters', 'show_pagination', 'show_sorting', 'show_favorite_button', 'show_compare_button', 'show_booking_button', 'show_price' ) as $key ) {
+			if ( array_key_exists( $key, $settings ) ) {
+				$atts[ $key ] = $this->convert_switcher_to_boolean( $settings[ $key ] );
+			}
+		}
+
+		return $atts;
 	}
 
 	protected function render(): void {
-		$atts = $this->prepare_shortcode_attributes( $this->get_settings_for_display() );
 		echo '<div class="elementor-widget-rv-search-results">';
-		$this->output_shortcode( 'rentiva_search_results', $atts );
+		$this->render_canonical( 'rentiva_search_results' );
 		echo '</div>';
 	}
 }

@@ -158,18 +158,6 @@ class VehicleCardWidget extends ElementorWidgetBase {
 			)
 		);
 
-		$this->add_control(
-			'enable_animation',
-			array(
-				'label'        => __( 'Enable Animation', 'mhm-rentiva' ),
-				'type'         => 'switcher',
-				'label_on'     => __( 'Yes', 'mhm-rentiva' ),
-				'label_off'    => __( 'No', 'mhm-rentiva' ),
-				'return_value' => 'yes',
-				'default'      => 'yes',
-			)
-		);
-
 		$this->end_controls_section();
 	}
 
@@ -177,6 +165,10 @@ class VehicleCardWidget extends ElementorWidgetBase {
 	 * Register style controls.
 	 */
 	protected function register_style_controls(): void {
+		// Selectors target the card partial (templates/partials/vehicle-card.php) and are
+		// scoped under the card so they outrank the Broadsheet skin (`.mhm-vehicle-card .x`).
+		// No control carries a default: an unstyled card keeps the site's skin.
+
 		// Card Styles
 		$this->start_controls_section(
 			'card_style_section',
@@ -192,13 +184,12 @@ class VehicleCardWidget extends ElementorWidgetBase {
 				'label'     => __( 'Background Color', 'mhm-rentiva' ),
 				'type'      => 'color',
 				'selectors' => array(
-					'{{WRAPPER}} .rv-vehicle-card' => 'background-color: {{VALUE}}',
+					'{{WRAPPER}} .mhm-vehicle-card' => 'background-color: {{VALUE}}',
 				),
-				'default'   => '#ffffff',
 			)
 		);
 
-		$this->add_border_control( '.rv-vehicle-card', __( 'Border', 'mhm-rentiva' ) );
+		$this->add_border_control( 'card_border', '.mhm-vehicle-card' );
 
 		$this->add_control(
 			'border_radius',
@@ -207,20 +198,12 @@ class VehicleCardWidget extends ElementorWidgetBase {
 				'type'       => 'dimensions',
 				'size_units' => array( 'px', '%' ),
 				'selectors'  => array(
-					'{{WRAPPER}} .rv-vehicle-card' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
-				),
-				'default'    => array(
-					'top'      => 12,
-					'right'    => 12,
-					'bottom'   => 12,
-					'left'     => 12,
-					'unit'     => 'px',
-					'isLinked' => true,
+					'{{WRAPPER}} .mhm-vehicle-card' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 				),
 			)
 		);
 
-		$this->add_box_shadow_control( '.rv-vehicle-card', __( 'Shadow', 'mhm-rentiva' ) );
+		$this->add_box_shadow_control( 'card_shadow', '.mhm-vehicle-card' );
 
 		$this->add_control(
 			'card_padding',
@@ -229,15 +212,7 @@ class VehicleCardWidget extends ElementorWidgetBase {
 				'type'       => 'dimensions',
 				'size_units' => array( 'px', 'em', '%' ),
 				'selectors'  => array(
-					'{{WRAPPER}} .rv-vehicle-card__content' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
-				),
-				'default'    => array(
-					'top'      => 16,
-					'right'    => 16,
-					'bottom'   => 16,
-					'left'     => 16,
-					'unit'     => 'px',
-					'isLinked' => true,
+					'{{WRAPPER}} .mhm-vehicle-card .mhm-card-content' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 				),
 			)
 		);
@@ -259,9 +234,8 @@ class VehicleCardWidget extends ElementorWidgetBase {
 				'label'     => __( 'Color', 'mhm-rentiva' ),
 				'type'      => 'color',
 				'selectors' => array(
-					'{{WRAPPER}} .rv-vehicle-card__title' => 'color: {{VALUE}}',
+					'{{WRAPPER}} .mhm-vehicle-card .mhm-card-title' => 'color: {{VALUE}}',
 				),
-				'default'   => '#1e293b',
 			)
 		);
 
@@ -271,13 +245,12 @@ class VehicleCardWidget extends ElementorWidgetBase {
 				'label'     => __( 'Hover Color', 'mhm-rentiva' ),
 				'type'      => 'color',
 				'selectors' => array(
-					'{{WRAPPER}} .rv-vehicle-card__title-link:hover' => 'color: {{VALUE}}',
+					'{{WRAPPER}} .mhm-vehicle-card .mhm-card-title a:hover' => 'color: {{VALUE}}',
 				),
-				'default'   => '#2563eb',
 			)
 		);
 
-		$this->add_typography_control( '.rv-vehicle-card__title', __( 'Typography', 'mhm-rentiva' ) );
+		$this->add_typography_control( 'title_typography', '.mhm-vehicle-card .mhm-card-title' );
 
 		$this->add_control(
 			'title_margin',
@@ -286,7 +259,7 @@ class VehicleCardWidget extends ElementorWidgetBase {
 				'type'       => 'dimensions',
 				'size_units' => array( 'px', 'em', '%' ),
 				'selectors'  => array(
-					'{{WRAPPER}} .rv-vehicle-card__title' => 'margin: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
+					'{{WRAPPER}} .mhm-vehicle-card .mhm-card-title' => 'margin: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 				),
 			)
 		);
@@ -308,9 +281,8 @@ class VehicleCardWidget extends ElementorWidgetBase {
 				'label'     => __( 'Color', 'mhm-rentiva' ),
 				'type'      => 'color',
 				'selectors' => array(
-					'{{WRAPPER}} .rv-price-amount' => 'color: {{VALUE}}',
+					'{{WRAPPER}} .mhm-vehicle-card .mhm-price-amount' => 'color: {{VALUE}}',
 				),
-				'default'   => '#2563eb',
 			)
 		);
 
@@ -320,17 +292,16 @@ class VehicleCardWidget extends ElementorWidgetBase {
 				'label'     => __( 'Period Color', 'mhm-rentiva' ),
 				'type'      => 'color',
 				'selectors' => array(
-					'{{WRAPPER}} .rv-price-period' => 'color: {{VALUE}}',
+					'{{WRAPPER}} .mhm-vehicle-card .mhm-price-period' => 'color: {{VALUE}}',
 				),
-				'default'   => '#64748b',
 			)
 		);
 
-		$this->add_typography_control( '.rv-price-amount', __( 'Typography', 'mhm-rentiva' ) );
+		$this->add_typography_control( 'price_amount_typography', '.mhm-vehicle-card .mhm-price-amount' );
 
 		$this->end_controls_section();
 
-		// Button Styles
+		// Button Styles (the card renders one button: the booking link)
 		$this->start_controls_section(
 			'button_style_section',
 			array(
@@ -345,9 +316,8 @@ class VehicleCardWidget extends ElementorWidgetBase {
 				'label'     => __( 'Primary Button Color', 'mhm-rentiva' ),
 				'type'      => 'color',
 				'selectors' => array(
-					'{{WRAPPER}} .rv-btn--primary' => 'background-color: {{VALUE}}',
+					'{{WRAPPER}} .mhm-vehicle-card .mhm-btn-booking' => 'background-color: {{VALUE}}',
 				),
-				'default'   => '#2563eb',
 			)
 		);
 
@@ -357,21 +327,8 @@ class VehicleCardWidget extends ElementorWidgetBase {
 				'label'     => __( 'Primary Button Hover Color', 'mhm-rentiva' ),
 				'type'      => 'color',
 				'selectors' => array(
-					'{{WRAPPER}} .rv-btn--primary:hover' => 'background-color: {{VALUE}}',
+					'{{WRAPPER}} .mhm-vehicle-card .mhm-btn-booking:hover' => 'background-color: {{VALUE}}',
 				),
-				'default'   => '#1d4ed8',
-			)
-		);
-
-		$this->add_control(
-			'secondary_button_color',
-			array(
-				'label'     => __( 'Secondary Button Color', 'mhm-rentiva' ),
-				'type'      => 'color',
-				'selectors' => array(
-					'{{WRAPPER}} .rv-btn--secondary' => 'color: {{VALUE}}; border-color: {{VALUE}}',
-				),
-				'default'   => '#2563eb',
 			)
 		);
 
@@ -382,77 +339,12 @@ class VehicleCardWidget extends ElementorWidgetBase {
 				'type'       => 'dimensions',
 				'size_units' => array( 'px', '%' ),
 				'selectors'  => array(
-					'{{WRAPPER}} .rv-btn' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
-				),
-				'default'    => array(
-					'top'      => 8,
-					'right'    => 8,
-					'bottom'   => 8,
-					'left'     => 8,
-					'unit'     => 'px',
-					'isLinked' => true,
+					'{{WRAPPER}} .mhm-vehicle-card .mhm-btn-booking' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
 				),
 			)
 		);
 
-		$this->add_typography_control( '.rv-btn', __( 'Typography', 'mhm-rentiva' ) );
-
-		$this->end_controls_section();
-
-		// Badge Styles
-		$this->start_controls_section(
-			'badge_style_section',
-			array(
-				'label' => __( 'Badge Style', 'mhm-rentiva' ),
-				'tab'   => 'style',
-			)
-		);
-
-		$this->add_control(
-			'badge_background',
-			array(
-				'label'     => __( 'Background Color', 'mhm-rentiva' ),
-				'type'      => 'color',
-				'selectors' => array(
-					'{{WRAPPER}} .rv-vehicle-card__badge' => 'background-color: {{VALUE}}',
-				),
-				'default'   => '#2563eb',
-			)
-		);
-
-		$this->add_control(
-			'badge_text_color',
-			array(
-				'label'     => __( 'Text Color', 'mhm-rentiva' ),
-				'type'      => 'color',
-				'selectors' => array(
-					'{{WRAPPER}} .rv-vehicle-card__badge' => 'color: {{VALUE}}',
-				),
-				'default'   => '#ffffff',
-			)
-		);
-
-		$this->add_control(
-			'badge_border_radius',
-			array(
-				'label'      => __( 'Border Radius', 'mhm-rentiva' ),
-				'type'       => 'dimensions',
-				'size_units' => array( 'px', '%' ),
-				'selectors'  => array(
-					'{{WRAPPER}} .rv-vehicle-card__badge' => 'border-radius: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};',
-				),
-				'default'    => array(
-					'top'      => 4,
-					'right'    => 4,
-					'bottom'   => 4,
-					'left'     => 4,
-					'unit'     => 'px',
-					'isLinked' => true,
-				),
-			)
-		);
-
-		$this->add_typography_control( '.rv-vehicle-card__badge', __( 'Typography', 'mhm-rentiva' ) );
+		$this->add_typography_control( 'booking_button_typography', '.mhm-vehicle-card .mhm-btn-booking' );
 
 		$this->end_controls_section();
 	}
@@ -461,43 +353,52 @@ class VehicleCardWidget extends ElementorWidgetBase {
 	 * Render widget output.
 	 */
 	protected function render(): void {
-		$settings = $this->get_settings_for_display();
+		// Widget wrapper
+		echo '<div class="elementor-widget-rv-vehicle-card">';
+		$this->render_canonical( 'rentiva_vehicles_list' );
+		echo '</div>';
+	}
 
-		// Prepare shortcode attributes
-		$atts = $this->prepare_shortcode_attributes( $settings );
+	/**
+	 * The card always renders one vehicle in one column (prepare_shortcode_attributes()
+	 * forces both), so parity controls for them would be dead.
+	 *
+	 * @return string[]
+	 */
+	protected function get_parity_exclusions(): array {
+		return array( 'limit', 'columns' );
+	}
+
+	/**
+	 * Map the card's controls onto the Vehicles List shortcode.
+	 *
+	 * The card has no shortcode of its own: it renders Vehicles List pinned to a
+	 * single vehicle, so limit and columns are fixed rather than derived from input.
+	 *
+	 * @param array $settings Filtered bridge settings.
+	 * @return array
+	 */
+	protected function prepare_shortcode_attributes( array $settings ): array {
+		$atts = array(
+			'limit'   => '1',
+			'columns' => '1',
+		);
 
 		// Append custom CSS class
 		if ( ! empty( $settings['custom_css_class'] ) ) {
 			$atts['class'] = $settings['custom_css_class'];
 		}
 
-		// Animation toggle
-		if ( $settings['enable_animation'] !== 'yes' ) {
-			$atts['disable_animation'] = '1';
-		}
-
-		// Use Vehicles List shortcode with limit=1 and specific ID
-		// This simulates a single vehicle card
-		$atts['limit']   = '1';
-		$atts['columns'] = '1';
-
 		// If vehicle ID is set, use it
 		if ( ! empty( $settings['vehicle_id'] ) ) {
 			$atts['ids'] = $settings['vehicle_id'];
 		}
 
-		// Pass max_features and price_format
 		if ( ! empty( $settings['max_features'] ) ) {
 			$atts['max_features'] = $settings['max_features'];
 		}
-		if ( ! empty( $settings['price_format'] ) ) {
-			$atts['price_format'] = $settings['price_format'];
-		}
 
-		// Widget wrapper
-		echo '<div class="elementor-widget-rv-vehicle-card">';
-		$this->output_shortcode( 'rentiva_vehicles_list', $atts );
-		echo '</div>';
+		return $atts;
 	}
 
 	/**
@@ -521,26 +422,10 @@ class VehicleCardWidget extends ElementorWidgetBase {
 			array(
 				'label'       => __( 'Button Text', 'mhm-rentiva' ),
 				'type'        => 'text',
-				'default'     => __( 'Book Now', 'mhm-rentiva' ),
-				'placeholder' => __( 'Enter button text', 'mhm-rentiva' ),
+				// Empty keeps the card's own label (Book Now / Unavailable).
+				'default'     => '',
+				'placeholder' => __( 'Book Now', 'mhm-rentiva' ),
 				'condition'   => array(
-					'show_booking_btn' => 'yes',
-				),
-			)
-		);
-
-		$this->add_control(
-			'button_style',
-			array(
-				'label'     => __( 'Button Style', 'mhm-rentiva' ),
-				'type'      => 'select',
-				'default'   => 'primary',
-				'options'   => array(
-					'primary'   => __( 'Primary', 'mhm-rentiva' ),
-					'secondary' => __( 'Secondary', 'mhm-rentiva' ),
-					'outline'   => __( 'Outlined', 'mhm-rentiva' ),
-				),
-				'condition' => array(
 					'show_booking_btn' => 'yes',
 				),
 			)
@@ -576,23 +461,6 @@ class VehicleCardWidget extends ElementorWidgetBase {
 		);
 
 		$this->add_control(
-			'rating_position',
-			array(
-				'label'     => __( 'Rating Position', 'mhm-rentiva' ),
-				'type'      => 'select',
-				'default'   => 'overlay',
-				'options'   => array(
-					'overlay'     => __( 'Image Overlay', 'mhm-rentiva' ),
-					'below_image' => __( 'Below Image', 'mhm-rentiva' ),
-					'footer'      => __( 'Footer Area', 'mhm-rentiva' ),
-				),
-				'condition' => array(
-					'show_rating' => 'yes',
-				),
-			)
-		);
-
-		$this->add_control(
 			'show_rating_count',
 			array(
 				'label'        => __( 'Show Rating Count', 'mhm-rentiva' ),
@@ -600,32 +468,9 @@ class VehicleCardWidget extends ElementorWidgetBase {
 				'label_on'     => __( 'Yes', 'mhm-rentiva' ),
 				'label_off'    => __( 'No', 'mhm-rentiva' ),
 				'return_value' => '1',
-				'default'      => '1',
+				// Off: the card has always shown the average alone (spec 3A §2.2).
+				'default'      => '0',
 				'condition'    => array(
-					'show_rating' => 'yes',
-				),
-			)
-		);
-
-		$this->add_control(
-			'custom_rating',
-			array(
-				'label'       => __( 'Custom Rating', 'mhm-rentiva' ),
-				'type'        => 'slider',
-				'size_units'  => array( '' ),
-				'range'       => array(
-					'' => array(
-						'min'  => 0,
-						'max'  => 5,
-						'step' => 0.1,
-					),
-				),
-				'default'     => array(
-					'unit' => '',
-					'size' => 0,
-				),
-				'description' => __( '0 = Automatic, 0.1-5.0 = Custom value', 'mhm-rentiva' ),
-				'condition'   => array(
 					'show_rating' => 'yes',
 				),
 			)
@@ -712,36 +557,6 @@ class VehicleCardWidget extends ElementorWidgetBase {
 		);
 
 		$this->add_control(
-			'price_format',
-			array(
-				'label'     => __( 'Price Format', 'mhm-rentiva' ),
-				'type'      => 'select',
-				'default'   => 'daily',
-				'options'   => array(
-					'daily'   => __( 'Daily', 'mhm-rentiva' ),
-					'hourly'  => __( 'Hourly', 'mhm-rentiva' ),
-					'weekly'  => __( 'Weekly', 'mhm-rentiva' ),
-					'monthly' => __( 'Monthly', 'mhm-rentiva' ),
-				),
-				'condition' => array(
-					'show_price' => 'yes',
-				),
-			)
-		);
-
-		$this->add_control(
-			'show_badges',
-			array(
-				'label'        => __( 'Show Badges', 'mhm-rentiva' ),
-				'type'         => 'switcher',
-				'label_on'     => __( 'Yes', 'mhm-rentiva' ),
-				'label_off'    => __( 'No', 'mhm-rentiva' ),
-				'return_value' => 'yes',
-				'default'      => 'yes',
-			)
-		);
-
-		$this->add_control(
 			'show_description',
 			array(
 				'label'        => __( 'Show Description', 'mhm-rentiva' ),
@@ -750,18 +565,6 @@ class VehicleCardWidget extends ElementorWidgetBase {
 				'label_off'    => __( 'No', 'mhm-rentiva' ),
 				'return_value' => 'yes',
 				'default'      => 'no',
-			)
-		);
-
-		$this->add_control(
-			'show_availability',
-			array(
-				'label'        => __( 'Show Availability', 'mhm-rentiva' ),
-				'type'         => 'switcher',
-				'label_on'     => __( 'Yes', 'mhm-rentiva' ),
-				'label_off'    => __( 'No', 'mhm-rentiva' ),
-				'return_value' => 'yes',
-				'default'      => 'yes',
 			)
 		);
 	}

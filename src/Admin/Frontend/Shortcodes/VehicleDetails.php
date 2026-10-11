@@ -50,17 +50,23 @@ final class VehicleDetails extends AbstractShortcode {
 
 	protected static function get_default_attributes(): array {
 		return array(
-			'vehicle_id'           => '',
-			'show_gallery'         => '1',
-			'show_features'        => '1',
-			'show_pricing'         => '1',
-			'show_booking'         => '1',
-			'show_calendar'        => '1',
-			'show_price'           => '1',
-			'show_booking_button'  => '1',
-			'show_favorite_button' => '1',
-			'show_compare_button'  => '1',
-			'class'                => '',
+			'vehicle_id'             => '',
+			'show_gallery'           => '1',
+			'show_features'          => '1',
+			'show_pricing'           => '1',
+			'show_booking'           => '1',
+			'show_calendar'          => '1',
+			'show_price'             => '1',
+			'show_booking_button'    => '1',
+			'show_favorite_button'   => '1',
+			'show_compare_button'    => '1',
+			// Spec 3A Task 4: the rating line, the reviews section (exception 2) and the
+			// similar section; an empty limit keeps the template's mobile 6 / desktop 3.
+			'show_rating'            => '1',
+			'show_reviews'           => '1',
+			'show_similar_vehicles'  => '1',
+			'similar_vehicles_limit' => '',
+			'class'                  => '',
 		);
 	}
 
@@ -337,16 +343,12 @@ final class VehicleDetails extends AbstractShortcode {
 			return array();
 		}
 
-		$gallery_ids = is_string( $gallery_data ) ? json_decode( $gallery_data, true ) : $gallery_data;
-
-		if ( ! is_array( $gallery_ids ) ) {
-			return array();
-		}
+		$gallery_ids = \MHMRentiva\Admin\Vehicle\Meta\VehicleGallery::normalize_gallery( $gallery_data );
 
 		$gallery = array();
 		foreach ( $gallery_ids as $item ) {
-			$id = is_array( $item ) ? (int) ( $item['id'] ?? 0 ) : (int) $item;
-			if ( $id > 0 ) {
+			$id = \MHMRentiva\Admin\Vehicle\Meta\VehicleGallery::entry_id( $item );
+			if ( $id > 0 && \MHMRentiva\Admin\Vehicle\Meta\VehicleGallery::is_displayable_image( $vehicle_id, $id ) ) {
 				$gallery[] = array(
 					'id'        => $id,
 					'url'       => wp_get_attachment_image_url( $id, 'medium' ),

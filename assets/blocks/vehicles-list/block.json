@@ -78,17 +78,9 @@
             "type": "boolean",
             "default": true
         },
-        "showBadges": {
-            "type": "boolean",
-            "default": true
-        },
         "showFavoriteButton": {
             "type": "boolean",
             "default": true
-        },
-        "showAvailability": {
-            "type": "boolean",
-            "default": false
         },
         "showCompareButton": {
             "type": "boolean",
@@ -139,10 +131,6 @@
             "type": "string",
             "default": "1"
         },
-        "category": {
-            "type": "string",
-            "default": ""
-        },
         "featured": {
             "type": "boolean",
             "default": false
@@ -159,17 +147,9 @@
             "type": "string",
             "default": "5"
         },
-        "priceFormat": {
-            "type": "string",
-            "default": "daily"
-        },
         "customCssClass": {
             "type": "string",
             "default": ""
-        },
-        "show_booking_button": {
-            "type": "boolean",
-            "default": true
         }
     },
     "editorStyle": [

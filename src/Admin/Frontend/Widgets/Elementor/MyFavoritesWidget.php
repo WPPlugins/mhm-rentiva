@@ -77,10 +77,12 @@ class MyFavoritesWidget extends ElementorWidgetBase {
 			array(
 				'label'   => __( 'Order By', 'mhm-rentiva' ),
 				'type'    => Controls_Manager::SELECT,
-				'default' => 'date',
+				// Spec 3A Task 7b: the schema's values. A value saved before
+				// ('date', 'title') keeps its meaning (MyFavorites::sort_mode()).
+				'default' => 'added',
 				'options' => array(
-					'date'  => __( 'Date Added', 'mhm-rentiva' ),
-					'title' => __( 'Title', 'mhm-rentiva' ),
+					'added' => __( 'Date Added', 'mhm-rentiva' ),
+					'name'  => __( 'Name', 'mhm-rentiva' ),
 					'price' => __( 'Price', 'mhm-rentiva' ),
 				),
 			)
@@ -170,29 +172,8 @@ class MyFavoritesWidget extends ElementorWidgetBase {
 			)
 		);
 
-		$this->add_control(
-			'show_remove_button',
-			array(
-				'label'        => __( 'Show Remove Button', 'mhm-rentiva' ),
-				'type'         => Controls_Manager::SWITCHER,
-				'default'      => '1',
-				'label_on'     => __( 'Show', 'mhm-rentiva' ),
-				'label_off'    => __( 'Hide', 'mhm-rentiva' ),
-				'return_value' => '1',
-			)
-		);
-
-		$this->add_control(
-			'show_added_date',
-			array(
-				'label'        => __( 'Show Date Added', 'mhm-rentiva' ),
-				'type'         => Controls_Manager::SWITCHER,
-				'default'      => '0',
-				'label_on'     => __( 'Show', 'mhm-rentiva' ),
-				'label_off'    => __( 'Hide', 'mhm-rentiva' ),
-				'return_value' => '1',
-			)
-		);
+		// Spec 3A Task 7b: "Show Remove Button" (twin of Show Favorite Button, the
+		// heart that removes) and "Show Date Added" (no per-favourite date) are gone.
 
 		$this->end_controls_section();
 	}
@@ -202,28 +183,36 @@ class MyFavoritesWidget extends ElementorWidgetBase {
 	}
 
 	protected function prepare_shortcode_attributes( array $settings ): array {
-		$order = strtoupper( sanitize_text_field( (string) ( $settings['order'] ?? 'DESC' ) ) );
-		if ( ! in_array( $order, array( 'ASC', 'DESC' ), true ) ) {
-			$order = 'DESC';
+		$atts = array();
+
+		if ( array_key_exists( 'limit', $settings ) ) {
+			$atts['limit'] = (string) max( 1, (int) $settings['limit'] );
 		}
 
-		return array(
-			'limit'                => (string) max( 1, (int) ( $settings['limit'] ?? 12 ) ),
-			'columns'              => sanitize_text_field( (string) ( $settings['columns'] ?? '3' ) ),
-			'orderby'              => sanitize_text_field( (string) ( $settings['orderby'] ?? 'date' ) ),
-			'order'                => $order,
-			'show_price'           => $this->convert_switcher_to_boolean( $settings['show_price'] ?? '1' ),
-			'show_features'        => $this->convert_switcher_to_boolean( $settings['show_features'] ?? '1' ),
-			'show_rating'          => $this->convert_switcher_to_boolean( $settings['show_rating'] ?? '1' ),
-			'show_booking_button'  => $this->convert_switcher_to_boolean( $settings['show_booking_button'] ?? '1' ),
-			'show_favorite_button' => $this->convert_switcher_to_boolean( $settings['show_favorite_button'] ?? '1' ),
-			'show_remove_button'   => $this->convert_switcher_to_boolean( $settings['show_remove_button'] ?? '1' ),
-			'show_added_date'      => $this->convert_switcher_to_boolean( $settings['show_added_date'] ?? '0' ),
-		);
+		foreach ( array( 'columns', 'orderby' ) as $key ) {
+			if ( array_key_exists( $key, $settings ) ) {
+				$atts[ $key ] = sanitize_text_field( (string) $settings[ $key ] );
+			}
+		}
+
+		// Map only keys Elementor delivered; an absent key must fall through to the shortcode default.
+		if ( array_key_exists( 'order', $settings ) ) {
+			$order = strtoupper( sanitize_text_field( (string) $settings['order'] ) );
+			if ( in_array( $order, array( 'ASC', 'DESC' ), true ) ) {
+				$atts['order'] = $order;
+			}
+		}
+
+		foreach ( array( 'show_price', 'show_features', 'show_rating', 'show_booking_button', 'show_favorite_button' ) as $key ) {
+			if ( array_key_exists( $key, $settings ) ) {
+				$atts[ $key ] = $this->convert_switcher_to_boolean( $settings[ $key ] );
+			}
+		}
+
+		return $atts;
 	}
 
 	protected function render(): void {
-		$atts = $this->prepare_shortcode_attributes( $this->get_settings_for_display() );
-		$this->output_shortcode( 'rentiva_my_favorites', $atts );
+		$this->render_canonical( 'rentiva_my_favorites' );
 	}
 }

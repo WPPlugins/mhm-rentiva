@@ -7,6 +7,9 @@ if (! defined('ABSPATH')) {
 	exit;
 }
 
+use MHMRentiva\Admin\ContactMessages\ContactAttachmentStore;
+use MHMRentiva\Admin\Customers\CustomerIdentity;
+use MHMRentiva\Admin\Frontend\Shortcodes\Contact\RecipientToken;
 use MHMRentiva\Admin\Frontend\Shortcodes\Core\AbstractShortcode;
 use Exception;
 
@@ -60,8 +63,11 @@ final class ContactForm extends AbstractShortcode {
 			'show_vehicle_selector' => '0',          // Show vehicle selector (for booking)
 			'show_priority'         => '0',           // Show priority selector (for support)
 			'show_attachment'       => '1',           // Show file attachment
-			'redirect_url'          => '',            // Redirect after success
-			'email_to'              => '',            // Custom email address
+			'show_booking_id_field' => '0',           // Show booking number field
+			'show_company_info'     => '1',           // Show the contact information box
+			'redirect_url'          => '',            // Redirect after success (same site only)
+			'success_message'       => '',            // Replaces the success text when set
+			'email_to'              => '',            // Custom recipient (see Contact\RecipientToken)
 			'auto_reply'            => '1',           // Send auto reply
 			'theme'                 => 'default',     // Theme (default, compact, detailed)
 			'class'                 => '',            // Custom CSS class
@@ -120,7 +126,19 @@ final class ContactForm extends AbstractShortcode {
 	 */
 	private static function prepare_template_data_legacy(array $atts): array
 	{
-		$form_config = self::get_form_config( (string) ( $atts['type'] ?? 'general' ));
+		$type         = self::normalize_type( (string) ( $atts['type'] ?? 'general' ));
+		$atts['type'] = $type;
+		$form_config  = self::get_form_config($type);
+
+		// A field the type requires is always rendered: its show_* toggle only applies
+		// where the field is optional, so no setting yields a form the server refuses.
+		$required = self::get_required_fields($type);
+		if (in_array('phone', $required, true)) {
+			$atts['show_phone'] = '1';
+		}
+		if (in_array('priority', $required, true)) {
+			$atts['show_priority'] = '1';
+		}
 
 		// Vehicle list (for booking form)
 		$vehicles = array();
@@ -134,20 +152,56 @@ final class ContactForm extends AbstractShortcode {
 			$priorities = self::get_priority_options();
 		}
 
-		// Email recipients
-		$email_recipients = self::get_email_recipients( (string) ( $atts['type'] ?? 'general' ), (string) ( $atts['email_to'] ?? '' ));
+		// The custom recipient never reaches the page as an address: it travels as an
+		// encrypted payload bound to the source post and is re-checked on submit.
+		$email_to        = trim( (string) ( $atts['email_to'] ?? '' ));
+		$recipient_token = '' !== $email_to ? RecipientToken::issue($email_to, self::resolve_source_post_id(), $type) : '';
+
+		// Same site only; anything else means "no redirect" (not admin_url()).
+		$redirect_url = (string) wp_validate_redirect(esc_url_raw( (string) ( $atts['redirect_url'] ?? '' )), '');
 
 		return array(
-			'atts'             => $atts,
-			'form_config'      => $form_config,
-			'vehicles'         => $vehicles,
-			'priorities'       => $priorities,
-			'email_recipients' => $email_recipients,
-			'current_user'     => wp_get_current_user(),
-			'support_phone'    => (string) \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_contact_phone', '+90 555 555 55 55'),
-			'support_hours'    => (string) \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_contact_hours', __('7/24 Support', 'mhm-rentiva')),
-			'support_email'    => (string) \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_support_email', get_option('admin_email')),
+			'atts'            => $atts,
+			'form_config'     => $form_config,
+			'vehicles'        => $vehicles,
+			'priorities'      => $priorities,
+			'recipient_token' => $recipient_token,
+			'redirect_url'    => $redirect_url,
+			'current_user'    => wp_get_current_user(),
+			'support_phone'   => (string) \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_contact_phone', '+90 555 555 55 55'),
+			'support_hours'   => (string) \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_contact_hours', __('7/24 Support', 'mhm-rentiva')),
+			'support_email'   => (string) \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_support_email', get_option('admin_email')),
 		);
+	}
+
+	/**
+	 * The post the form is placed on, for the recipient payload's binding.
+	 *
+	 * Inside an Elementor render it is the document being rendered (for a Theme
+	 * Builder template: the template, not the post it is shown on); otherwise the
+	 * displayed post -- for a block or shortcode in a sidebar that is the post on
+	 * screen, whose author then has to qualify (the safe side). 0 when there is none.
+	 */
+	public static function resolve_source_post_id(): int
+	{
+		// Elementor fills Plugin::$instance->documents on init; before that (or without
+		// Elementor) there is no document to ask.
+		$elementor = class_exists('\Elementor\Plugin') ? \Elementor\Plugin::$instance : null;
+		$documents = null !== $elementor ? $elementor->documents : null;
+		if ($documents instanceof \Elementor\Core\Documents_Manager) {
+			$document = $documents->get_current();
+			if (null !== $document) {
+				return (int) $document->get_main_id();
+			}
+		}
+
+		$id = get_the_ID();
+		return false === $id ? 0 : (int) $id;
+	}
+
+	private static function normalize_type(string $type): string
+	{
+		return in_array($type, ContactMessagePostType::TYPES, true) ? $type : 'general';
 	}
 
 	private static function get_form_config(string $type): array
@@ -294,71 +348,49 @@ final class ContactForm extends AbstractShortcode {
 			// this is deliberate double-sanitization-at-the-boundary, not a
 			// change to the real business-logic sanitizers/validators.
 			$post_data = array(
-				'type'           => isset($_POST['type']) ? sanitize_text_field(wp_unslash( (string) $_POST['type'])) : 'general',
-				'name'           => isset($_POST['name']) ? sanitize_text_field(wp_unslash( (string) $_POST['name'])) : '',
-				'email'          => isset($_POST['email']) ? sanitize_email(wp_unslash( (string) $_POST['email'])) : '',
-				'phone'          => isset($_POST['phone']) ? sanitize_text_field(wp_unslash( (string) $_POST['phone'])) : '',
-				'company'        => isset($_POST['company']) ? sanitize_text_field(wp_unslash( (string) $_POST['company'])) : '',
-				'vehicle_id'     => isset($_POST['vehicle_id']) ? absint(wp_unslash($_POST['vehicle_id'])) : 0,
-				'preferred_date' => isset($_POST['preferred_date']) ? sanitize_text_field(wp_unslash( (string) $_POST['preferred_date'])) : '',
-				'priority'       => isset($_POST['priority']) ? sanitize_text_field(wp_unslash( (string) $_POST['priority'])) : '',
-				'rating'         => isset($_POST['rating']) ? absint(wp_unslash($_POST['rating'])) : 0,
-				'message'        => isset($_POST['message']) ? sanitize_textarea_field(wp_unslash( (string) $_POST['message'])) : '',
-				'attachment'     => isset($_POST['attachment']) ? sanitize_text_field(wp_unslash( (string) $_POST['attachment'])) : '',
-				'auto_reply'     => isset($_POST['auto_reply']) ? sanitize_text_field(wp_unslash( (string) $_POST['auto_reply'])) : '1',
+				'type'            => isset($_POST['type']) ? sanitize_text_field(wp_unslash( (string) $_POST['type'])) : 'general',
+				'name'            => isset($_POST['name']) ? sanitize_text_field(wp_unslash( (string) $_POST['name'])) : '',
+				'email'           => isset($_POST['email']) ? sanitize_email(wp_unslash( (string) $_POST['email'])) : '',
+				'phone'           => isset($_POST['phone']) ? sanitize_text_field(wp_unslash( (string) $_POST['phone'])) : '',
+				'company'         => isset($_POST['company']) ? sanitize_text_field(wp_unslash( (string) $_POST['company'])) : '',
+				'vehicle_id'      => isset($_POST['vehicle_id']) ? absint(wp_unslash($_POST['vehicle_id'])) : 0,
+				'preferred_date'  => isset($_POST['preferred_date']) ? sanitize_text_field(wp_unslash( (string) $_POST['preferred_date'])) : '',
+				'priority'        => isset($_POST['priority']) ? sanitize_text_field(wp_unslash( (string) $_POST['priority'])) : '',
+				'rating'          => isset($_POST['rating']) ? absint(wp_unslash($_POST['rating'])) : 0,
+				'message'         => isset($_POST['message']) ? sanitize_textarea_field(wp_unslash( (string) $_POST['message'])) : '',
+				// Never from the request: before 4.4.0 a typed URL landed here
+				// and became a link in the admin screen and a path fed to the
+				// admin e-mail. Only handle_file_upload() below sets it.
+				'attachment'      => '',
+				'auto_reply'      => isset($_POST['auto_reply']) ? sanitize_text_field(wp_unslash( (string) $_POST['auto_reply'])) : '1',
+				'booking_id'      => isset($_POST['booking_id']) ? absint(wp_unslash($_POST['booking_id'])) : 0,
+				// Opaque: only RecipientToken::resolve() gives it meaning. A plain
+				// address posted here (or as email_to) is never used as a recipient.
+				'recipient_token' => isset($_POST['recipient_token']) ? sanitize_text_field(wp_unslash( (string) $_POST['recipient_token'])) : '',
 			);
 
-			$form_data = self::sanitize_contact_form_data($post_data);
-
-			// Handle file upload. Each leaf of the $_FILES sub-array is read and
-			// sanitized/cast individually at the point of access (rather than
-			// passing the raw superglobal slice through), matching the same
-			// field-by-field discipline used for $_POST above.
+			$attachment_file = null;
 			if (! empty($_FILES['attachment']['name'])) {
 				$attachment_file = array(
+					// The five field-by-field sanitized leaves -- today's :321-327, unchanged.
 					'name'     => isset($_FILES['attachment']['name']) ? sanitize_file_name(wp_unslash( (string) $_FILES['attachment']['name'])) : '',
 					'type'     => isset($_FILES['attachment']['type']) ? sanitize_mime_type(wp_unslash( (string) $_FILES['attachment']['type'])) : '',
 					'tmp_name' => isset($_FILES['attachment']['tmp_name']) ? sanitize_text_field(wp_unslash( (string) $_FILES['attachment']['tmp_name'])) : '',
 					'error'    => isset($_FILES['attachment']['error']) ? (int) $_FILES['attachment']['error'] : UPLOAD_ERR_NO_FILE,
 					'size'     => isset($_FILES['attachment']['size']) ? (int) $_FILES['attachment']['size'] : 0,
 				);
-				$upload_result   = self::handle_file_upload($attachment_file);
-
-				if ($upload_result['success']) {
-					$form_data['attachment'] = $upload_result['url'];
-				} else {
-					self::ajax_error($upload_result['message']);
-					return;
-				}
 			}
 
-			$validation_result = self::validate_form_data($form_data);
-
-			if (! $validation_result['valid']) {
-				self::ajax_error(
-					$validation_result['message'],
-					array(
-						'errors' => $validation_result['errors'],
-					)
-				);
+			$result = self::process_submission($post_data, $attachment_file);
+			if (! $result['ok']) {
+				self::ajax_error($result['message'], isset($result['errors']) ? array( 'errors' => $result['errors'] ) : array());
 				return;
-			}
-
-			// Save message
-			$message_id = self::save_contact_message($form_data);
-
-			// Send email
-			$email_sent = self::send_contact_email($form_data, $message_id);
-
-			// Send auto reply
-			if ($form_data['auto_reply'] === '1') {
-				self::send_auto_reply($form_data);
 			}
 
 			self::ajax_success(
 				array(
-					'message_id' => $message_id,
-					'email_sent' => $email_sent,
+					'message_id' => $result['message_id'],
+					'email_sent' => $result['email_sent'],
 				),
 				__('Your message has been sent successfully!', 'mhm-rentiva')
 			);
@@ -373,6 +405,71 @@ final class ContactForm extends AbstractShortcode {
 			);
 			self::ajax_error($message);
 		}
+	}
+
+	/**
+	 * Validate, store the file, save, mail -- in that order (R-4). The file is
+	 * written only after the form itself passed, and removed again if the
+	 * record cannot be saved, so a refused submission never leaves a file.
+	 *
+	 * @param array<string,mixed>      $post_data Field-by-field sanitized request.
+	 * @param array<string,mixed>|null $file      The $_FILES leaf set, or null.
+	 * @param callable|null            $handler   Test seam, see ContactAttachmentStore::store_upload().
+	 * @return array<string,mixed>
+	 */
+	private static function process_submission(array $post_data, ?array $file, ?callable $handler = null): array
+	{
+		$form_data  = self::sanitize_contact_form_data($post_data);
+		$validation = self::validate_form_data($form_data);
+		if (! $validation['valid']) {
+			return array(
+				'ok'      => false,
+				'message' => $validation['message'],
+				'errors'  => $validation['errors'],
+			);
+		}
+
+		// After sanitization, so the payload is checked against the normalized type.
+		$form_data['recipient'] = '' !== $form_data['recipient_token']
+			? (string) RecipientToken::resolve($form_data['recipient_token'], $form_data['type'])
+			: '';
+
+		// Linked only to the signed-in renter's own booking. The answer to the
+		// visitor is the same either way, so the field reveals nothing.
+		$form_data['linked_booking_id'] = self::own_booking_id($form_data['booking_id']);
+
+		$record = null;
+		if (null !== $file) {
+			$upload = self::handle_file_upload($file, $handler);
+			if (! $upload['success']) {
+				return array(
+					'ok'      => false,
+					'message' => $upload['message'],
+				);
+			}
+			$record                  = $upload['record'];
+			$form_data['attachment'] = $record;
+		}
+
+		try {
+			$message_id = self::save_contact_message($form_data);
+		} catch (Exception $e) {
+			if (null !== $record) {
+				ContactAttachmentStore::discard($record);
+			}
+			throw $e;
+		}
+
+		$email_sent = self::send_contact_email($form_data, $message_id);
+		if ('1' === $form_data['auto_reply']) {
+			self::send_auto_reply($form_data);
+		}
+
+		return array(
+			'ok'         => true,
+			'message_id' => $message_id,
+			'email_sent' => $email_sent,
+		);
 	}
 
 	/**
@@ -392,7 +489,7 @@ final class ContactForm extends AbstractShortcode {
 		return array(
 			'ajaxUrl'          => admin_url('admin-ajax.php'),
 			'nonce'            => wp_create_nonce('mhmrentiva_contact_form_nonce'),
-			'maxFileSize'      => wp_max_upload_size(),
+			'maxFileSize'      => self::max_attachment_bytes(),
 			'allowedFileTypes' => array( 'jpg', 'jpeg', 'png', 'gif', 'pdf', 'doc', 'docx' ),
 			'messages'         => array(
 				'submitting'      => __('Sending...', 'mhm-rentiva'),
@@ -431,25 +528,88 @@ final class ContactForm extends AbstractShortcode {
 	/**
 	 * Contact form specific sanitization
 	 */
+	public const MAX_ATTACHMENT_BYTES = 5242880; // 5 MB
+
 	private static function sanitize_contact_form_data(array $data): array
 	{
 		return array(
-			'type'           => self::sanitize_text_field_safe($data['type'] ?? 'general'),
-			'name'           => self::sanitize_text_field_safe($data['name'] ?? ''),
-			'email'          => \MHMRentiva\Admin\Core\SecurityHelper::validate_email($data['email'] ?? ''),
-			'phone'          => \MHMRentiva\Admin\Core\SecurityHelper::validate_phone($data['phone'] ?? ''),
-			'company'        => self::sanitize_text_field_safe($data['company'] ?? ''),
-			'vehicle_id'     => intval($data['vehicle_id'] ?? 0),
-			'preferred_date' => self::sanitize_text_field_safe($data['preferred_date'] ?? ''),
-			'priority'       => self::sanitize_text_field_safe($data['priority'] ?? ''),
-			'rating'         => intval($data['rating'] ?? 0),
-			'message'        => ( $data['message'] ?? '' ) !== null ? sanitize_textarea_field( (string) ( $data['message'] ?? '' )) : '',
-			'attachment'     => self::sanitize_text_field_safe($data['attachment'] ?? ''),
-			'auto_reply'     => self::sanitize_text_field_safe($data['auto_reply'] ?? '1'),
-			'ip_address'     => sanitize_text_field(wp_unslash($_SERVER['REMOTE_ADDR'] ?? '')),
-			'user_agent'     => sanitize_text_field(wp_unslash($_SERVER['HTTP_USER_AGENT'] ?? '')),
-			'timestamp'      => current_time('mysql'),
+			'type'            => in_array( (string) ( $data['type'] ?? '' ), ContactMessagePostType::TYPES, true ) ? (string) $data['type'] : 'general',
+			'name'            => self::sanitize_text_field_safe($data['name'] ?? ''),
+			'email'           => \MHMRentiva\Admin\Core\SecurityHelper::validate_email($data['email'] ?? ''),
+			'phone'           => \MHMRentiva\Admin\Core\SecurityHelper::validate_phone($data['phone'] ?? ''),
+			'company'         => self::sanitize_text_field_safe($data['company'] ?? ''),
+			'vehicle_id'      => self::vehicle_id_or_zero( (int) ( $data['vehicle_id'] ?? 0 )),
+			'preferred_date'  => self::date_or_empty( (string) ( $data['preferred_date'] ?? '' )),
+			'priority'        => in_array( (string) ( $data['priority'] ?? '' ), ContactMessagePostType::PRIORITIES, true ) ? (string) $data['priority'] : '',
+			'rating'          => max(0, min(5, (int) ( $data['rating'] ?? 0 ))),
+			'message'         => ( $data['message'] ?? '' ) !== null ? sanitize_textarea_field( (string) ( $data['message'] ?? '' )) : '',
+			'attachment'      => '',
+			'auto_reply'      => self::sanitize_text_field_safe($data['auto_reply'] ?? '1'),
+			'booking_id'      => absint($data['booking_id'] ?? 0),
+			'recipient_token' => self::sanitize_text_field_safe($data['recipient_token'] ?? ''),
+			'ip_address'      => sanitize_text_field(wp_unslash($_SERVER['REMOTE_ADDR'] ?? '')),
+			'user_agent'      => sanitize_text_field(wp_unslash($_SERVER['HTTP_USER_AGENT'] ?? '')),
+			'timestamp'       => current_time('mysql'),
 		);
+	}
+
+	/**
+	 * The booking number when it is the signed-in user's own booking, else 0.
+	 * Guests are never linked to any record.
+	 */
+	private static function own_booking_id(int $booking_id): int
+	{
+		$user = wp_get_current_user();
+		if ($booking_id <= 0 || $user->ID <= 0) {
+			return 0;
+		}
+
+		$found = get_posts(
+			array(
+				'post_type'        => 'mhmrentiva_booking',
+				'post_status'      => 'any',
+				'p'                => $booking_id,
+				'fields'           => 'ids',
+				'posts_per_page'   => 1,
+				'no_found_rows'    => true,
+				'suppress_filters' => true,
+				// One post by ID, filtered by the house ownership rule (user ID or account e-mail).
+				'meta_query'       => CustomerIdentity::meta_query_owned_by( (int) $user->ID, (string) $user->user_email), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- bounded to one post ID.
+			)
+		);
+
+		return array() !== $found ? $booking_id : 0;
+	}
+
+	private static function vehicle_id_or_zero(int $id): int
+	{
+		return $id > 0 && 'mhmrentiva_vehicle' === get_post_type($id) ? $id : 0;
+	}
+
+	private static function date_or_empty(string $value): string
+	{
+		$d = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+		return ( $d && $d->format('Y-m-d') === $value ) ? $value : '';
+	}
+
+	/**
+	 * The cap for an anonymous upload: 5 MB, filterable, never above PHP's
+	 * own limit -- and, on a multisite network with upload space checks on,
+	 * never above the network's own per-file quota either (Fable M2): core's
+	 * check_upload_size prefilter enforces that quota on this path too, so
+	 * a cap that ignores it would advertise a size the network will refuse.
+	 * Public: the template needs it to show the real cap (Fable M3).
+	 */
+	public static function max_attachment_bytes(): int
+	{
+		$cap = min(
+			(int) apply_filters('mhmrentiva_contact_attachment_max_bytes', self::MAX_ATTACHMENT_BYTES),
+			(int) wp_max_upload_size()
+		);
+		if (is_multisite() && ! get_site_option('upload_space_check_disabled')) {
+			$cap = min($cap, KB_IN_BYTES * (int) get_site_option('fileupload_maxk', 1500));
+		}
+		return max(1, $cap);
 	}
 
 	private static function validate_form_data(array $data): array
@@ -495,7 +655,25 @@ final class ContactForm extends AbstractShortcode {
 			'feedback' => array( 'name', 'email', 'rating', 'message' ),
 		);
 
-		return $configs[ $type ] ?? $configs['general'];
+		return self::drop_priority_without_options($configs[ $type ] ?? $configs['general'], self::get_priority_options());
+	}
+
+	/**
+	 * With no priority to choose from, priority is neither required nor (through
+	 * prepare_template_data_legacy()) rendered, so the form stays submittable.
+	 * Unreachable today -- get_priority_options() is hard-coded -- but kept so a
+	 * future empty list cannot recreate an unsubmittable support form.
+	 *
+	 * @param string[]            $fields     Required fields for the type.
+	 * @param array<string,mixed> $priorities Priority options.
+	 * @return string[]
+	 */
+	private static function drop_priority_without_options(array $fields, array $priorities): array
+	{
+		if (array() === $priorities) {
+			return array_values(array_diff($fields, array( 'priority' )));
+		}
+		return $fields;
 	}
 
 	private static function get_field_label(string $field): string
@@ -542,13 +720,21 @@ final class ContactForm extends AbstractShortcode {
 				'_mhmrentiva_contact_preferred_date' => $data['preferred_date'],
 				'_mhmrentiva_contact_priority'       => $data['priority'],
 				'_mhmrentiva_contact_rating'         => $data['rating'],
-				'_mhmrentiva_contact_attachment'     => $data['attachment'],
 				'_mhmrentiva_contact_ip_address'     => $data['ip_address'],
 				'_mhmrentiva_contact_user_agent'     => $data['user_agent'],
 				'_mhmrentiva_contact_timestamp'      => $data['timestamp'],
 				'_mhmrentiva_contact_status'         => 'new',
 			),
 		);
+
+		if (( $data['linked_booking_id'] ?? 0 ) > 0) {
+			$post_data['meta_input']['_mhmrentiva_contact_booking_id'] = (int) $data['linked_booking_id'];
+		}
+
+		if (is_array($data['attachment']) && array() !== $data['attachment']) {
+			$post_data['meta_input'][ ContactAttachmentStore::META_KEY ]  = $data['attachment'];
+			$post_data['meta_input'][ ContactAttachmentStore::FILE_META ] = $data['attachment']['file'];
+		}
 
 		// $wp_error = true. WordPress returns 0 -- not WP_Error -- on failure
 		// unless asked, so the is_wp_error() guard alone let a failed insert
@@ -567,7 +753,7 @@ final class ContactForm extends AbstractShortcode {
 	private static function send_contact_email(array $data, int $message_id): bool
 	{
 		$form_config      = self::get_form_config($data['type']);
-		$email_recipients = self::get_email_recipients($data['type']);
+		$email_recipients = self::get_email_recipients($data['type'], (string) ( $data['recipient'] ?? '' ));
 
 		$subject = sprintf(
 			/* translators: 1: Site name, 2: Form title, 3: Message subject */
@@ -593,104 +779,15 @@ final class ContactForm extends AbstractShortcode {
 		// unauthenticated form, which is where a WordPress.org reviewer running
 		// with WP_DEBUG looks first.
 		$attachments = array();
-
-		if (! empty($data['attachment'])) {
-			$attachment_path = self::resolve_attachment_path($data['attachment']);
-			if ($attachment_path) {
-				$attachments[] = $attachment_path;
+		if (is_array($data['attachment'] ?? null) && array() !== $data['attachment']) {
+			$path = ContactAttachmentStore::path($data['attachment']);
+			if (null !== $path) {
+				// Keyed by the visitor's own file name; the stored name is random (spec §4).
+				$attachments[ (string) $data['attachment']['name'] ] = $path;
 			}
 		}
 
 		return wp_mail($email_recipients, $subject, $message, $headers, $attachments);
-	}
-
-	/**
-	 * Resolve an attachment URL to a local filesystem path.
-	 *
-	 * `$url` reaches this method as attacker-reachable free text -- it is
-	 * stored straight from `sanitize_text_field()`'d POST data and is not
-	 * guaranteed to be the URL `wp_handle_upload()` produced. It is
-	 * resolved via `wp_upload_dir()` (baseurl -> basedir mapping) rather
-	 * than string surgery on `site_url()`/`ABSPATH`, which breaks on
-	 * subdirectory, multisite, and mapped-domain installs.
-	 *
-	 * Anything that is not verifiably inside this site's own uploads
-	 * directory is rejected outright (never guessed at) to avoid SSRF/LFI:
-	 * a bare filesystem path, a foreign host, or a "../" escape must all
-	 * resolve to null rather than a wrong or attacker-controlled path.
-	 */
-	private static function resolve_attachment_path(string $url): ?string
-	{
-		if (empty($url)) {
-			return null;
-		}
-
-		$upload_dir = wp_upload_dir();
-		if (! empty($upload_dir['error'])) {
-			return null;
-		}
-
-		$url_parts  = wp_parse_url(urldecode($url));
-		$base_parts = wp_parse_url($upload_dir['baseurl']);
-
-		// Require an absolute URL on this site's own uploads host. Rejects
-		// bare filesystem paths (no 'host') and foreign hosts alike.
-		if (
-			empty($url_parts['host']) || empty($base_parts['host'])
-			|| strcasecmp($url_parts['host'], $base_parts['host']) !== 0
-		) {
-			return null;
-		}
-
-		$base_path = isset($base_parts['path']) ? untrailingslashit($base_parts['path']) : '';
-		$url_path  = $url_parts['path'] ?? '';
-
-		if ($base_path !== '') {
-			// Normal case: baseurl carries a path (e.g. /wp-content/uploads,
-			// or /wp-content/uploads/sites/2 on a multisite subdirectory
-			// network). Require the URL to sit under it -- this is a cheap
-			// pre-filter, not the security boundary itself (that is the
-			// realpath() containment check below).
-			if (strpos($url_path, $base_path . '/') !== 0) {
-				return null;
-			}
-			$relative_path = substr($url_path, strlen($base_path));
-		} else {
-			// Some CDN / media-offload configurations serve uploads from a
-			// path-less host (e.g. baseurl "https://cdn.example.com" with
-			// no path component), so there is no string prefix to check
-			// here. Do NOT hard-reject a legit attachment on that config --
-			// fall through with the URL's own path as the relative segment.
-			// Host equality already passed above, and the realpath()
-			// containment recheck below (resolved candidate must still
-			// land inside realpath($basedir)) remains the real security
-			// boundary regardless of this branch, so skipping the prefix
-			// pre-check here does not weaken containment.
-			if ($url_path === '') {
-				return null;
-			}
-			$relative_path = $url_path;
-		}
-
-		$candidate = wp_normalize_path(untrailingslashit($upload_dir['basedir']) . $relative_path);
-
-		// realpath() resolves symlinks/".." and doubles as the file-exists
-		// check (returns false for anything missing).
-		$real_base = realpath($upload_dir['basedir']);
-		$real_path = realpath($candidate);
-
-		if ($real_base === false || $real_path === false || ! is_file($real_path)) {
-			return null;
-		}
-
-		$real_base = wp_normalize_path($real_base);
-		$real_path = wp_normalize_path($real_path);
-
-		if (strpos($real_path, $real_base . '/') !== 0) {
-			return null;
-		}
-
-		return $real_path;
 	}
 
 	private static function build_email_message(array $data, array $form_config, int $message_id): string
@@ -714,6 +811,11 @@ final class ContactForm extends AbstractShortcode {
 			$message .= '<p><strong>' . __('Vehicle:', 'mhm-rentiva') . '</strong> ' . esc_html($vehicle->post_title ?? '') . '</p>';
 		}
 
+		if (! empty($data['booking_id'])) {
+			// The number as typed (absint); linked to the record only when it is the sender's own.
+			$message .= '<p><strong>' . esc_html__('Booking ID:', 'mhm-rentiva') . '</strong> #' . (int) $data['booking_id'] . '</p>';
+		}
+
 		if (! empty($data['preferred_date'])) {
 			$message .= '<p><strong>' . __('Preferred Date:', 'mhm-rentiva') . '</strong> ' . esc_html($data['preferred_date']) . '</p>';
 		}
@@ -731,13 +833,13 @@ final class ContactForm extends AbstractShortcode {
 		$message .= '<h3>' . __('Message:', 'mhm-rentiva') . '</h3>';
 		$message .= '<p>' . nl2br(esc_html($data['message'])) . '</p>';
 
-		if (! empty($data['attachment'])) {
-			$message .= '<p><strong>' . __('Attachment:', 'mhm-rentiva') . '</strong> <a href="' . esc_url($data['attachment']) . '">' . __('Download File', 'mhm-rentiva') . '</a></p>';
+		if (is_array($data['attachment'] ?? null) && '' !== (string) ( $data['attachment']['name'] ?? '' )) {
+			$message .= '<p><strong>' . esc_html__('Attachment:', 'mhm-rentiva') . '</strong> ' . esc_html( (string) $data['attachment']['name']) . '</p>';
 		}
 
 		$message .= '<hr>';
-		$message .= '<p><small>' . __('IP Address:', 'mhm-rentiva') . ' ' . esc_html($data['ip_address']) . '</small></p>';
-		$message .= '<p><small>' . __('Sent Date:', 'mhm-rentiva') . ' ' . esc_html($data['timestamp']) . '</small></p>';
+		$message .= '<p><small>' . __('Sent Date:', 'mhm-rentiva') . ' ' . esc_html($data['timestamp'] ?? '') . '</small></p>';
+		$message .= '<p><a href="' . esc_url(ContactMessagePostType::admin_detail_url($message_id)) . '">' . esc_html__('Open in the admin panel', 'mhm-rentiva') . '</a></p>';
 		$message .= '</body></html>';
 
 		return $message;
@@ -764,72 +866,41 @@ final class ContactForm extends AbstractShortcode {
 		return wp_mail($data['email'], $subject, $message, $headers);
 	}
 
-	private static function handle_file_upload(array $file): array
+	private static function handle_file_upload(array $file, ?callable $handler = null): array
 	{
-		// File size check
-		if ($file['size'] > wp_max_upload_size()) {
+		if (UPLOAD_ERR_OK !== (int) ( $file['error'] ?? UPLOAD_ERR_NO_FILE )) {
+			return array(
+				'success' => false,
+				'message' => __('The file could not be uploaded.', 'mhm-rentiva'),
+			);
+		}
+
+		$size = (int) ( $file['size'] ?? 0 );
+		$tmp  = (string) ( $file['tmp_name'] ?? '' );
+		if ($size <= 0) {
+			return array(
+				'success' => false,
+				'message' => __('The file is empty.', 'mhm-rentiva'),
+			);
+		}
+		if ($size > self::max_attachment_bytes() || ( is_file($tmp) && filesize($tmp) > self::max_attachment_bytes() )) {
 			return array(
 				'success' => false,
 				'message' => __('File size is too large.', 'mhm-rentiva'),
 			);
 		}
 
-		// Sanitize the client-supplied filename before trusting any part of it.
-		$sanitized_name = sanitize_file_name( (string) ( $file['name'] ?? '' ));
-
-		// File type check: never trust $file['type'] (the client-supplied MIME
-		// type) -- validate the real extension via wp_check_filetype() instead.
-		$allowed_types  = array( 'jpg', 'jpeg', 'png', 'gif', 'pdf', 'doc', 'docx' );
-		$filetype       = wp_check_filetype($sanitized_name);
-		$file_extension = ! empty($filetype['ext']) ? strtolower($filetype['ext']) : '';
-
-		if ('' === $file_extension || ! in_array($file_extension, $allowed_types, true)) {
+		$record = ContactAttachmentStore::store_upload($tmp, (string) ( $file['name'] ?? '' ), $handler, self::max_attachment_bytes());
+		if (is_wp_error($record)) {
 			return array(
 				'success' => false,
-				'message' => __('Invalid file type.', 'mhm-rentiva'),
-			);
-		}
-
-		$file['name'] = $sanitized_name;
-
-		// wp_handle_upload() lives in wp-admin/includes/file.php. Today the only
-		// caller is the AJAX submit handler, and admin-ajax.php loads the admin
-		// API before firing any hook, so the function happens to exist. That is
-		// a property of the current caller, not of this method: called from a
-		// shortcode, a block render or a REST route it would be a fatal, which
-		// is exactly how /customers/bulk shipped broken for three months.
-		require_once ABSPATH . 'wp-admin/includes/file.php';
-
-		// This is an unauthenticated, wp_ajax_nopriv_ upload endpoint. Keeping
-		// the caller's (sanitized) filename made every uploaded attachment's
-		// name -- and therefore its public URL under uploads/ -- predictable
-		// from the submitted form alone, with no auth required to guess it.
-		// wp_handle_upload()'s unique_filename_callback replaces the name
-		// with a random one before the file ever touches disk; the extension
-		// (already validated above) is preserved so MIME/type sniffing on
-		// download is unaffected.
-		$upload = wp_handle_upload(
-			$file,
-			array(
-				'test_form'                => false,
-				'unique_filename_callback' => static function ($dir, $name, $ext) {
-					unset($dir, $name);
-					return wp_generate_password(20, false, false) . $ext;
-				},
-			)
-		);
-
-		if (isset($upload['error'])) {
-			return array(
-				'success' => false,
-				'message' => $upload['error'],
+				'message' => $record->get_error_message(),
 			);
 		}
 
 		return array(
 			'success' => true,
-			'url'     => $upload['url'],
-			'name'    => basename($upload['file']),
+			'record'  => $record,
 		);
 	}
 }

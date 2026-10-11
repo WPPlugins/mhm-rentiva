@@ -58,36 +58,16 @@
             "type": "boolean",
             "default": true
         },
-        "showCancelButton": {
-            "type": "boolean",
-            "default": true
-        },
-        "showModifyButton": {
-            "type": "boolean",
-            "default": true
-        },
-        "showDetailsLink": {
-            "type": "boolean",
-            "default": true
-        },
         "filterStatus": {
             "type": "string",
             "default": "all",
             "enum": [
                 "all",
-                "active",
-                "upcoming",
+                "pending",
+                "confirmed",
+                "in_progress",
                 "completed",
                 "cancelled"
-            ]
-        },
-        "sortBy": {
-            "type": "string",
-            "default": "date",
-            "enum": [
-                "date",
-                "status",
-                "price"
             ]
         },
         "sortOrder": {
@@ -97,10 +77,6 @@
                 "asc",
                 "desc"
             ]
-        },
-        "limitResults": {
-            "type": "string",
-            "default": "10"
         },
         "showPagination": {
             "type": "boolean",
@@ -113,26 +89,6 @@
         "hideNav": {
             "type": "boolean",
             "default": false
-        },
-        "show_image": {
-            "type": "boolean",
-            "default": true
-        },
-        "show_status_toggle": {
-            "type": "boolean",
-            "default": true
-        },
-        "show_cancel_btn": {
-            "type": "boolean",
-            "default": true
-        },
-        "show_modify_btn": {
-            "type": "boolean",
-            "default": true
-        },
-        "status": {
-            "type": "string",
-            "default": "all"
         },
         "className": {
             "type": "string",

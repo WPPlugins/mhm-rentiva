@@ -859,5 +859,28 @@ final class PrefixMigrationMap {
         'mhmrentiva_multi_tenant_migration_attempts',
         'mhmrentiva_multi_tenant_migration_blocked',
         'mhmrentiva_rewrite_rules_version',
+        // Contact Messages status migration (DB schema 4.4.0): a done-flag and its
+        // cutoff timestamp, introduced with the new screen and therefore
+        // with no legacy spelling either. Same reasoning as the entries
+        // above -- get_option()/update_option()/add_option() call sites in
+        // DatabaseMigrator::migrate_contact_status_440().
+        'mhmrentiva_contact_status_migrated',
+        'mhmrentiva_contact_status_migrated_at',
+        // Contact attachment migration (DB schema 4.4.1): a done-flag, its
+        // admin-notice backlog, and the in-flight source-file tracker (R-8).
+        // Same reasoning as the entries above -- get_option()/update_option()
+        // call sites in ContactAttachmentMigration (DONE_OPTION,
+        // UNMIGRATED_OPTION, PENDING_OPTION); no legacy spelling exists
+        // because the private attachment store did not exist before 4.4.1.
+        'mhmrentiva_contact_attachments_migrated',
+        'mhmrentiva_contact_attachment_unmigrated',
+        'mhmrentiva_contact_attachment_pending_sources',
+        // Elementor style id migration (DB schema 4.5.0): a done-flag, the
+        // pending marker DatabaseMigrator writes, and the bounded admin_init
+        // attempt counter -- ElementorStyleIdMigration's DONE_OPTION,
+        // PENDING_OPTION and ATTEMPTS_OPTION. New in 4.5.0, no legacy spelling.
+        'mhmrentiva_elementor_style_ids_migrated',
+        'mhmrentiva_elementor_style_ids_pending',
+        'mhmrentiva_elementor_style_ids_attempts',
     ];
 }

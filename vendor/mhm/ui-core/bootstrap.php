@@ -17,7 +17,7 @@ if ( defined( 'MHMUICORE_VERSION' ) ) {
 	return;
 }
 
-define( 'MHMUICORE_VERSION', '0.10.0' );
+define( 'MHMUICORE_VERSION', '0.17.1' );
 define( 'MHMUICORE_DIR', __DIR__ );
 
 /*
@@ -244,6 +244,59 @@ if ( ! function_exists( 'mhmuicore_enqueue_kit' ) ) {
 		wp_enqueue_style( $handle, $src, $deps, MHMUICORE_VERSION );
 
 		return $handle;
+	}
+}
+
+if ( ! function_exists( 'mhmuicore_stat_card_html' ) ) {
+	/**
+	 * One key-figure card as escaped HTML. The public PHP kit API.
+	 *
+	 * The return value is escaped, but consumers still echo it through
+	 * wp_kses_post(): WP.org's Plugin Check never reads the consumer's
+	 * phpcs.xml, so a customEscapingFunctions entry there hides the echo from
+	 * local WPCS only (six Plugin Check errors in a consumer's CI, 2026-09-19).
+	 * With core's default allowlists every branch of the markup survives
+	 * wp_kses_post() byte for byte on WP 6.6+ -- pinned on CI's WordPress by
+	 * tests/Integration/KitEscapingTest.php; the README has the version detail.
+	 * Born in 0.11.0 -- guard calls with function_exists() while an older copy
+	 * can still win the loader.
+	 *
+	 * @param array<string, mixed> $props See MHMUiCore\Kit\StatCard::render_html().
+	 * @return string
+	 */
+	function mhmuicore_stat_card_html( array $props ): string {
+		return \MHMUiCore\Kit\StatCard::render_html( $props );
+	}
+}
+
+if ( ! function_exists( 'mhmuicore_stats_grid_html' ) ) {
+	/**
+	 * A row of key-figure cards as escaped HTML. See mhmuicore_stat_card_html().
+	 *
+	 * @param array<int|string, mixed> $cards   StatCard prop arrays.
+	 * @param mixed                    $columns Column ceiling.
+	 * @return string
+	 */
+	function mhmuicore_stats_grid_html( array $cards, $columns = 4 ): string {
+		return \MHMUiCore\Kit\StatsGrid::render_html( $cards, $columns );
+	}
+}
+
+if ( ! function_exists( 'mhmuicore_tabs_html' ) ) {
+	/**
+	 * Page-section tabs as escaped HTML. See MHMUiCore\Kit\Tabs::render_html().
+	 *
+	 * Born in 0.15.0 -- guard calls with function_exists() while an older copy
+	 * can still win the loader. Consumers echo it through wp_kses_post(), like
+	 * mhmuicore_stat_card_html(); tests/Integration/KitEscapingTest.php pins
+	 * that the markup survives it byte for byte once kses has respelled
+	 * esc_url()'s &#038; as &amp; -- the one change core makes to it.
+	 *
+	 * @param array<string, mixed> $props { label, current, items }.
+	 * @return string
+	 */
+	function mhmuicore_tabs_html( array $props ): string {
+		return \MHMUiCore\Kit\Tabs::render_html( $props );
 	}
 }
 

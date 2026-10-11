@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace MHMRentiva\Blocks;
 
 use MHMRentiva\Admin\Core\AssetManager;
+use MHMRentiva\Admin\Core\Utilities\Templates;
 use MHMRentiva\Helpers\Html;
 
 if (! defined('ABSPATH')) {
@@ -130,7 +131,9 @@ class BlockRegistry {
 		'user-dashboard'        => array(
 			'tag'   => 'rentiva_user_dashboard',
 			'title' => 'User Dashboard',
-			'css'   => 'user-dashboard.css',
+			// Retired surface: the stub needs no stylesheet. The key stays --
+			// registration reads $config['css'] without isset() (see :434).
+			'css'   => array(),
 		),
 	);
 
@@ -545,67 +548,61 @@ class BlockRegistry {
 			}
 		}
 
-		$tag       = $config['tag'];
-		$min_width = ! empty($attributes['minWidth'])
-			? self::sanitize_css_dimension($attributes['minWidth'])
-			: '';
-		$max_width = ! empty($attributes['maxWidth'])
-			? self::sanitize_css_dimension($attributes['maxWidth'])
-			: '';
-		$height    = ! empty($attributes['height'])
-			? self::sanitize_css_dimension($attributes['height'])
-			: '';
+		// minWidth/maxWidth used to be read here too; no block declared them (the
+		// unified-search attributes were lowercase and unexposed), and Elementor has
+		// its own width controls -- removed in spec 3A Task 5.
+		$tag    = $config['tag'];
+		$height = self::wrapper_height($attributes);
 
-		// Guard against double mapping (especially when called recursively or via blocks-in-shortcodes)
-		if (! empty($attributes['_canonical'])) {
-			$mapped_attributes = $attributes;
-		} else {
-			// 1. Extract Wrapper Logic (Dimensions) before CAM drops unknown attributes
-			$style_parts = array();
-			if ('' !== $min_width) {
-				$style_parts[] = "min-width:$min_width";
-			}
-			if ('' !== $max_width) {
-				$style_parts[] = "max-width:$max_width";
-			}
-			if ('' !== $height) {
-				$style_parts[] = "height:$height";
-			}
+		// `_canonical` is a trust flag (skip shortcode_atts() and CAM) that only this
+		// method may set. WP_Block_Type::prepare_attributes_for_render() does not drop
+		// unknown attributes, so a hand-written block comment such as
+		// {"_canonical":true,"foo":"bar"} would otherwise bypass CAM. Drop any incoming
+		// copy and always map.
+		unset($attributes['_canonical']);
 
-			if (! empty($style_parts)) {
-				$attributes['style'] = implode(';', $style_parts) . ';';
-			}
-
-			// 2. Canonical Attribute Mapping (Registry + KeyNormalizer driven)
-			//    This is the one-way normalization step from block payload to
-			//    shortcode canonical attributes used by downstream rendering.
-			$mapped_attributes               = \MHMRentiva\Core\Attribute\CanonicalAttributeMapper::map($tag, $attributes);
-			$mapped_attributes['_canonical'] = true;
+		// 1. Extract Wrapper Logic (Dimensions) before CAM drops unknown attributes
+		$style_parts = array();
+		if ('' !== $height) {
+			$style_parts[] = "height:$height";
 		}
+
+		if (! empty($style_parts)) {
+			$attributes['style'] = implode(';', $style_parts) . ';';
+		}
+
+		// 2. Canonical Attribute Mapping (Registry + KeyNormalizer driven)
+		//    This is the one-way normalization step from block payload to
+		//    shortcode canonical attributes used by downstream rendering.
+		$mapped_attributes = \MHMRentiva\Core\Attribute\CanonicalAttributeMapper::map($tag, $attributes);
 
 		// Ensure Search Results runtime JS/localization is always present for block instances.
 		if ($tag === 'rentiva_search_results' && class_exists(\MHMRentiva\Admin\Frontend\Shortcodes\SearchResults::class)) {
 			\MHMRentiva\Admin\Frontend\Shortcodes\SearchResults::ensure_runtime_assets($mapped_attributes);
 		}
 
-		$shortcode_attrs_string = self::attributes_to_string($mapped_attributes);
+		// Run the shortcode through the array path rather than a "[tag a=\"b\"]" string:
+		// esc_attr() does not encode "]", so a value such as a title "Bize ulaşın [7/24]"
+		// closed the shortcode early, leaked the remaining attribute text onto the page
+		// and lost the canonical flag. Values are still scalar strings, as the string
+		// path delivered them, so templates see the same types as before.
+		$shortcode_atts = array();
+		foreach ($mapped_attributes as $key => $value) {
+			if (is_bool($value)) {
+				$value = $value ? '1' : '0';
+			}
+			if (is_scalar($value)) {
+				$shortcode_atts[ $key ] = (string) $value;
+			}
+		}
+		// Set after the string conversion: only boolean true is honoured downstream.
+		$shortcode_atts['_canonical'] = true;
 
-		$shortcode_content = do_shortcode('[' . $tag . ' ' . $shortcode_attrs_string . ']');
+		$shortcode_content = Templates::render_shortcode_atts($tag, $shortcode_atts);
 
 		// Prepare wrapper attributes to ensure dimensions are applied to the container
 		$wrapper_args   = array();
 		$wrapper_styles = array();
-
-		if ('' !== $max_width) {
-			$wrapper_styles[] = "max-width:$max_width";
-			$wrapper_styles[] = 'width:100%';
-			$wrapper_styles[] = 'margin-left:auto';
-			$wrapper_styles[] = 'margin-right:auto';
-		}
-
-		if ('' !== $min_width) {
-			$wrapper_styles[] = "min-width:$min_width";
-		}
 
 		if ('' !== $height) {
 			$wrapper_styles[] = "height:$height";
@@ -638,23 +635,29 @@ class BlockRegistry {
 
 
 	/**
-	 * Convert attributes array to shortcode string
+	 * The wrapper height: the calendar's `calendarHeight`, else a raw `height`.
 	 *
-	 * @param array $attributes Block attributes.
-	 * @return string
+	 * The editor writes `calendarHeight`; this used to read only `height`, so the
+	 * control never applied (spec 3A Task 6). A calendar saved before Gutenberg slice
+	 * 1 still carries "height":"500px" and keeps working (spec §2.2 exception 4). WP
+	 * fills a missing calendarHeight with its block.json default (''), so "set" means
+	 * non-empty here, not isset. 'auto' (the old default) writes no style: it is a
+	 * div's own height.
+	 *
+	 * @param array<string,mixed> $attributes Raw block attributes, before CAM.
+	 * @return string Safe CSS height, or '' for no style.
 	 */
-	private static function attributes_to_string(array $attributes): string
+	private static function wrapper_height(array $attributes): string
 	{
-		$out = '';
-		foreach ($attributes as $key => $value) {
-			if (is_bool($value)) {
-				$value = $value ? '1' : '0';
-			}
-			if (is_scalar($value)) {
-				$out .= sprintf('%s="%s" ', esc_attr($key), esc_attr( (string) $value));
+		$height = '';
+		foreach (array( 'calendarHeight', 'height' ) as $key) {
+			$height = self::sanitize_css_dimension($attributes[ $key ] ?? '');
+			if ('' !== $height && 'auto' !== $height) {
+				return $height;
 			}
 		}
-		return trim($out);
+
+		return '';
 	}
 
 	/**

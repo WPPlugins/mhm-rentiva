@@ -48,7 +48,8 @@ class VehiclesListWidget extends ElementorWidgetBase {
 			array(
 				'label'   => __( 'Columns', 'mhm-rentiva' ),
 				'type'    => 'select',
-				'default' => '3',
+				// One column: what the list has always shown (spec 3A §2.2).
+				'default' => '1',
 				'options' => array(
 					'1' => '1',
 					'2' => '2',
@@ -79,13 +80,15 @@ class VehiclesListWidget extends ElementorWidgetBase {
 			)
 		);
 
+		// Writes the canonical button_text. Empty falls back to the global "Book Now"
+		// text (booking_btn_text, filled by the shortcode -- never an editor control).
 		$this->add_control(
-			'booking_btn_text',
+			'button_text',
 			array(
 				'label'       => __( 'Button Text', 'mhm-rentiva' ),
 				'type'        => 'text',
 				'placeholder' => __( 'Book Now', 'mhm-rentiva' ),
-				'default'     => __( 'Book Now', 'mhm-rentiva' ),
+				'default'     => '',
 			)
 		);
 
@@ -96,22 +99,23 @@ class VehiclesListWidget extends ElementorWidgetBase {
 		$this->register_standard_style_controls(
 			'title_style',
 			__( 'Vehicle Title', 'mhm-rentiva' ),
-			'.rv-vehicle-card__title a'
+			'.mhm-vehicle-card .mhm-card-title a',
+			'title_style_typography'
 		);
 
 		// Automatic selector binding for the price style
 		$this->register_standard_style_controls(
 			'price_style',
 			__( 'Price Tag', 'mhm-rentiva' ),
-			'.rv-price-amount'
+			'.mhm-vehicle-card .mhm-price-amount',
+			'price_style_typography'
 		);
 
 		$this->register_parity_controls_from_block();
 	}
 
 	protected function render(): void {
-		$atts = $this->prepare_shortcode_attributes( $this->get_settings_for_display() );
-		$this->output_shortcode( 'rentiva_vehicles_list', $atts );
+		$this->render_canonical( 'rentiva_vehicles_list' );
 	}
 
 	private static function include_template_with_vars( string $template_path, array $template_data ): void {

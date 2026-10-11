@@ -4,6 +4,7 @@
    ============================================================================= */
 
 /* mhmui:tokens:start -- generated from src-react/tokens.json by bin/build-tokens.js; do not edit by hand */
+/* stylelint-disable selector-class-pattern -- legacy scope selector, see LEGACY_SELECTORS in bin/build-tokens.js */
 .mhmui-admin,
 .mhm-stats-grid {
 	--mhmui-info:           #2271b1;
@@ -12,14 +13,19 @@
 	--mhmui-success-strong: #007a1f;
 	--mhmui-warning:        #dba617;
 	--mhmui-warning-strong: #b08000;
+	--mhmui-warning-ink:    #8a6100;
 	--mhmui-danger:         #d63638;
 	--mhmui-danger-strong:  #a02224;
+	--mhmui-danger-ink:     #b32d2e;
 	--mhmui-neutral:        #646970;
 	--mhmui-neutral-strong: #3c3f44;
 	--mhmui-border:         #c3c4c7;
 	--mhmui-border-light:   #f0f0f1;
+	--mhmui-border-divider: #dcdcde;
+	--mhmui-border-strong:  #8c8f94;
 	--mhmui-text:           #1d2327;
 	--mhmui-text-muted:     #646970;
+	--mhmui-text-secondary: #50575e;
 	--mhmui-surface-sunken: #f0f0f1;
 	--mhmui-surface:        #ffffff;
 	--mhmui-gap:            12px;
@@ -38,8 +44,48 @@
 	--mhmui-space-2:        8px;
 	--mhmui-space-3:        12px;
 	--mhmui-space-4:        20px;
+	--mhmui-page-max:       72rem;
+	--mhmui-measure:        48rem;
+	--mhmui-card-min:       11rem;
 }
+/* stylelint-enable selector-class-pattern */
 /* mhmui:tokens:end */
+
+/* =============================================================================
+   LEGACY VOCABULARY — .mhm-*, the consumer's prefix, not this package's.
+   Everything from here to the matching stylelint-enable below is fenced.
+
+   WHY IT IS HERE AT ALL. This file did not grow a legacy half; it BEGAN as
+   one. Measured 2026-09-21 with git blame: 188 of the 211 lines below came
+   from ba0e8ea (2026-08-26), whose own commit message says "admin.css ->
+   copied, not moved" -- Rentiva's src-react/shared/admin.css was copied in
+   whole. The .mhmui-* kit was added BESIDE it eight days later (3e7cb27,
+   v0.8.0). So these rules are not an accommodation the package granted; they
+   are its birth state, and nobody has taken them out since.
+
+   WHY THE FENCE AND NOT A DELETION. Removing or scoping them is the same act
+   from an old bundle's point of view: a released consumer emits these classes
+   with no .mhmui-admin ancestor, so both deletion AND scoping leave those
+   screens unstyled. The permanent rule (project_ui_core_kalici_kurallar.md)
+   already says so: an alias's life is tied to the life of the old bundles in
+   the field, not to semver. Measured 2026-09-21: Rentiva's released v6.1.5
+   emits .mhm-stats-grid in 6 files, .mhm-stat-card in 7, .mhm-widget in 14,
+   and its About and Dashboard page roots carry NO .mhmui-admin.
+
+   THE EXIT CONDITION -- the thing that was missing until now. The package's
+   own note below says "the product keeps its .mhm-* rules until it migrates",
+   which is a sentence about the PRODUCT's copy. It never said when the
+   PACKAGE's copy goes. It goes when BOTH hold:
+     1. No RELEASED consumer emits these classes any more. Measure, do not
+        assume -- against the released tag, never the working tree:
+          git -C <consumer> grep -l 'mhm-stats-grid\|mhm-stat-card\|mhm-widget' <tag>
+     2. The support window for the last release that did emit them has closed,
+        so the loader can no longer be asked to serve one.
+   Until then this fence stays and the debt stays visible. Do not widen the
+   fence to cover a new rule: a new .mhm-* rule in this package is a defect,
+   and selector-class-pattern is there to say so.
+   ============================================================================= */
+/* stylelint-disable selector-class-pattern -- legacy consumer vocabulary; exit condition above */
 
 /* -----------------------------------------------------------------------------
    Stats cards — StatsCards component (dashboard Row 1 + reports header)
@@ -255,6 +301,10 @@
 	color: var( --mhmui-text-muted );
 }
 
+/* stylelint-enable selector-class-pattern */
+/* ^ end of the legacy .mhm-* vocabulary. Everything below is this package's
+   own namespace and the gate is live again. */
+
 /* =============================================================================
    Visual kit — StatCard · StatsGrid · StatusBadge · Pagination ·
    Notice · Widget (src-react/components). Extracted from Rentiva's admin.css on
@@ -270,10 +320,15 @@
    simply accurate: nothing below styles that component.
    ============================================================================= */
 
+/* Column CEILING from the renderer (--mhmui-columns), wrapping from CSS:
+   at most N tracks on a wide container, and a card never narrower than
+   --mhmui-card-min -- it moves to the next row instead. Measured 2026-09-17,
+   four cards: 1920/1024/987px -> 4, 645 -> 3, 392 -> 2, 176 -> 1. */
 .mhmui-stats-grid {
+	--mhmui-columns: 4;
 	display: grid;
 	gap: var( --mhmui-gap );
-	margin-top: 16px;
+	grid-template-columns: repeat( auto-fit, minmax( max( var( --mhmui-card-min ), calc( ( 100% - ( var( --mhmui-columns ) - 1 ) * var( --mhmui-gap ) ) / var( --mhmui-columns ) ) ), 1fr ) );
 }
 
 /* Base = the quiet bordered box (what KpiBox used to be). A tone modifier
@@ -299,13 +354,116 @@
 .mhmui-stat-card--warning { background: linear-gradient( 135deg, var( --mhmui-warning ), var( --mhmui-warning-strong ) ); }
 .mhmui-stat-card--danger  { background: linear-gradient( 135deg, var( --mhmui-danger ),  var( --mhmui-danger-strong )  ); }
 .mhmui-stat-card--neutral { background: linear-gradient( 135deg, var( --mhmui-neutral ), var( --mhmui-neutral-strong ) ); }
-.mhmui-stat-card .dashicons { font-size: 28px; width: 28px; height: 28px; opacity: .9; }
+.mhmui-stat-card .dashicons { font-size: 28px; width: 28px; height: 28px; opacity: .9; color: var( --mhmui-accent ); }
 .mhmui-stat-card__body { flex: 1; min-width: 0; }
 .mhmui-stat-card__label { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; opacity: .9; }
 .mhmui-stat-card__value { margin: 2px 0 0; font-size: 24px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .mhmui-stat-card__sub,
 .mhmui-stat-card__delta { margin: 4px 0 0; font-size: 12px; opacity: .9; }
-.mhmui-stat-card__delta--down { opacity: 1; text-decoration: underline; }
+.mhmui-stat-card__delta--up { color: var( --mhmui-success-strong ); }
+.mhmui-stat-card__delta--down { opacity: 1; color: var( --mhmui-danger-strong ); }
+/* --flat deliberately gets NO colour rule: the base .mhmui-stat-card__delta
+   rule above (the card's own text, opacity .9) already reads as neutral, and
+   a flat delta must read as neither good nor bad -- the → mark is its whole
+   cue. Do not "fix" this gap by inventing a colour for it. */
+/* The direction mark (aria-hidden ↑/↓/→, StatCard.php / StatCard.jsx): inherits
+   the delta line's colour, no colour of its own -- this is the non-colour
+   cue WCAG 1.4.1 needs, so it must render regardless of colour perception,
+   never be styled to disappear. */
+.mhmui-stat-card__delta-mark { margin-right: 4px; color: inherit; }
+/* delta.label (0.13.0+): the delta line's optional, consumer-supplied
+   accessible name. Visually hidden, standard clip-to-1px pattern -- NEVER
+   display:none / visibility:hidden, either of which would drop it from the
+   accessibility tree too, defeating the reason it exists (P1: an up delta
+   and a down delta otherwise announce identically). */
+.mhmui-stat-card__delta-sr {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect( 0, 0, 0, 0 );
+	white-space: nowrap;
+	border: 0;
+}
+
+/* Emphasis: the value in the accent colour, no fill (spec §3.2). On a toned
+   card the value keeps the fill's on-accent colour -- accent on a fill does not
+   read. (0,3,0) beats the emphasis rule's (0,2,0) regardless of source order. */
+.mhmui-stat-card--emphasis .mhmui-stat-card__value { color: var( --mhmui-accent-strong ); }
+:is( .mhmui-stat-card--success, .mhmui-stat-card--warning, .mhmui-stat-card--danger, .mhmui-stat-card--info, .mhmui-stat-card--neutral ).mhmui-stat-card--emphasis .mhmui-stat-card__value { color: inherit; }
+
+/* A toned (filled) card must not get an accent icon or a green/red delta on
+   top of its own fill -- both go back to inherit (the on-accent colour the
+   tone rules above already set on the card). Compounding the tone :is() with
+   .mhmui-stat-card (always co-present on the same element, same trick as the
+   emphasis override above) gives this rule (0,3,0): :is(5 tone classes) is
+   (0,1,0), compounded with .mhmui-stat-card (0,1,0) makes the compound
+   (0,2,0), and the descendant :is(.dashicons, .delta--up, .delta--down) adds
+   another (0,1,0) -- (0,3,0) beats .mhmui-stat-card .dashicons's (0,2,0) and
+   .mhmui-stat-card__delta--up/--down's (0,1,0) regardless of source order. */
+:is( .mhmui-stat-card--success, .mhmui-stat-card--warning, .mhmui-stat-card--danger, .mhmui-stat-card--info, .mhmui-stat-card--neutral ).mhmui-stat-card :is( .dashicons, .mhmui-stat-card__delta--up, .mhmui-stat-card__delta--down ) { color: inherit; }
+
+/* Page layout, admin surface (spec §3.5): the page flows full width like
+   WordPress's own screens; a readable measure belongs to a form column, never
+   to the page. Deliberately NOT a query container -- admin pages keep fixed
+   overlays inside their roots.
+
+   No `width` declaration: this class sits on the SAME element as WP core's
+   own `.wrap` (`<div class="wrap mhmui-admin mhmui-admin-page">`), which
+   already carries `margin: 10px 20px 0 2px`. A block box already fills its
+   container's content box on its own -- that IS "flows full width" -- while
+   still respecting its own margins. Forcing `width: 100%` on top of that
+   margin pushes the box's right/left edges past the container by exactly
+   the horizontal margins (measured 2026-09-18 in Chrome at 1905px:
+   #wpbody-content 180->1905, .wrap.mhmui-admin.mhmui-admin-page 182->1907 --
+   the fourth KPI card clipped, page grew a horizontal scrollbar). */
+.mhmui-admin-page {
+	max-width: none;
+	box-sizing: border-box;
+}
+
+/* Vertical rhythm, owned by the PAGE SHELL and targeted at KIT MEMBERS (design
+   v2 K3/§5). Before 0.14.0 `.mhmui-stats-grid` carried `margin-top: 16px`
+   while the front-end twin carried none, so one component had two rhythms and
+   every consumer added its own margin after a strip. Fixed by removing that
+   declaration -- the only one of the rule's four targets that had it.
+
+   The other three targets -- `.mhmui-widget` (`margin-top: var(--mhmui-gap)`,
+   below), `.mhmui-pagination` (`margin-top: 12px`) and `.mhmui-notice`
+   (`margin: 12px 0`) -- still carry their own margin here in admin.css
+   (measured 2026-09-20; front.css defines none of the three at all, so this
+   overlap is admin-only). That is NOT an oversight: those declarations are
+   the only source of spacing for a shell-less surface (the same known limit
+   below), so removing them would regress every consumer that doesn't wrap in
+   `.mhmui-admin-page`. Inside the shell the rule below is (0,2,0) and always
+   outranks their (0,1,0), regardless of source order -- it's invisible today
+   only because `--mhmui-gap`, `12px` and `12px 0` all resolve to the same
+   12px as `--mhmui-space-3`; if any of those tokens diverge, the shell's
+   value governs inside the shell and the component's own value governs
+   outside it.
+
+   The selector was MEASURED, not chosen (2026-09-20, Chrome, real wp-admin and
+   a logged-out front end -- measurement notebook lives in this package's
+   private dev repo, not here). A zero-specificity :where() loses to core's own p/h1/h2 element rules
+   (common.css), and a plain `.mhmui-admin-page > * + *` (0,1,0) loses to
+   `.wrap h1` (0,1,1). Targeting the kit's own members at (0,2,0) wins where it
+   must and never competes with core's spacing of headings, paragraphs and
+   notices -- those stay core's.
+
+   Known limit, deliberate: a surface that does not use the shell gets no
+   rhythm, and a grid nested inside a wrapper is spaced by its wrapper, not
+   itself. Rentiva has five shell-less strips today; that debt is written in
+   its own notebook, not papered over here.
+
+   0.15.0: tabs, page header and detail layout join the list; they are spaced
+   only as DIRECT children of the shell. */
+.mhmui-admin-page > * + :is( .mhmui-stats-grid, .mhmui-widget, .mhmui-pagination, .mhmui-notice, .mhmui-tabs, .mhmui-page-header, .mhmui-detail-layout ) {
+	margin-block-start: var( --mhmui-space-3 );
+}
+
+.mhmui-measure { max-width: var( --mhmui-measure ); }
 
 .mhmui-status {
 	display: inline-block;
@@ -318,13 +476,26 @@
 	color: var( --mhmui-text );
 }
 .mhmui-status--success { background: var( --mhmui-success-soft ); color: var( --mhmui-success-strong ); }
-.mhmui-status--warning { background: var( --mhmui-warning-soft ); color: var( --mhmui-warning-strong ); }
+.mhmui-status--warning { background: var( --mhmui-warning-soft ); color: var( --mhmui-warning-ink ); }
 .mhmui-status--danger  { background: var( --mhmui-danger-soft );  color: var( --mhmui-danger-strong ); }
 .mhmui-status--info    { background: var( --mhmui-info-soft );    color: var( --mhmui-info-strong ); }
 .mhmui-status--neutral { background: var( --mhmui-neutral-soft ); color: var( --mhmui-text ); }
 
 .mhmui-pagination { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
 .mhmui-pagination__status { color: var( --mhmui-text-muted ); font-variant-numeric: tabular-nums; }
+/* Footer variant: the table card's bottom bar (the approved list and detail designs) --
+   inside the card, soft grey, top rule, range left / controls right. The
+   doubled class beats the `.mhmui-admin-page > * + .mhmui-pagination` margin. */
+.mhmui-pagination.mhmui-pagination--footer {
+	justify-content: space-between;
+	margin-top: 0;
+	padding: 10px 16px;
+	border-top: 1px solid var( --mhmui-border-divider );
+	background: var( --mhmui-neutral-soft );
+}
+.mhmui-pagination__summary { color: var( --mhmui-text-muted ); }
+.mhmui-pagination__controls { display: flex; align-items: center; gap: 8px; }
+.mhmui-pagination--footer .mhmui-pagination__status { color: var( --mhmui-text-secondary ); }
 
 .mhmui-notice { margin: 12px 0; }
 
@@ -345,3 +516,645 @@
 .mhmui-widget__title { margin: 0; font-size: 14px; display: flex; align-items: center; gap: 8px; color: var( --mhmui-text ); }
 .mhmui-widget__subtitle { font-weight: 400; color: var( --mhmui-text-muted ); font-size: 12px; }
 .mhmui-widget__body { padding: 16px; }
+
+/* Widget level 2 / plain (0.16.0). Level 2 is a page section: 15px/600 title.
+   The banded card draws a 14px 20px header over a divider;
+   the plain card (a side panel, a technical-record panel) has no band --
+   the root carries 18px 20px and a 14px gap, `actions` stay at the right. */
+.mhmui-widget--level-2 .mhmui-widget__title { font-size: 15px; font-weight: 600; }
+.mhmui-widget--level-2:not( .mhmui-widget--plain ) .mhmui-widget__header {
+	padding: 14px 20px;
+	border-bottom-color: var( --mhmui-border-divider );
+}
+.mhmui-widget--plain {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	padding: 18px 20px;
+}
+.mhmui-widget--plain .mhmui-widget__header { padding: 0; border-bottom: 0; }
+.mhmui-widget--plain .mhmui-widget__body { padding: 0; }
+
+/* Widget collapsible (0.17.0, opt-in). The toggle is a button filling the
+   heading row: icon, title, subtitle, then a 16px chevron at the right in
+   --mhmui-text-secondary (the approved narrow customer-summary row). The chevron
+   points down when closed and turns when open; it does not animate under
+   prefers-reduced-motion. A closed banded card loses the divider under its
+   header. Focus ring: the kit's two rings (surface gap, then accent). */
+.mhmui-widget--collapsible .mhmui-widget__title { flex: 1 1 auto; min-width: 0; }
+.mhmui-widget__toggle {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 2px;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+.mhmui-widget__toggle:focus-visible {
+	outline: 2px solid transparent;
+	box-shadow: 0 0 0 2px var( --mhmui-surface ), 0 0 0 4px var( --mhmui-accent );
+}
+.mhmui-widget__chevron {
+	display: inline-flex;
+	flex: none;
+	margin-inline-start: auto;
+	color: var( --mhmui-text-secondary );
+	transition: transform 0.15s ease;
+}
+.mhmui-widget__toggle[aria-expanded="true"] .mhmui-widget__chevron { transform: rotate( 180deg ); }
+.mhmui-widget--collapsed .mhmui-widget__header { border-bottom: 0; }
+/* The whole header row toggles, padding included: the button's ::after is
+   stretched over the (positioned) header; actions sit above it. The title is
+   NOT positioned, or the overlay would anchor to it. The focus ring stays the
+   button's own (the overlay is transparent and draws nothing). */
+.mhmui-widget--collapsible .mhmui-widget__header { position: relative; }
+.mhmui-widget--collapsible .mhmui-widget__toggle::after { content: ""; position: absolute; inset: 0; }
+.mhmui-widget--collapsible .mhmui-widget__actions { position: relative; z-index: 1; }
+/* `hidden` must win over any display a kit rule gives the body. A consumer's
+   own page-scoped rule is beaten by the inline display:none the component
+   puts on a closed body (the kit never writes !important). */
+.mhmui-widget__body[hidden] { display: none; }
+@media ( max-width: 782px ) {
+	.mhmui-widget__toggle { min-height: 44px; }
+}
+@media ( prefers-reduced-motion: reduce ) {
+	.mhmui-widget__chevron { transition: none; }
+}
+
+/* Tabs (0.15.0): page sections as links. Segmented strip; the current tab is
+   told apart by a 2px accent underline as well as colour (WCAG 1.4.1/1.4.11 --
+   background alone measured 1.14:1). The badge chip stays visible on both
+   backgrounds: surface on the strip, sunken on the current (white) tab. */
+.mhmui-tabs {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: var( --mhmui-space-2 );
+	padding: var( --mhmui-space-1 );
+	border-radius: var( --mhmui-radius );
+	background: var( --mhmui-surface-sunken );
+}
+.mhmui-tabs__tab {
+	display: inline-flex;
+	align-items: center;
+	gap: var( --mhmui-space-2 );
+	padding: var( --mhmui-space-2 ) var( --mhmui-space-4 );
+	border-radius: var( --mhmui-radius );
+	color: var( --mhmui-text-muted );
+	font-weight: 600;
+	text-decoration: none;
+}
+.mhmui-tabs__tab--current {
+	background: var( --mhmui-surface );
+	color: var( --mhmui-accent );
+	box-shadow: inset 0 -2px 0 var( --mhmui-accent );
+}
+.mhmui-tabs__tab:focus-visible {
+	outline: 2px solid var( --mhmui-accent );
+	outline-offset: 2px;
+}
+.mhmui-tabs__badge {
+	padding: 1px var( --mhmui-space-2 );
+	border-radius: 999px;
+	background: var( --mhmui-surface );
+	font-size: 11px;
+}
+.mhmui-tabs__tab--current .mhmui-tabs__badge {
+	background: var( --mhmui-surface-sunken );
+}
+/* Tabs underline variant + bar (0.16.0): a transparent row,
+   2px accent underline on the current tab, 44px tall, 14px, 20px count chips.
+   Added rules only; the tone rules use three classes so they win over the
+   current-tab chip background. */
+.mhmui-tabs--underline {
+	display: flex;
+	flex-wrap: nowrap;
+	gap: var( --mhmui-space-1 );
+	padding: 0;
+	border-radius: 0;
+	background: transparent;
+	/* Narrow container: the strip scrolls inside its bar instead of wrapping or
+	   pushing the page wide. */
+	overflow-x: auto;
+	/* The 1px overlap with the bar rule lives on the strip, not on the tabs: a
+	   negative tab margin would overhang this scroll box and get clipped. */
+	margin-bottom: -1px;
+}
+.mhmui-tabs--underline .mhmui-tabs__tab {
+	box-sizing: border-box;
+	flex-shrink: 0;
+	min-height: 44px;
+	padding: 0 16px;
+	border-radius: 0;
+	border-bottom: 2px solid transparent;
+	color: var( --mhmui-text-secondary );
+	font-size: 14px;
+	font-weight: 400;
+}
+/* The strip is a scroll box, which clips an outset ring: draw it inside the tab. */
+.mhmui-tabs--underline .mhmui-tabs__tab:focus-visible {
+	outline: 2px solid var( --mhmui-accent );
+	outline-offset: -2px;
+}
+.mhmui-tabs--underline .mhmui-tabs__tab--current {
+	background: transparent;
+	border-bottom-color: var( --mhmui-accent );
+	box-shadow: none;
+	color: var( --mhmui-accent );
+	font-weight: 600;
+}
+.mhmui-tabs--underline .mhmui-tabs__badge {
+	box-sizing: border-box;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 20px;
+	height: 20px;
+	padding: 0 6px;
+	border-radius: 10px;
+	background: var( --mhmui-surface-sunken );
+	color: var( --mhmui-text-secondary );
+	font-size: 12px;
+	font-weight: 600;
+}
+.mhmui-tabs--underline .mhmui-tabs__tab--current .mhmui-tabs__badge {
+	background: var( --mhmui-info-soft );
+	color: var( --mhmui-accent-strong );
+}
+.mhmui-tabs .mhmui-tabs__tab .mhmui-tabs__badge--success { background: var( --mhmui-success-soft ); color: var( --mhmui-success-strong ); }
+.mhmui-tabs .mhmui-tabs__tab .mhmui-tabs__badge--warning { background: var( --mhmui-warning-soft ); color: var( --mhmui-warning-ink ); }
+.mhmui-tabs .mhmui-tabs__tab .mhmui-tabs__badge--danger  { background: var( --mhmui-danger-soft );  color: var( --mhmui-danger-strong ); }
+.mhmui-tabs .mhmui-tabs__tab .mhmui-tabs__badge--info    { background: var( --mhmui-info-soft );    color: var( --mhmui-info-strong ); }
+.mhmui-tabs .mhmui-tabs__tab .mhmui-tabs__badge--neutral { background: var( --mhmui-neutral-soft ); color: var( --mhmui-text ); }
+.mhmui-tabs-bar {
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: var( --mhmui-space-4 );
+	border-bottom: 1px solid var( --mhmui-border );
+}
+.mhmui-tabs-bar > a {
+	display: inline-flex;
+	align-items: center;
+	gap: var( --mhmui-space-1 );
+	padding-bottom: 12px;
+	font-size: 13px;
+}
+.mhmui-tabs__badge-sr {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect( 0, 0, 0, 0 );
+	white-space: nowrap;
+	border: 0;
+}
+
+/* PageHeader (0.15.0) */
+.mhmui-page-header {
+	display: flex;
+	flex-direction: column;
+	gap: var( --mhmui-space-1 );
+}
+.mhmui-page-header__back {
+	align-self: flex-start;
+	text-decoration: none;
+}
+.mhmui-page-header__title-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var( --mhmui-space-3 );
+}
+.mhmui-page-header__title {
+	margin: 0;
+	font-size: 23px;
+	font-weight: 600;
+	line-height: 1.3;
+	color: var( --mhmui-text );
+}
+/* Page-level H1 (0.16.0): drawn at 400 like the wp-admin screen title. Only an
+   h1 -- the default h2 and h3 keep 0.15.x weight. */
+h1.mhmui-page-header__title {
+	font-weight: 400;
+}
+/* WP core's `.wrap h1` (common.css, 0,1,1) pads 9px 0 4px; this doubled-class (0,2,1) rule
+   cancels it so a page-level PageHeader sits flush like the h2/h3 forms. */
+h1.mhmui-page-header__title.mhmui-page-header__title {
+	padding: 0;
+}
+/* badges is opt-in: the wrapper exists only when a caller passes it. */
+.mhmui-page-header__badges {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var( --mhmui-space-3 );
+}
+.mhmui-page-header__actions {
+	margin-inline-start: auto;
+	display: flex;
+	gap: var( --mhmui-space-2 );
+}
+.mhmui-page-header__meta {
+	margin: 0;
+	color: var( --mhmui-text-muted );
+}
+/* Viewport-based on purpose: the H1 shrinks and the chips take their own row. */
+@media ( max-width: 600px ) {
+	h1.mhmui-page-header__title {
+		font-size: 21px;
+	}
+	.mhmui-page-header__badges {
+		order: 1;
+		flex-basis: 100%;
+		gap: var( --mhmui-space-2 );
+	}
+}
+
+/* DetailList (0.15.0): the StatsGrid ceiling formula, so it folds on its own. */
+.mhmui-detail-list {
+	--mhmui-columns: 2;
+	display: grid;
+	gap: var( --mhmui-space-3 ) var( --mhmui-space-4 );
+	margin: 0;
+	grid-template-columns: repeat( auto-fit, minmax( max( var( --mhmui-card-min ), calc( ( 100% - ( var( --mhmui-columns ) - 1 ) * var( --mhmui-space-4 ) ) / var( --mhmui-columns ) ) ), 1fr ) );
+}
+.mhmui-detail-list__label {
+	font-size: 12px;
+	color: var( --mhmui-text-muted );
+}
+.mhmui-detail-list__value {
+	margin: 2px 0 0;
+	font-size: 14px;
+	color: var( --mhmui-text );
+	overflow-wrap: anywhere;
+}
+.mhmui-detail-list__value--empty {
+	color: var( --mhmui-text-muted );
+}
+.mhmui-detail-list--inline {
+	display: flex;
+	flex-direction: column;
+	gap: var( --mhmui-space-2 );
+}
+.mhmui-detail-list--inline .mhmui-detail-list__item {
+	display: flex;
+	justify-content: space-between;
+	gap: var( --mhmui-space-3 );
+}
+.mhmui-detail-list--inline .mhmui-detail-list__value {
+	margin: 0;
+	text-align: end;
+}
+.mhmui-detail-list__mark {
+	display: inline-block;
+	width: 8px;
+	height: 8px;
+	margin-inline-end: 6px;
+	border-radius: 50%;
+	vertical-align: middle;
+}
+.mhmui-detail-list__mark--success { background: var( --mhmui-success-strong ); }
+.mhmui-detail-list__mark--warning { background: var( --mhmui-warning-strong ); }
+.mhmui-detail-list__mark--danger { background: var( --mhmui-danger-strong ); }
+.mhmui-detail-list__mark--info { background: var( --mhmui-info-strong ); }
+.mhmui-detail-list__mark--neutral { background: var( --mhmui-neutral-strong ); }
+
+/* DetailLayout (0.15.0). Wraps below ~800px of container: main basis 420px +
+   aside basis 360px + gap. min-width: 0 so an unbroken IBAN/URL cannot grow a
+   column's basis and force the wrap early. The sticky top is the 32px admin
+   bar; at <= 782px the bar is 46px, but the columns are already stacked there
+   and sticky has no effect -- so a fixed 32px is enough. */
+.mhmui-detail-layout {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: var( --mhmui-space-4 );
+}
+.mhmui-detail-layout__main,
+.mhmui-detail-layout__aside {
+	display: flex;
+	flex-direction: column;
+	gap: var( --mhmui-space-4 );
+	min-width: 0;
+}
+.mhmui-detail-layout__main {
+	flex: 1 1 420px;
+}
+.mhmui-detail-layout__aside {
+	flex: 0 1 360px;
+	position: sticky;
+	top: calc( 32px + var( --mhmui-space-4 ) );
+	/* Never taller than the viewport: a pinned aside longer than the screen
+	   hides its own bottom (the decision buttons) until the main column ends,
+	   and focus landing there is not scrolled into view. It scrolls itself. */
+	max-height: calc( 100vh - 32px - 2 * var( --mhmui-space-4 ) );
+	overflow-y: auto;
+}
+.mhmui-detail-layout .mhmui-widget {
+	margin-top: 0;
+}
+
+/* ConfirmButton (0.15.0). Targets are at least 44px (WCAG 2.2 SC 2.5.8 asks
+   for 24px; 44px is deliberately stricter -- layout.test.js pins it).
+   0.15.1: the buttons are WordPress `.button`s in wp-admin, so every rule on
+   them must outrank core's buttons.css -- `.wp-core-ui .button` (0,2,0) sets
+   size and colour, `.wp-core-ui .button:hover/:focus/:active` (0,3,0) the
+   states. At (0,1,0)/(0,2,0) the 0.15.0 rules lost: 40px targets, and a
+   focused primary confirm drawn as an outline (measured in Rentiva). The
+   extra weight comes from the `button` type and the root's own two classes --
+   this package styles no class outside .mhmui-*, `.button` included.
+   layout.test.js computes the specificity against core's and fails below it.
+   0.15.2: the 44px rules are (0,4,1). Core sizes a .button at (0,4,0) inside
+   a .button-group of a size class (24px in a small one) and at (0,3,0) in
+   a list table's .tablenav (32px) or as .button-small. The root always
+   carries one of the three variant classes (an unknown variant falls back
+   to secondary) and every kit button is type="button", so the :is() and
+   the attribute add weight, never a condition. In a hero button group the
+   min-height resolves to 44px but core's 46px line-height still draws the
+   box at 48px. */
+.mhmui-confirm {
+	display: flex;
+	flex-direction: column;
+	gap: var( --mhmui-space-2 );
+}
+.mhmui-confirm:is( .mhmui-confirm--primary, .mhmui-confirm--secondary, .mhmui-confirm--danger ) button[type="button"].mhmui-confirm__trigger,
+.mhmui-confirm:is( .mhmui-confirm--primary, .mhmui-confirm--secondary, .mhmui-confirm--danger ) button[type="button"].mhmui-confirm__confirm,
+.mhmui-confirm:is( .mhmui-confirm--primary, .mhmui-confirm--secondary, .mhmui-confirm--danger ) button[type="button"].mhmui-confirm__cancel {
+	min-height: 44px;
+}
+.mhmui-confirm__prompt {
+	display: flex;
+	flex-direction: column;
+	gap: var( --mhmui-space-2 );
+}
+.mhmui-confirm__text {
+	margin: 0;
+	font-weight: 600;
+	color: var( --mhmui-text );
+}
+.mhmui-confirm__body {
+	display: flex;
+	flex-direction: column;
+	gap: var( --mhmui-space-1 );
+}
+.mhmui-confirm__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var( --mhmui-space-2 );
+}
+/* The variant is a palette on the root; the buttons read it. */
+.mhmui-confirm--primary {
+	--mhmui-confirm-fill: var( --mhmui-accent );
+	--mhmui-confirm-ink: var( --mhmui-on-accent );
+}
+.mhmui-confirm--danger {
+	--mhmui-confirm-ink: var( --mhmui-danger-strong );
+}
+.mhmui-confirm--secondary {
+	--mhmui-confirm-ink: var( --mhmui-text );
+}
+.mhmui-confirm.mhmui-confirm--primary button:is( .mhmui-confirm__trigger, .mhmui-confirm__confirm ),
+.mhmui-confirm.mhmui-confirm--primary button:is( .mhmui-confirm__trigger, .mhmui-confirm__confirm ):is( :hover, :focus, :active ) {
+	background: var( --mhmui-confirm-fill );
+	border-color: var( --mhmui-confirm-fill );
+	color: var( --mhmui-confirm-ink );
+}
+/* Core's focus ring is one ring in the accent colour -- invisible around an
+   accent fill. Two rings, the inner one the surface, as core does for
+   .button-primary. */
+.mhmui-confirm.mhmui-confirm--primary button:is( .mhmui-confirm__trigger, .mhmui-confirm__confirm ):focus {
+	box-shadow: 0 0 0 2px var( --mhmui-surface ), 0 0 0 4px var( --mhmui-confirm-fill );
+}
+.mhmui-confirm.mhmui-confirm--danger button:is( .mhmui-confirm__trigger, .mhmui-confirm__confirm ),
+.mhmui-confirm.mhmui-confirm--danger button:is( .mhmui-confirm__trigger, .mhmui-confirm__confirm ):is( :hover, :focus, :active ) {
+	/* Core tints a hovered/active .button with the theme colour. */
+	background: transparent;
+	border-color: var( --mhmui-confirm-ink );
+	color: var( --mhmui-confirm-ink );
+}
+.mhmui-confirm.mhmui-confirm--danger button:is( .mhmui-confirm__trigger, .mhmui-confirm__confirm ):focus {
+	box-shadow: 0 0 0 1.5px var( --mhmui-confirm-ink );
+}
+.mhmui-confirm.mhmui-confirm--secondary button.mhmui-confirm__trigger,
+.mhmui-confirm.mhmui-confirm--secondary button.mhmui-confirm__trigger:is( :hover, :focus, :active ) {
+	color: var( --mhmui-confirm-ink );
+}
+/* Locked and busy buttons stay focusable (aria-disabled, not disabled) and a
+   busy confirm shows busyText. Core forces their text to #8a8a8a !important
+   (buttons.css .button[aria-disabled="true"]); the kit cannot fight that and
+   must not. So nothing is faded -- opacity took the grey text to 1.26:1 on the
+   accent fill -- and a locked primary gives up its fill instead, as core's own
+   .button-primary[disabled] does. (0,3,1) outranks core's (0,3,0) cursor. */
+.mhmui-confirm button:is( .mhmui-confirm__trigger, .mhmui-confirm__confirm, .mhmui-confirm__cancel )[aria-disabled="true"] {
+	cursor: not-allowed;
+}
+.mhmui-confirm.mhmui-confirm--primary button:is( .mhmui-confirm__trigger, .mhmui-confirm__confirm )[aria-disabled="true"] {
+	background: var( --mhmui-surface );
+	border-color: var( --mhmui-border );
+}
+/* A locked danger keeps no danger border: with core's grey text alone the
+   lock was one cue (colour). Same (0,4,1) as the danger state rules above,
+   so this rule must stay after them. The focus ring stays in the danger
+   colour on purpose -- focus must stay visible (WCAG 2.4.7). */
+.mhmui-confirm.mhmui-confirm--danger button:is( .mhmui-confirm__trigger, .mhmui-confirm__confirm )[aria-disabled="true"] {
+	border-color: var( --mhmui-border );
+}
+
+/* ConfirmButton compact (0.16.0), measured from the approved designs
+   (the delete-conversation and delete-message prompts): 36px targets, 44px at
+   782px and below; a start-aligned trigger; the open prompt is a box (12px
+   padding, 1px divider border, 3px radius) holding a bold question, a filled
+   danger confirm and a grey-bordered cancel. The default size is untouched.
+   The target rules are (0,5,1): the :is() carries the variant class every
+   root has, so they outrank both core's (0,4,0) and this file's own 44px
+   (0,4,1) rules. The drawn danger red is --mhmui-danger-ink and the drawn
+   cancel border --mhmui-border-strong. The prompt stretches to the card's
+   width (the prompt box is a stretch child; only the trigger hugs the
+   start). */
+.mhmui-confirm.mhmui-confirm--compact {
+	align-items: flex-start;
+}
+.mhmui-confirm.mhmui-confirm--compact:is( .mhmui-confirm--primary, .mhmui-confirm--secondary, .mhmui-confirm--danger ) button[type="button"].mhmui-confirm__trigger,
+.mhmui-confirm.mhmui-confirm--compact:is( .mhmui-confirm--primary, .mhmui-confirm--secondary, .mhmui-confirm--danger ) button[type="button"].mhmui-confirm__confirm,
+.mhmui-confirm.mhmui-confirm--compact:is( .mhmui-confirm--primary, .mhmui-confirm--secondary, .mhmui-confirm--danger ) button[type="button"].mhmui-confirm__cancel {
+	min-height: 36px;
+}
+@media ( max-width: 782px ) {
+	.mhmui-confirm.mhmui-confirm--compact:is( .mhmui-confirm--primary, .mhmui-confirm--secondary, .mhmui-confirm--danger ) button[type="button"].mhmui-confirm__trigger,
+	.mhmui-confirm.mhmui-confirm--compact:is( .mhmui-confirm--primary, .mhmui-confirm--secondary, .mhmui-confirm--danger ) button[type="button"].mhmui-confirm__confirm,
+	.mhmui-confirm.mhmui-confirm--compact:is( .mhmui-confirm--primary, .mhmui-confirm--secondary, .mhmui-confirm--danger ) button[type="button"].mhmui-confirm__cancel {
+		min-height: 44px;
+	}
+}
+.mhmui-confirm--compact .mhmui-confirm__prompt {
+	align-self: stretch;
+	box-sizing: border-box;
+	padding: 12px;
+	background: var( --mhmui-neutral-soft );
+	border: 1px solid var( --mhmui-border-divider );
+	border-radius: 3px;
+}
+.mhmui-confirm--compact .mhmui-confirm__text {
+	font-size: 13px;
+}
+.mhmui-confirm.mhmui-confirm--compact button.mhmui-confirm__cancel,
+.mhmui-confirm.mhmui-confirm--compact button.mhmui-confirm__cancel:is( :hover, :focus, :active ) {
+	background: var( --mhmui-surface );
+	border-color: var( --mhmui-border-strong );
+	color: var( --mhmui-text-secondary );
+}
+/* A filled danger confirm (the approved design's "Yes, delete"). */
+.mhmui-confirm.mhmui-confirm--danger.mhmui-confirm--compact {
+	--mhmui-confirm-ink: var( --mhmui-danger-ink );
+}
+.mhmui-confirm.mhmui-confirm--danger.mhmui-confirm--compact button.mhmui-confirm__confirm,
+.mhmui-confirm.mhmui-confirm--danger.mhmui-confirm--compact button.mhmui-confirm__confirm:is( :hover, :focus, :active ) {
+	background: var( --mhmui-danger-ink );
+	border-color: var( --mhmui-danger-ink );
+	color: var( --mhmui-on-accent );
+}
+/* The default danger ring is one ring in the fill's own colour -- invisible
+   on a filled button. Two rings, the inner one the surface. */
+.mhmui-confirm.mhmui-confirm--danger.mhmui-confirm--compact button.mhmui-confirm__confirm:focus {
+	box-shadow: 0 0 0 2px var( --mhmui-surface ), 0 0 0 4px var( --mhmui-danger-ink );
+}
+/* Locked or busy: like the other fills, it gives the fill up -- core forces
+   grey text on an aria-disabled .button, and grey on red is unreadable. */
+.mhmui-confirm.mhmui-confirm--danger.mhmui-confirm--compact button.mhmui-confirm__confirm[aria-disabled="true"] {
+	background: var( --mhmui-surface );
+	border-color: var( --mhmui-border );
+}
+
+/* Button (0.16.0). One button or link in four variants and two sizes, measured
+   from the approved designs: 13px text, 1px border, 3px radius (the drawn
+   value -- the kit's --mhmui-radius is 4px and stays untouched), md 36px /
+   sm 32px, both 44px at 782px and below (15px text there, as the narrow
+   design). The element carries no WordPress `.button` class, so core's
+   button sizing does not apply; the rules are still written as
+   `.mhmui-button.mhmui-button--x` (0,2,0) so core's link states
+   (`a:hover`, `a:focus` at (0,1,1)) cannot recolour a linked Button.
+   Danger uses the design's red, --mhmui-danger-ink (#b32d2e in the admin
+   scope; --mhmui-danger-strong is #a02224). */
+.mhmui-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	box-sizing: border-box;
+	margin: 0;
+	border: 1px solid transparent;
+	border-radius: 3px;
+	font-family: inherit;
+	font-size: 13px;
+	line-height: 1.4;
+	text-decoration: none;
+	cursor: pointer;
+}
+.mhmui-button__icon {
+	display: inline-flex;
+	align-items: center;
+}
+.mhmui-button--md {
+	min-height: 36px;
+	padding: 4px 14px;
+}
+.mhmui-button--sm {
+	min-height: 32px;
+	padding: 0 12px;
+}
+.mhmui-button.mhmui-button--primary,
+.mhmui-button.mhmui-button--primary:is( :hover, :focus, :active ) {
+	background: var( --mhmui-accent );
+	border-color: var( --mhmui-accent );
+	color: var( --mhmui-on-accent );
+}
+.mhmui-button.mhmui-button--primary:is( :hover, :active ) {
+	background: var( --mhmui-accent-strong );
+	border-color: var( --mhmui-accent-strong );
+}
+.mhmui-button.mhmui-button--secondary,
+.mhmui-button.mhmui-button--secondary:is( :hover, :focus, :active ) {
+	background: var( --mhmui-surface );
+	border-color: var( --mhmui-accent );
+	color: var( --mhmui-accent );
+}
+.mhmui-button.mhmui-button--secondary:is( :hover, :active ) {
+	background: var( --mhmui-neutral-soft );
+	border-color: var( --mhmui-accent-strong );
+	color: var( --mhmui-accent-strong );
+}
+.mhmui-button.mhmui-button--neutral,
+.mhmui-button.mhmui-button--neutral:is( :hover, :focus, :active ) {
+	background: var( --mhmui-surface );
+	border-color: var( --mhmui-border );
+	color: var( --mhmui-accent );
+}
+.mhmui-button.mhmui-button--neutral:is( :hover, :active ) {
+	background: var( --mhmui-neutral-soft );
+	color: var( --mhmui-accent-strong );
+}
+.mhmui-button.mhmui-button--danger,
+.mhmui-button.mhmui-button--danger:is( :hover, :focus, :active ) {
+	background: var( --mhmui-surface );
+	border-color: var( --mhmui-danger-ink );
+	color: var( --mhmui-danger-ink );
+}
+.mhmui-button.mhmui-button--danger:is( :hover, :active ) {
+	background: var( --mhmui-danger-soft );
+}
+.mhmui-button.mhmui-button--plain,
+.mhmui-button.mhmui-button--plain:is( :hover, :focus, :active ) {
+	background: transparent;
+	border-width: 0;
+	color: var( --mhmui-accent );
+}
+.mhmui-button.mhmui-button--plain.mhmui-button--md {
+	padding-inline: 10px;
+}
+.mhmui-button.mhmui-button--plain:is( :hover, :active ) {
+	color: var( --mhmui-accent-strong );
+	text-decoration: underline;
+}
+/* Focus: the ring core draws around .button-primary -- a surface gap, then
+   the ring, as ConfirmButton does. The transparent outline stays visible in
+   forced-colors mode. */
+.mhmui-button.mhmui-button:focus-visible {
+	outline: 2px solid transparent;
+	box-shadow: 0 0 0 2px var( --mhmui-surface ), 0 0 0 4px var( --mhmui-accent );
+}
+.mhmui-button.mhmui-button--danger:focus-visible {
+	box-shadow: 0 0 0 2px var( --mhmui-surface ), 0 0 0 4px var( --mhmui-danger-ink );
+}
+/* Disabled: aria-disabled (the component) and native `disabled` (a plain
+   <button> wearing the classes, e.g. the pagination footer) look the same.
+   Kept after the variant rules at equal weight so it wins over :hover.
+   The ring stays: a locked button is still focusable. */
+.mhmui-button:is( .mhmui-button--primary, .mhmui-button--secondary, .mhmui-button--danger, .mhmui-button--plain, .mhmui-button--neutral ):disabled,
+.mhmui-button:is( .mhmui-button--primary, .mhmui-button--secondary, .mhmui-button--danger, .mhmui-button--plain, .mhmui-button--neutral )[aria-disabled="true"],
+.mhmui-button:is( .mhmui-button--primary, .mhmui-button--secondary, .mhmui-button--danger, .mhmui-button--plain, .mhmui-button--neutral ):is( :disabled, [aria-disabled="true"] ):is( :hover, :active ) {
+	background: var( --mhmui-neutral-soft );
+	border-color: var( --mhmui-border-divider );
+	color: #a7aaad;
+	text-decoration: none;
+	cursor: not-allowed;
+}
+.mhmui-button--secondary:disabled,
+.mhmui-button--secondary[aria-disabled="true"] {
+	border-style: solid;
+}
+@media ( max-width: 782px ) {
+	.mhmui-button--md,
+	.mhmui-button--sm {
+		min-height: 44px;
+		font-size: 15px;
+	}
+}

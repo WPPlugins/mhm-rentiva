@@ -56,13 +56,9 @@
         },
         "showAvailabilityStatus": {
             "type": "boolean",
-            "default": true
+            "default": false
         },
         "showCategory": {
-            "type": "boolean",
-            "default": true
-        },
-        "showRemoveButton": {
             "type": "boolean",
             "default": true
         },
@@ -74,18 +70,13 @@
             "type": "boolean",
             "default": true
         },
-        "showAddedDate": {
-            "type": "boolean",
-            "default": false
-        },
         "sortBy": {
             "type": "string",
             "default": "added",
             "enum": [
                 "added",
-                "price",
                 "name",
-                "rating"
+                "price"
             ]
         },
         "sortOrder": {
@@ -120,17 +111,9 @@
             "type": "boolean",
             "default": true
         },
-        "showBadges": {
-            "type": "boolean",
-            "default": true
-        },
         "noResultsText": {
             "type": "string",
             "default": ""
-        },
-        "show_booking_button": {
-            "type": "boolean",
-            "default": true
         },
         "className": {
             "type": "string",

@@ -75,18 +75,8 @@ class MyBookingsWidget extends ElementorWidgetBase {
 			)
 		);
 
-		$this->add_control(
-			'orderby',
-			array(
-				'label'   => __( 'Order By', 'mhm-rentiva' ),
-				'type'    => Controls_Manager::SELECT,
-				'default' => 'date',
-				'options' => array(
-					'date' => __( 'Date', 'mhm-rentiva' ),
-					'id'   => __( 'ID', 'mhm-rentiva' ),
-				),
-			)
-		);
+		// Spec 3A Task 7a: the "Order By" control is gone; the list is ordered by
+		// date only (its 'id' option fell back to date in WP_Query).
 
 		$this->add_control(
 			'order',
@@ -109,21 +99,28 @@ class MyBookingsWidget extends ElementorWidgetBase {
 	}
 
 	protected function prepare_shortcode_attributes( array $settings ): array {
-		$order = strtoupper( sanitize_text_field( (string) ( $settings['order'] ?? 'DESC' ) ) );
-		if ( ! in_array( $order, array( 'ASC', 'DESC' ), true ) ) {
-			$order = 'DESC';
+		$atts = array();
+
+		if ( array_key_exists( 'limit', $settings ) ) {
+			$atts['limit'] = (string) max( 1, (int) $settings['limit'] );
 		}
 
-		return array(
-			'limit'   => (string) max( 1, (int) ( $settings['limit'] ?? 10 ) ),
-			'status'  => sanitize_text_field( (string) ( $settings['status'] ?? '' ) ),
-			'orderby' => sanitize_text_field( (string) ( $settings['orderby'] ?? 'date' ) ),
-			'order'   => $order,
-		);
+		if ( array_key_exists( 'status', $settings ) ) {
+			$atts['status'] = sanitize_text_field( (string) $settings['status'] );
+		}
+
+		// Map only keys Elementor delivered; an absent key must fall through to the shortcode default.
+		if ( array_key_exists( 'order', $settings ) ) {
+			$order = strtoupper( sanitize_text_field( (string) $settings['order'] ) );
+			if ( in_array( $order, array( 'ASC', 'DESC' ), true ) ) {
+				$atts['order'] = $order;
+			}
+		}
+
+		return $atts;
 	}
 
 	protected function render(): void {
-		$atts = $this->prepare_shortcode_attributes( $this->get_settings_for_display() );
-		$this->output_shortcode( 'rentiva_my_bookings', $atts );
+		$this->render_canonical( 'rentiva_my_bookings' );
 	}
 }

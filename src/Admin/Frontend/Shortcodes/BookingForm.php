@@ -162,16 +162,16 @@ final class BookingForm extends AbstractShortcode {
 			'start_date'            => '',        // Start date
 			'end_date'              => '',        // End date
 			'show_vehicle_selector' => '1',       // Show vehicle selector
-			'default_days'          => \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_default_rental_days', 1), // Default number of days from settings
-			'min_days'              => \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_vehicle_min_rental_days', 1), // Minimum number of days from settings
-			'max_days'              => \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_vehicle_max_rental_days', 30), // Maximum number of days from settings
-			'show_payment_options'  => '1',       // Show payment options
+			// Return date prefill, N days after the chosen pickup (booking-form.js).
+			// Empty = no prefill, as before it was applied (spec 3A Task 6, Rule 1).
+			// The rental day limits are the Settings > Booking values (get_js_config()
+			// and the server validation), not per form.
+			'default_days'          => '',
 			'show_addons'           => '1',       // Show add-ons
 			'class'                 => '',        // Custom CSS class
 			'redirect_url'          => '',        // Redirect after success
 			'enable_deposit'        => '1',       // Deposit system active
-			'default_payment'       => 'deposit', // Default payment type
-			'form_title'            => '',        // Form title
+			'form_title'            => '',        // Heading above the form; none when empty
 			'show_vehicle_info'     => '1',       // Show vehicle information
 			'show_time_select'      => '1',       // Show time selection inputs
 		);
@@ -461,15 +461,12 @@ final class BookingForm extends AbstractShortcode {
 			'time_options'          => self::get_time_options(),
 			'addons'                => self::get_available_addons(),
 			'enable_deposit'        => filter_var($atts['enable_deposit'] ?? '1', FILTER_VALIDATE_BOOLEAN),
-			'default_payment'       => $atts['default_payment'] ?? 'deposit',
 			'show_vehicle_selector' => filter_var($atts['show_vehicle_selector'] ?? '1', FILTER_VALIDATE_BOOLEAN),
 			'show_addons'           => filter_var($atts['show_addons'] ?? '1', FILTER_VALIDATE_BOOLEAN),
-			'show_payment_options'  => filter_var($atts['show_payment_options'] ?? '1', FILTER_VALIDATE_BOOLEAN),
 			'show_vehicle_info'     => filter_var($atts['show_vehicle_info'] ?? '1', FILTER_VALIDATE_BOOLEAN),
 			'show_time_select'      => filter_var($atts['show_time_select'] ?? '1', FILTER_VALIDATE_BOOLEAN),
-			'default_days'          => (int) ( $atts['default_days'] ?? \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_default_rental_days', 1) ),
-			'min_days'              => (int) ( $atts['min_days'] ?? \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_vehicle_min_rental_days', 1) ),
-			'max_days'              => (int) ( $atts['max_days'] ?? \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_vehicle_max_rental_days', 30) ),
+			'default_days'          => max(0, min(365, (int) ( $atts['default_days'] ?? 0 ))),
+			'form_title'            => (string) ( $atts['form_title'] ?? '' ),
 			// ⭐ User data and validation (moved from template)
 			'user_data'             => $user_data,
 			'validation_error'      => $validation_result['error'] ?? null,
@@ -513,7 +510,7 @@ final class BookingForm extends AbstractShortcode {
 			'user_id'      => $is_logged_in ? $current_user->ID : 0,
 			'user_name'    => $is_logged_in ? $current_user->display_name : '',
 			'user_email'   => $is_logged_in ? $current_user->user_email : '',
-			'user_phone'   => $is_logged_in ? get_user_meta($current_user->ID, 'mhmrentiva_phone', true) : '',
+			'user_phone'   => $is_logged_in ? \MHMRentiva\Admin\Customers\CustomerContact::phone( (int) $current_user->ID) : '',
 			'first_name'   => $is_logged_in ? $current_user->first_name : '',
 			'last_name'    => $is_logged_in ? $current_user->last_name : '',
 		);
@@ -642,6 +639,8 @@ final class BookingForm extends AbstractShortcode {
 				'category_name'  => \MHMRentiva\Admin\Frontend\Shortcodes\VehiclesList::get_vehicle_category($vehicle->ID),
 				'featured_image' => get_the_post_thumbnail_url($vehicle->ID, 'large'),
 				'features'       => $feature_labels,
+				// The real score for the dropdown preview (same source as the card).
+				'rating'         => \MHMRentiva\Admin\Vehicle\Helpers\RatingHelper::get_rating( (int) $vehicle->ID),
 			);
 		}
 
@@ -943,10 +942,7 @@ final class BookingForm extends AbstractShortcode {
 				$customer_last_name  = $current_user->last_name ? $current_user->last_name : '';
 				$customer_name       = trim($customer_first_name . ' ' . $customer_last_name);
 				$customer_email      = $current_user->user_email;
-				$customer_phone      = (string) get_user_meta($current_user->ID, 'billing_phone', true);
-				if ($customer_phone === '') {
-					$customer_phone = (string) get_user_meta($current_user->ID, 'mhmrentiva_phone', true);
-				}
+				$customer_phone      = \MHMRentiva\Admin\Customers\CustomerContact::phone( (int) $current_user->ID);
 			}
 
 			// If form fields are provided (for logged-in users or manual entry), use them
@@ -1028,10 +1024,7 @@ final class BookingForm extends AbstractShortcode {
 					$customer_email = $current_user->user_email;
 				}
 				if ($customer_phone === '') {
-					$customer_phone = (string) get_user_meta($current_user->ID, 'billing_phone', true);
-					if ($customer_phone === '') {
-						$customer_phone = (string) get_user_meta($current_user->ID, 'mhmrentiva_phone', true);
-					}
+					$customer_phone = \MHMRentiva\Admin\Customers\CustomerContact::phone( (int) $current_user->ID);
 				}
 				$customer_name = trim($customer_first_name . ' ' . $customer_last_name);
 			}

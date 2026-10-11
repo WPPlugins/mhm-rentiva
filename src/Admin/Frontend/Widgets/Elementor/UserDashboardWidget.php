@@ -20,11 +20,36 @@ class UserDashboardWidget extends ElementorWidgetBase {
 	}
 
 	public function get_title(): string {
-		return __( 'User Dashboard', 'mhm-rentiva' );
+		return __( 'User Dashboard (deprecated)', 'mhm-rentiva' );
 	}
 
 	public function get_icon(): string {
 		return 'eicon-person';
+	}
+
+	/**
+	 * Hidden from the widget panel and from its search: this surface is retired,
+	 * so no one should place a new one. Elementor keeps rendering the widgets
+	 * already placed on a page -- registration is unaffected by either method
+	 * (Elementor 4.1.4, includes/base/widget-base.php:240,253).
+	 */
+	public function show_in_panel(): bool {
+		return false;
+	}
+
+	public function hide_on_search(): bool {
+		return true;
+	}
+
+	/**
+	 * The stub carries no styles, so it depends on none. The kit handle this
+	 * used to name is no longer registered by UserDashboard, and Elementor drops
+	 * an unregistered handle silently.
+	 *
+	 * @return string[]
+	 */
+	public function get_style_depends(): array {
+		return array();
 	}
 
 	protected function register_content_controls(): void {
@@ -40,7 +65,7 @@ class UserDashboardWidget extends ElementorWidgetBase {
 			'info',
 			array(
 				'type'            => 'raw_html',
-				'raw'             => __( 'Displays the vendor or customer dashboard panel. Output is determined automatically by the logged-in user\'s role.', 'mhm-rentiva' ),
+				'raw'             => __( 'Deprecated: this widget renders a notice pointing customers to the WooCommerce account page. Remove it from this page; it will stop working in 7.0.', 'mhm-rentiva' ),
 				'content_classes' => 'elementor-panel-alert elementor-panel-alert-info',
 			)
 		);
@@ -53,7 +78,6 @@ class UserDashboardWidget extends ElementorWidgetBase {
 	}
 
 	protected function render(): void {
-		$atts = $this->prepare_shortcode_attributes( $this->get_settings_for_display() );
-		$this->output_shortcode( 'rentiva_user_dashboard', $atts );
+		$this->render_canonical( 'rentiva_user_dashboard' );
 	}
 }

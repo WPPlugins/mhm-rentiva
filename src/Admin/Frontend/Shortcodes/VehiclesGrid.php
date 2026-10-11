@@ -57,6 +57,8 @@ class VehiclesGrid extends AbstractShortcode {
 		return array(
 			'limit'                => '12',
 			'columns'              => '2', // 2, 3, 4
+			'columns_tablet'       => '2', // Up to 1024px; vehicles-grid.css default.
+			'columns_mobile'       => '', // Up to 782px; unset = vehicles-grid.css fallback (grid 1, masonry the tablet count).
 			'orderby'              => 'title', // title, date, price, featured
 			'order'                => 'ASC', // ASC, DESC
 			'category'             => '', // Vehicle category
@@ -70,9 +72,6 @@ class VehiclesGrid extends AbstractShortcode {
 			'show_favorite_button' => '1',
 			'show_category'        => '1',
 			'show_brand'           => '0',
-			'show_badges'          => '1',
-			'show_description'     => '0',
-			'show_availability'    => '0',
 			'show_compare_button'  => '1',
 			'image_size'           => 'large',
 			'view_all_url'         => '',
@@ -167,10 +166,37 @@ class VehiclesGrid extends AbstractShortcode {
 			'total_vehicles' => count($vehicles),
 			'has_vehicles'   => ! empty($vehicles),
 			'layout_class'   => $layout_class,
-			'columns_class'  => $layout_class . '--columns-' . $atts['columns'],
+			'columns_class'  => $layout_class . '--columns-' . $atts['columns'] . self::breakpoint_columns_class($atts),
 			'wrapper_class'  => self::get_wrapper_class($atts),
 			'booking_url'    => self::get_booking_url(),
 		);
+	}
+
+	/**
+	 * Classes for the tablet and mobile column counts.
+	 *
+	 * Each class sets the custom property vehicles-grid.css reads in its breakpoints.
+	 * A value outside 1-4 adds nothing. Tablet 2 is the stylesheet's fallback for both
+	 * layouts and adds nothing either. Mobile defaults to unset (''), so any explicit
+	 * 1-4 prints its class: the fallback differs by layout (grid 1, masonry the tablet
+	 * count), and an explicit 1 must reach masonry. An untouched grid or masonry
+	 * prints today's markup.
+	 *
+	 * @param array $atts Shortcode attributes.
+	 */
+	private static function breakpoint_columns_class(array $atts): string
+	{
+		$classes = '';
+		foreach (array(
+			'tablet' => 2,
+			'mobile' => 0,
+		) as $breakpoint => $silent) {
+			$value = absint($atts[ 'columns_' . $breakpoint ] ?? 0);
+			if ($value >= 1 && $value <= 4 && $value !== $silent) {
+				$classes .= ' rv-vehicles-grid--' . $breakpoint . '-' . $value;
+			}
+		}
+		return $classes;
 	}
 
 	/**
@@ -291,6 +317,9 @@ class VehiclesGrid extends AbstractShortcode {
 		$args     = apply_filters('mhmrentiva_vehicle_query_args', $args, 'vehicles_grid', array(), $atts);
 		$posts    = get_posts($args);
 		$vehicles = array();
+
+		// One batch for the covers instead of one judgement query set per card.
+		\MHMRentiva\Admin\Vehicle\Meta\VehicleGallery::prime_covers(array_map('intval', wp_list_pluck($posts, 'ID')));
 
 		foreach ($posts as $post) {
 			$vehicles[] = self::get_vehicle_data_for_shortcode($post->ID, $atts);
@@ -697,20 +726,18 @@ class VehiclesGrid extends AbstractShortcode {
 
 	/**
 	 * Disables cache (for development)
+	 *
+	 * The grid's own default (off under WP_DEBUG and for administrators) still goes
+	 * through the same `mhmrentiva_shortcode_html_cache_enabled` seam as every other
+	 * shortcode (AbstractShortcode::is_caching_enabled()), so a site or a test can
+	 * force it either way.
 	 */
 	protected static function is_caching_enabled(): bool
 	{
-		// Turn off cache in development environment
-		if (defined('WP_DEBUG') && WP_DEBUG) {
-			return false;
-		}
+		$enabled = ! ( defined('WP_DEBUG') && WP_DEBUG )
+			&& ! ( is_admin() || current_user_can('manage_options') );
 
-		// Turn off cache for administrators using capability-based gating.
-		if (is_admin() || current_user_can('manage_options')) {
-			return false;
-		}
-
-		return true;
+		return (bool) apply_filters('mhmrentiva_shortcode_html_cache_enabled', $enabled, static::get_shortcode_tag());
 	}
 
 

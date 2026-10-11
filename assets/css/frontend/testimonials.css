@@ -263,6 +263,9 @@
 	border-radius: 50%;
 	width: 32px;
 	height: 32px;
+	/* A theme's button padding (17px 40px on the dev theme) widened the circle to
+	   82px over the card's author row (spec 3A Task 8 browser check). */
+	padding: 0;
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -430,6 +433,12 @@
 	.rv-carousel-next {
 		right: 4px;
 	}
+
+	/* The arrows sit inside the card here; keep the text clear of them. */
+	.rv-carousel-slide .rv-testimonial-card {
+		padding-left: 2.75rem;
+		padding-right: 2.75rem;
+	}
 }
 
 @media (max-width: 480px) {
@@ -456,28 +465,6 @@
 	.rv-quote-icon .rv-icon-quote-deco {
 		width: 24px !important;
 		height: 24px !important;
-	}
-}
-
-/* ===== DARK MODE ===== */
-@media (prefers-color-scheme: dark) {
-	.rv-testimonials {
-		--rv-t-card-bg: #1e293b;
-		--rv-t-card-border: #334155;
-		--rv-t-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.2), 0 2px 8px rgba(0, 0, 0, 0.15);
-		--rv-t-card-shadow-hover: 0 2px 8px rgba(0, 0, 0, 0.25), 0 4px 16px rgba(0, 0, 0, 0.2);
-		--rv-t-quote-color: #94a3b8;
-		--rv-t-text-primary: #f1f5f9;
-		--rv-t-text-secondary: #94a3b8;
-		--rv-t-text-review: #cbd5e1;
-	}
-
-	.rv-testimonial-author {
-		border-top-color: #334155;
-	}
-
-	.rv-avatar-placeholder {
-		background: #475569;
 	}
 }
 

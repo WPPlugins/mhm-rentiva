@@ -143,8 +143,9 @@ class FeaturedVehiclesWidget extends ElementorWidgetBase {
 			)
 		);
 
+		// The card reads show_booking_button; this control writes it (spec 3A §2.3).
 		$this->add_control(
-			'show_book_button',
+			'show_booking_button',
 			array(
 				'label'        => __( 'Show Book Button', 'mhm-rentiva' ),
 				'type'         => Controls_Manager::SWITCHER,
@@ -232,15 +233,15 @@ class FeaturedVehiclesWidget extends ElementorWidgetBase {
 		$this->register_standard_style_controls(
 			'title_style',
 			__( 'Vehicle Title', 'mhm-rentiva' ),
-			'.rv-vehicle-card__title a'
+			'.mhm-vehicle-card .mhm-card-title a',
+			'title_style_typography'
 		);
 
 		$this->register_parity_controls_from_block();
 	}
 
 	protected function render(): void {
-		$atts = $this->prepare_shortcode_attributes( $this->get_settings_for_display() );
-		$this->output_shortcode( 'rentiva_featured_vehicles', $atts );
+		$this->render_canonical( 'rentiva_featured_vehicles' );
 	}
 
 	private static function include_template_with_vars( string $template_path, array $template_data ): void {

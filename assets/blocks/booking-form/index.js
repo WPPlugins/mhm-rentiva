@@ -17,84 +17,31 @@
 
             return el('div', blockProps,
                 el(InspectorControls, {},
-                    /* PANEL 1: GENERAL SETTINGS */
-                    el(PanelBody, { title: __('General Settings', 'mhm-rentiva'), initialOpen: true },
-                        el(TextControl, {
-                            label: __('Form Title', 'mhm-rentiva'),
-                            value: attributes.title,
-                            onChange: function (val) { setAttributes({ title: val }); }
-                        }),
-                        el(TextControl, {
-                            label: __('Form Description', 'mhm-rentiva'),
-                            value: attributes.description,
-                            onChange: function (val) { setAttributes({ description: val }); }
-                        }),
-                        el(ToggleControl, {
-                            label: __('Show Login Prompt', 'mhm-rentiva'),
-                            checked: attributes.show_login_prompt,
-                            onChange: function (val) { setAttributes({ show_login_prompt: val }); }
-                        })
-                    ),
-
                     /* PANEL 2: LAYOUT & STYLE */
                     el(PanelBody, { title: __('Layout & Style', 'mhm-rentiva'), initialOpen: false },
                         el(TextControl, {
                             label: __('Custom CSS Class', 'mhm-rentiva'),
                             value: attributes.className,
                             onChange: function (val) { setAttributes({ className: val }); }
-                        }),
-                        el(ToggleControl, {
-                            label: __('Show Title', 'mhm-rentiva'),
-                            checked: attributes.show_title,
-                            onChange: function (val) { setAttributes({ show_title: val }); }
-                        }),
-                        el(ToggleControl, {
-                            label: __('Show Description', 'mhm-rentiva'),
-                            checked: attributes.show_description,
-                            onChange: function (val) { setAttributes({ show_description: val }); }
                         })
                     ),
 
                     /* PANEL 3: VISIBILITY CONTROLS */
                     el(PanelBody, { title: __('Visibility Controls', 'mhm-rentiva'), initialOpen: false },
                         el(ToggleControl, {
-                            label: __('Show Date Picker', 'mhm-rentiva'),
-                            checked: attributes.show_date_picker,
-                            onChange: function (val) { setAttributes({ show_date_picker: val }); }
-                        }),
-                        el(ToggleControl, {
-                            label: __('Show Insurance Options', 'mhm-rentiva'),
-                            checked: attributes.show_insurance,
-                            onChange: function (val) { setAttributes({ show_insurance: val }); }
-                        }),
-                        el(ToggleControl, {
                             label: __('Show Extras', 'mhm-rentiva'),
                             checked: attributes.show_addons,
                             onChange: function (val) { setAttributes({ show_addons: val }); }
-                        }),
-                        el(ToggleControl, {
-                            label: __('Show Price Summary', 'mhm-rentiva'),
-                            checked: attributes.show_price_summary,
-                            onChange: function (val) { setAttributes({ show_price_summary: val }); }
                         })
                     ),
 
-                    /* PANEL 4: REDIRECT & PAYMENT */
-                    el(PanelBody, { title: __('Redirect & Payment', 'mhm-rentiva'), initialOpen: false },
+                    /* PANEL 4: REDIRECT */
+                    el(PanelBody, { title: __('Advanced Settings', 'mhm-rentiva'), initialOpen: false },
                         el(TextControl, {
                             label: __('Redirect URL', 'mhm-rentiva'),
                             help: __('URL to redirect after successful booking.', 'mhm-rentiva'),
                             value: attributes.redirectUrl,
                             onChange: function (val) { setAttributes({ redirectUrl: val }); }
-                        }),
-                        el(components.SelectControl, {
-                            label: __('Default Payment', 'mhm-rentiva'),
-                            value: attributes.defaultPayment,
-                            options: [
-                                { label: __('Deposit', 'mhm-rentiva'), value: 'deposit' },
-                                { label: __('Full Payment', 'mhm-rentiva'), value: 'full' }
-                            ],
-                            onChange: function (val) { setAttributes({ defaultPayment: val }); }
                         })
                     ),
 
@@ -114,21 +61,11 @@
                         }),
                         el(TextControl, {
                             label: __('Default Days', 'mhm-rentiva'),
+                            help: __('Prefills the return date this many days after the chosen pickup date. Leave empty for no prefill.', 'mhm-rentiva'),
                             type: 'number',
+                            min: 1,
                             value: attributes.defaultDays,
                             onChange: function (val) { setAttributes({ defaultDays: val }); }
-                        }),
-                        el(TextControl, {
-                            label: __('Min Days', 'mhm-rentiva'),
-                            type: 'number',
-                            value: attributes.minDays,
-                            onChange: function (val) { setAttributes({ minDays: val }); }
-                        }),
-                        el(TextControl, {
-                            label: __('Max Days', 'mhm-rentiva'),
-                            type: 'number',
-                            value: attributes.maxDays,
-                            onChange: function (val) { setAttributes({ maxDays: val }); }
                         })
                     )
                 ),

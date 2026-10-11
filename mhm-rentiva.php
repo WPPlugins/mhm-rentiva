@@ -3,7 +3,7 @@
  * Plugin Name:       MHM Rentiva
  * Plugin URI:        https://wpalemi.com/rentiva/
  * Description:       MHM Rentiva is a powerful and flexible vehicle rental management plugin with secure WooCommerce integration for all frontend bookings.
- * Version:           6.1.5
+ * Version:           6.2.0
  * Requires at least: 6.7
  * Tested up to:      7.1
  * Requires PHP:      8.1
@@ -92,7 +92,7 @@ function mhmrentiva_initial_avatar_letter(string $name): string
 }
 
 // Define Version (Updated via build script)
-define('MHMRENTIVA_VERSION', '6.1.5');
+define('MHMRENTIVA_VERSION', '6.2.0');
 
 // PHP version check
 if (version_compare(PHP_VERSION, '8.1', '<')) {
@@ -196,6 +196,24 @@ spl_autoload_register(
 	}
 );
 
+// Meta write chokes (featured image and gallery). Registered while the plugin file
+// loads, outside any hook, so a write made from any later hook -- including
+// plugins_loaded at any priority (importers, migrations, integrations) -- obeys the
+// image policy. The callbacks are static and only run when a meta write happens,
+// after WordPress has loaded plugins; add_filter() dedupes identical callbacks.
+foreach (array( 'update_post_metadata', 'add_post_metadata' ) as $mhmrentiva_meta_hook) {
+	add_filter($mhmrentiva_meta_hook, array( 'MHMRentiva\Admin\Vehicle\Meta\VehicleGallery', 'guard_thumbnail' ), 10, 4);
+	add_filter($mhmrentiva_meta_hook, array( 'MHMRentiva\Admin\Vehicle\Meta\VehicleGallery', 'guard_gallery' ), 10, 4);
+}
+unset($mhmrentiva_meta_hook);
+
+// The featured-image read choke and the attachment re-parent guard are registered
+// the same way, for the same reason: every reader and every writer, on every request.
+add_filter('post_thumbnail_id', array( 'MHMRentiva\Admin\Vehicle\Meta\VehicleGallery', 'filter_thumbnail_id' ), 10, 2);
+add_filter('admin_post_thumbnail_html', array( 'MHMRentiva\Admin\Vehicle\Meta\VehicleGallery', 'filter_admin_thumbnail_html' ), 10, 3);
+add_filter('wp_insert_attachment_data', array( 'MHMRentiva\Admin\Vehicle\Meta\VehicleGallery', 'guard_attachment_parent' ), 10, 4);
+add_filter('rest_pre_insert_attachment', array( 'MHMRentiva\Admin\Vehicle\Meta\VehicleGallery', 'guard_rest_attachment_parent' ), 10, 2);
+
 // Register this plugin's bundled copy of ui-core. The highest version across
 // all plugins that bundle it wins at plugins_loaded priority 0.
 $mhmrentiva_uicore_register_file = __DIR__ . '/vendor/mhm/ui-core/register.php';
@@ -207,13 +225,65 @@ if ( file_exists( $mhmrentiva_uicore_register_file ) ) {
 	// older one win. It cannot be read from the package -- registration happens before
 	// any bootstrap loads. bin/check-uicore-version.php locks the two together.
 	mhmuicore_register(
-		'0.10.0',
+		'0.17.1',
 		__DIR__ . '/vendor/mhm/ui-core/bootstrap.php'
 	);
 }
 
+/**
+ * Rentiva's own icon concepts, added to the kit's twelve seed concepts.
+ *
+ * The kit's `icon` prop takes a CONCEPT ("revenue") and resolves it to a
+ * Dashicon suffix ("money-alt"), so a card says what it means instead of what
+ * it draws. The seed vocabulary is domain-independent and does not cover a
+ * car-rental product's nouns; `Icons::register()` is the package's seam for
+ * exactly that, and the registry it writes to belongs to the WINNING copy, so
+ * one registration serves every plugin on the site.
+ *
+ * 🔴 PRIORITY 1, NOT THIS FILE'S OTHER LANE. The plugin bootstraps at
+ * plugins_loaded -10 and the package boots at 0, so a registration made from
+ * Plugin::bootstrap() would run BEFORE the Icons class exists. The package's
+ * own docblock says priority >= 1; this is that.
+ *
+ * 🔴 EVERY CONCEPT HERE PRESERVES THE GLYPH THAT CALL SITES ALREADY DREW.
+ * ui-core was written after this plugin was finished, so its vocabulary is not
+ * a norm this product must bend to: where the seed matched what Rentiva
+ * already drew it was adopted, and where it did not, the product's own icon
+ * became the concept's target. Nothing on screen changes -- measured, not
+ * intended.
+ *
+ * class_exists() rather than an unguarded call: an older ui-core copy can win
+ * the arbitration on a site with a sibling plugin, and 0.13.x has no Icons.
+ *
+ * 🔴 SKIPPING THE REGISTRATION IS ONLY HALF THE COMPATIBILITY CASE, AND THE
+ * HALF THAT COSTS NOTHING. When the guard returns, the call sites still hand
+ * the winning copy concept names it cannot resolve, and its StatCard prints
+ * `dashicons-revenue` -- no glyph, on every PHP KPI card, with no error and
+ * every gate green. The other half is AssetManager::stats_grid_html(), which
+ * resolves the concepts itself before delegating to a kit that cannot; see
+ * IconConcepts::LEGACY_SUFFIX. Removing either half re-opens the defect.
+ */
+add_action(
+	'plugins_loaded',
+	static function () {
+		if ( ! class_exists( '\\MHMUiCore\\Kit\\Icons' ) ) {
+			return;
+		}
+
+		// The map itself lives in IconConcepts::MAP, which the CI gate reads
+		// too -- a vocabulary written out at each caller drifts, and a gate
+		// measuring a different vocabulary than the product uses is worse than
+		// no gate. The class carries no WordPress, so the gate can require it
+		// outside WP.
+		require_once __DIR__ . '/src/Admin/Core/IconConcepts.php';
+		\MHMUiCore\Kit\Icons::register( \MHMRentiva\Admin\Core\IconConcepts::MAP );
+	},
+	1
+);
+
 // Central bootstrap - ALL registrations are done in Plugin.php
-// Priority -10: Load BEFORE AJAX requests
+// Runs at the default plugins_loaded priority (10); the meta write guards above are
+// registered at file load and do not depend on it.
 add_action(
 	'plugins_loaded',
 	function () {
@@ -281,82 +351,92 @@ add_action(
  *    mhmrentiva.com. Each migration checks its own flag option and returns
  *    immediately once done, so the overhead on repeat admin loads is a
  *    single `get_option()` call per migration.
+ *
+ * Named rather than a closure so its request-context gate can be tested.
  */
-add_action(
-	'plugins_loaded',
-	function () {
-		if (! is_admin() && ! wp_doing_cron() && ! ( defined('WP_CLI') && WP_CLI )) {
-			// Only check on admin / cron / cli to avoid front-end overhead.
-			return;
-		}
+function mhmrentiva_run_version_drift_lane(): void
+{
+	// Admin page loads, cron and CLI only -- never admin-ajax.php or
+	// admin-post.php, both reachable anonymously (the contact form posts to
+	// admin-ajax.php as nopriv). Same gate as the admin_init retry lane.
+	$lane_allowed = class_exists('MHMRentiva\\Admin\\Core\\Utilities\\DatabaseMigrator')
+		&& \MHMRentiva\Admin\Core\Utilities\DatabaseMigrator::context_allows(
+			is_admin(),
+			wp_doing_ajax(),
+			wp_doing_cron(),
+			defined('WP_CLI') && WP_CLI,
+			'admin-post.php' === ( $GLOBALS['pagenow'] ?? '' )
+		);
+	if (! $lane_allowed) {
+		return;
+	}
 
-		// Lane A — schema drift.
-		//
-		// The stamp option was itself renamed in 6.0.0, so on the upgrade that
-		// carries the rename the new name does not exist yet and the value is
-		// still under the old one. Reading only the new name would return '',
-		// which happens to differ from MHMRENTIVA_VERSION and so would still
-		// fire the migration -- but it would fire it again on the NEXT upgrade
-		// too, because the old row would sit there forever shadowing nothing.
-		// The legacy row is adopted once, here, at the line that reads it; that
-		// is Lane A's own gate, not one of Lane B's flag-guarded cleanups.
-		$stored_version = get_option( 'mhmrentiva_plugin_version', '' );
-		if ('' === $stored_version) {
-			// PrefixMigrationMap::BOOTSTRAP_FALLBACK_ALLOWLIST -- deliberately
-			// exempt from the rename sweep, because recognising a pre-6.0.0
-			// install is the whole job of this literal.
-			$legacy_version = get_option( 'mhm_rentiva_plugin_version', '' );
-			if ('' !== $legacy_version) {
-				add_option('mhmrentiva_plugin_version', $legacy_version, '', true);
-				delete_option('mhm_rentiva_plugin_version');
-				$stored_version = $legacy_version;
-			}
+	// Lane A — schema drift.
+	//
+	// The stamp option was itself renamed in 6.0.0, so on the upgrade that
+	// carries the rename the new name does not exist yet and the value is
+	// still under the old one. Reading only the new name would return '',
+	// which happens to differ from MHMRENTIVA_VERSION and so would still
+	// fire the migration -- but it would fire it again on the NEXT upgrade
+	// too, because the old row would sit there forever shadowing nothing.
+	// The legacy row is adopted once, here, at the line that reads it; that
+	// is Lane A's own gate, not one of Lane B's flag-guarded cleanups.
+	$stored_version = get_option( 'mhmrentiva_plugin_version', '' );
+	if ('' === $stored_version) {
+		// PrefixMigrationMap::BOOTSTRAP_FALLBACK_ALLOWLIST -- deliberately
+		// exempt from the rename sweep, because recognising a pre-6.0.0
+		// install is the whole job of this literal.
+		$legacy_version = get_option( 'mhm_rentiva_plugin_version', '' );
+		if ('' !== $legacy_version) {
+			add_option('mhmrentiva_plugin_version', $legacy_version, '', true);
+			delete_option('mhm_rentiva_plugin_version');
+			$stored_version = $legacy_version;
 		}
+	}
 
-		if ($stored_version !== MHMRENTIVA_VERSION && class_exists('MHMRentiva\\Admin\\Core\\Utilities\\DatabaseMigrator')) {
-			\MHMRentiva\Admin\Core\Utilities\DatabaseMigrator::run_migrations();
-			// This stamp tracks the PLUGIN CODE version, not migration
-			// completion -- it is written whether run_migrations() finished
-			// or returned early to retry a still-failing step later.
-			// mhmrentiva_db_version (written by run_migrations() itself,
-			// bounded by DatabaseMigrator::INDEX_CLEANUP_MAX_ATTEMPTS) is the
-			// only source of truth for "did the schema migration finish",
-			// and Plugin.php's unconditional admin_init hook -- not this
-			// lane -- is what retries it. The two stamps are deliberately
-			// independent so that neither can shadow the other's retry.
-			update_option('mhmrentiva_plugin_version', MHMRENTIVA_VERSION);
-		}
+	if ($stored_version !== MHMRENTIVA_VERSION && class_exists('MHMRentiva\\Admin\\Core\\Utilities\\DatabaseMigrator')) {
+		\MHMRentiva\Admin\Core\Utilities\DatabaseMigrator::run_migrations();
+		// This stamp tracks the PLUGIN CODE version, not migration
+		// completion -- it is written whether run_migrations() finished
+		// or returned early to retry a still-failing step later.
+		// mhmrentiva_db_version (written by run_migrations() itself,
+		// bounded by DatabaseMigrator::INDEX_CLEANUP_MAX_ATTEMPTS) is the
+		// only source of truth for "did the schema migration finish",
+		// and Plugin.php's unconditional admin_init hook -- not this
+		// lane -- is what retries it. The two stamps are deliberately
+		// independent so that neither can shadow the other's retry.
+		update_option('mhmrentiva_plugin_version', MHMRENTIVA_VERSION);
+	}
 
-		// Lane B — one-time data cleanups.
-		// Each migration is idempotent via its own flag option; calling them
-		// on every admin request after steady state is a cheap no-op.
-		//
-		// v4.27.1 — legacy installs persisted translated field labels into
-		// wp_options, where they outranked live __() calls after a locale
-		// switch. Flag: mhmrentiva_v4271_labels_migrated.
-		if (class_exists('MHMRentiva\\Admin\\Vehicle\\Meta\\VehicleMeta')) {
-			\MHMRentiva\Admin\Vehicle\Meta\VehicleMeta::migrate_remove_auto_populated_labels();
-		}
+	// Lane B — one-time data cleanups.
+	// Each migration is idempotent via its own flag option; calling them
+	// on every admin request after steady state is a cheap no-op.
+	//
+	// v4.27.1 — legacy installs persisted translated field labels into
+	// wp_options, where they outranked live __() calls after a locale
+	// switch. Flag: mhmrentiva_v4271_labels_migrated.
+	if (class_exists('MHMRentiva\\Admin\\Vehicle\\Meta\\VehicleMeta')) {
+		\MHMRentiva\Admin\Vehicle\Meta\VehicleMeta::migrate_remove_auto_populated_labels();
+	}
 
-		// v4.27.2 — Settings Testing "Run All Diagnostics" could leak
-		// '1' / '0' test payloads into free-text, email, URL and currency
-		// fields inside mhmrentiva_settings. Flag:
-		// mhmrentiva_v4272_test_pollution_cleaned.
-		if (class_exists('MHMRentiva\\Admin\\Settings\\Core\\SettingsCore')) {
-			\MHMRentiva\Admin\Settings\Core\SettingsCore::migrate_clean_test_pollution();
-		}
+	// v4.27.2 — Settings Testing "Run All Diagnostics" could leak
+	// '1' / '0' test payloads into free-text, email, URL and currency
+	// fields inside mhmrentiva_settings. Flag:
+	// mhmrentiva_v4272_test_pollution_cleaned.
+	if (class_exists('MHMRentiva\\Admin\\Settings\\Core\\SettingsCore')) {
+		\MHMRentiva\Admin\Settings\Core\SettingsCore::migrate_clean_test_pollution();
+	}
 
-		// v4.64.1 — second pass of the cleanup above. Installs where the
-		// v4.27.2 flag was already stamped "done" before the pollution
-		// actually happened (e.g. the ajax_save_dark_mode() clobber bug,
-		// fixed in the same release) never got re-cleaned. Flag:
-		// mhmrentiva_v4641_test_pollution_recleaned.
-		if (class_exists('MHMRentiva\\Admin\\Settings\\Core\\SettingsCore')) {
-			\MHMRentiva\Admin\Settings\Core\SettingsCore::migrate_reclean_test_pollution();
-		}
-	},
-	20
-);
+	// v4.64.1 — second pass of the cleanup above. Installs where the
+	// v4.27.2 flag was already stamped "done" before the pollution
+	// actually happened (e.g. the ajax_save_dark_mode() clobber bug,
+	// fixed in the same release) never got re-cleaned. Flag:
+	// mhmrentiva_v4641_test_pollution_recleaned.
+	if (class_exists('MHMRentiva\\Admin\\Settings\\Core\\SettingsCore')) {
+		\MHMRentiva\Admin\Settings\Core\SettingsCore::migrate_reclean_test_pollution();
+	}
+}
+add_action('plugins_loaded', 'mhmrentiva_run_version_drift_lane', 20); // same priority as the closure it replaced
 
 /**
  * Every site in the network that network-wide activation must reach.
@@ -431,8 +511,17 @@ function mhmrentiva_single_site_activation(?callable $migration_runner = null, ?
 		$migration_runner ??= array( \MHMRentiva\Admin\Core\Utilities\DatabaseMigrator::class, 'run_migrations' );
 		$table_creator    ??= array( \MHMRentiva\Admin\Core\Utilities\DatabaseMigrator::class, 'create_table' );
 
-		// Run migrations to ensure all indexes and tables are up to date
-		$database_ready = (bool) $migration_runner();
+		// Run migrations to ensure all indexes and tables are up to date.
+		//
+		// A held LOCK_OPTION (another request is walking the lane right now --
+		// e.g. a previous request died on a fatal mid-migration, and the lock is
+		// still fresh for up to DatabaseMigrator::LOCK_TIMEOUT seconds) makes
+		// run_migrations() return false without the migration having failed at
+		// all. That must not fail activation: the lock holder is doing the
+		// work, and there is no database problem to report. Only a genuine
+		// failure -- run_migrations() returned false for any OTHER reason, or a
+		// critical table below did not get created -- still aborts.
+		$database_ready = (bool) $migration_runner() || \MHMRentiva\Admin\Core\Utilities\DatabaseMigrator::last_run_was_lock_busy();
 
 		// Force-create only the tables required by the Lite runtime. Add-on
 		// tables remain owned by their class-gated migrations.
