@@ -7,6 +7,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+use MHMRentiva\Admin\Core\Utilities\SiteLocaleString;
 use MHMRentiva\Admin\Emails\Core\Mailer;
 use MHMRentiva\Admin\Payment\Refunds\RefundValidator;
 
@@ -50,6 +51,29 @@ final class RefundNotifications {
 		int $auto_refunded_kurus = 0,
 		int $manual_refunded_kurus = 0
 	): void {
+		// The amount wording and the mode sentences are translated below,
+		// before Mailer renders; they belong to the e-mail, so to the site
+		// locale, not to the operator who pressed "refund".
+		SiteLocaleString::in_site_locale(
+			static function () use ( $booking_id, $amount_kurus, $currency, $newPayStatus, $reason, $mode, $auto_refunded_kurus, $manual_refunded_kurus ): void {
+				self::compose_and_send( $booking_id, $amount_kurus, $currency, $newPayStatus, $reason, $mode, $auto_refunded_kurus, $manual_refunded_kurus );
+			}
+		);
+	}
+
+	/**
+	 * The body of notify(), run in the site locale.
+	 */
+	private static function compose_and_send(
+		int $booking_id,
+		int $amount_kurus,
+		string $currency,
+		string $newPayStatus,
+		string $reason,
+		string $mode,
+		int $auto_refunded_kurus,
+		int $manual_refunded_kurus
+	): void {
 		// The address every OTHER consumer resolves through: customer_email ->
 		// booking_customer_email -> contact_email. Reading contact_email alone
 		// meant the notice had no recipient on 27 of 28 dev bookings, and
@@ -57,7 +81,7 @@ final class RefundNotifications {
 		$customer = \MHMRentiva\Admin\Core\Utilities\BookingQueryHelper::getBookingCustomerInfo( $booking_id );
 		$email    = (string) ( $customer['email'] ?? '' );
 		$name     = trim( (string) ( $customer['first_name'] ?? '' ) . ' ' . (string) ( $customer['last_name'] ?? '' ) );
-		$admin    = get_option( 'admin_email' );
+		$admin    = \MHMRentiva\Admin\Settings\Groups\EmailSettings::admin_recipient( 'refund' );
 
 		// The refund carries its own currency code, which may differ from the store
 		// default; the placement still comes from the one house rule. The old
@@ -141,8 +165,9 @@ final class RefundNotifications {
 
 		$context = array(
 			'booking'         => array(
-				'id'       => (int) $booking_id,
-				'order_id' => $wc_order_id ?: (int) $booking_id,
+				'id'         => (int) $booking_id,
+				'order_id'   => $wc_order_id ?: (int) $booking_id,
+				'display_id' => mhmrentiva_get_display_id( (int) $booking_id ),
 				'title'    => get_the_title( $booking_id ),
 				'status'   => (string) get_post_meta( $booking_id, '_mhmrentiva_status', true ),
 				'payment'  => array(

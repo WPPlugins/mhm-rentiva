@@ -96,6 +96,7 @@ final class FeaturedVehicles extends AbstractShortcode {
 	{
 		return array(
 			'ids'                  => '',      // Comma separated IDs
+			'exclude'              => '',      // Comma separated IDs left out of the list
 			'category'             => '',      // Category slug
 			'limit'                => '6',
 			'layout'               => 'slider', // slider, grid
@@ -146,6 +147,19 @@ final class FeaturedVehicles extends AbstractShortcode {
 			$args['meta_query'][] = \MHMRentiva\Admin\Core\Utilities\MetaQueryHelper::get_featured_meta_query('1');
 		}
 
+		// Leave out the given vehicles (the similar-vehicles list drops its own page's vehicle).
+		$excluded = array_values(array_filter(array_map('absint', explode(',', (string) ( $atts['exclude'] ?? '' )))));
+		if (! empty($excluded)) {
+			$args['post__not_in'] = $excluded;
+			// WP_Query ignores post__not_in once post__in is set, so drop them from post__in too.
+			if (isset($args['post__in'])) {
+				$args['post__in'] = array_values(array_diff($args['post__in'], $excluded));
+				if (array() === $args['post__in']) {
+					$args['post__in'] = array( 0 ); // Everything excluded: match nothing, not everything.
+				}
+			}
+		}
+
 		// Filter by Category
 		if (! empty($atts['category'])) {
 			$args['tax_query'] = array(
@@ -157,6 +171,7 @@ final class FeaturedVehicles extends AbstractShortcode {
 			);
 		}
 
+		$args = \MHMRentiva\Admin\Vehicle\Helpers\VehicleDataHelper::restrict_query_to_service($args, 'rental');
 		$args = apply_filters('mhmrentiva_vehicle_query_args', $args, 'featured_vehicles', array(), $atts);
 
 		$cache_key   = 'featured_' . md5(wp_json_encode($args));

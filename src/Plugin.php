@@ -80,6 +80,15 @@ final class Plugin {
 		// Priority 1: Load translations before any output
 		add_action('init', array( $this, 'load_textdomain' ), 1);
 
+		// switch_to_locale() reloads every text domain from the locale's
+		// language-pack path only (WP_Locale_Switcher::load_translations() ->
+		// just-in-time loading), and this plugin's bundled catalogue lives in
+		// its own languages/ directory, which that lookup never searches. On a
+		// site without a WordPress.org pack, every switch -- e-mails rendered in
+		// the site locale for an operator whose profile differs -- came back in
+		// English. Load the bundled file for the switched-to locale as well.
+		add_action('change_locale', array( $this, 'load_textdomain' ));
+
 		// Register Customer role (also for existing installations)
 		// Priority 20: Run after WooCommerce and other plugins that might register customer role
 		add_action('init', array( self::class, 'register_customer_role' ), 20);
@@ -712,10 +721,12 @@ final class Plugin {
 	 * name. Do not reintroduce it: PluginTextdomainLocaleTest fails if it comes
 	 * back.
 	 */
-	public function load_textdomain(): void
+	public function load_textdomain($locale = ''): void
 	{
 		$domain = 'mhm-rentiva';
-		$locale = determine_locale();
+		// `change_locale` names the locale switched to; determine_locale() can
+		// answer with the operator's profile language in an admin request.
+		$locale = is_string($locale) && '' !== $locale ? $locale : determine_locale();
 
 		// Force load from the shipped local directory first. Plugin Check
 		// discourages the automatic plugin textdomain loader for
@@ -724,7 +735,9 @@ final class Plugin {
 		$mofile = dirname(__DIR__) . '/languages/' . $domain . '-' . $locale . '.mo';
 
 		if (file_exists($mofile)) {
-			load_textdomain($domain, $mofile);
+			// The locale too, or load_textdomain() resolves its own through
+			// determine_locale() and files the catalogue under that one.
+			load_textdomain($domain, $mofile, $locale);
 		}
 	}
 

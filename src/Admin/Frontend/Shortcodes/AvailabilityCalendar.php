@@ -16,6 +16,7 @@ use MHMRentiva\Admin\Core\Utilities\Templates;
 use MHMRentiva\Admin\Core\CurrencyHelper;
 use MHMRentiva\Admin\Core\Security\VerifiedRequest;
 use MHMRentiva\Admin\Frontend\Shortcodes\Core\AbstractShortcode;
+use MHMRentiva\Admin\Frontend\Shortcodes\Core\BookingUrl;
 use Exception;
 
 
@@ -314,7 +315,7 @@ final class AvailabilityCalendar extends AbstractShortcode {
 		$data['dateFormat']       = get_option('date_format', 'd.m.Y');
 		$data['timeFormat']       = get_option('time_format', 'H:i');
 		$data['locale']           = get_locale();
-		$data['bookingPageUrl']   = \MHMRentiva\Admin\Core\ShortcodeUrlManager::get_page_url('rentiva_booking_form');
+		$data['bookingPageUrl']   = BookingUrl::base_url();
 
 		// Add messages for fallback
 		$data['messages'] = array(
@@ -356,7 +357,7 @@ final class AvailabilityCalendar extends AbstractShortcode {
 		 * 2. favoriteNonce: Used for favorite toggling (mhmrentiva_vehicles_list)
 		 */
 		$data['nonce']         = wp_create_nonce('mhmrentiva_availability_nonce');
-		$data['favoriteNonce'] = wp_create_nonce('mhmrentiva_toggle_favorite'); // Use toggle_favorite specifically
+		$data['favoriteNonce'] = \MHMRentiva\Frontend\RenderContext::script_nonce('mhmrentiva_toggle_favorite'); // Use toggle_favorite specifically
 		$data['accountNonce']  = $data['favoriteNonce'];
 
 		return $data;
@@ -374,7 +375,9 @@ final class AvailabilityCalendar extends AbstractShortcode {
 			 * page: pinning a draft vehicle published its title, excerpt, price
 			 * and availability just as effectively as the default-pick did.
 			 */
-			if (\MHMRentiva\Admin\Vehicle\Helpers\VehicleDataHelper::is_publicly_readable( (int) $atts['vehicle_id'])) {
+			// A transfer-only vehicle is not offered for rental, pinned or not.
+			if (\MHMRentiva\Admin\Vehicle\Helpers\VehicleDataHelper::is_publicly_readable( (int) $atts['vehicle_id'])
+				&& \MHMRentiva\Admin\Vehicle\Helpers\VehicleDataHelper::allows_service( (int) $atts['vehicle_id'], 'rental')) {
 				$vehicle_id = intval($atts['vehicle_id']);
 			}
 		} else {
@@ -391,15 +394,18 @@ final class AvailabilityCalendar extends AbstractShortcode {
 			 * Publish-only is the rule the surface actually needs.
 			 */
 			$vehicles = get_posts(
-				array(
-					'post_type'    => 'mhmrentiva_vehicle',
-					// Public surface: unpublished vehicles stay unpublished, and a
-					// password-protected one is not public either.
-					'post_status'  => 'publish',
-					'has_password' => false,
-					'numberposts'  => 1,
-					'orderby'      => 'date',
-					'order'        => 'DESC',
+				\MHMRentiva\Admin\Vehicle\Helpers\VehicleDataHelper::restrict_query_to_service(
+					array(
+						'post_type'    => 'mhmrentiva_vehicle',
+						// Public surface: unpublished vehicles stay unpublished, and a
+						// password-protected one is not public either.
+						'post_status'  => 'publish',
+						'has_password' => false,
+						'numberposts'  => 1,
+						'orderby'      => 'date',
+						'order'        => 'DESC',
+					),
+					'rental'
 				)
 			);
 
@@ -545,7 +551,9 @@ final class AvailabilityCalendar extends AbstractShortcode {
 		// let a transient cached before deploy keep serving unpublished
 		// vehicles' title/excerpt/price to anonymous visitors until its
 		// tag-based invalidation fired or its 30-minute TTL expired.
-		$cache_key = 'availability_calendar_vehicles_list_v2';
+		// _v3: the list became rental-only (transfer-only vehicles dropped); a
+		// _v2 entry cached before deploy would keep offering them until its TTL.
+		$cache_key = 'availability_calendar_vehicles_list_v3';
 
 		// Check from cache
 		$cached_data = \MHMRentiva\Admin\Core\PerformanceHelper::cache_get($cache_key);
@@ -566,16 +574,20 @@ final class AvailabilityCalendar extends AbstractShortcode {
 				 * happened to warm it.
 				 */
 				$vehicles = get_posts(
-					array(
-						'post_type'    => 'mhmrentiva_vehicle',
-						// This list becomes the public vehicle switcher; drafts,
-						// private and password-protected vehicles do not belong
-						// in it.
-						'post_status'  => 'publish',
-						'has_password' => false,
-						'numberposts'  => -1,
-						'orderby'      => 'title',
-						'order'        => 'ASC',
+					\MHMRentiva\Admin\Vehicle\Helpers\VehicleDataHelper::restrict_query_to_service(
+						array(
+							'post_type'    => 'mhmrentiva_vehicle',
+							// This list becomes the public vehicle switcher; drafts,
+							// private and password-protected vehicles do not belong
+							// in it -- nor do transfer-only ones: it is a rental
+							// calendar that links to the rental booking form.
+							'post_status'  => 'publish',
+							'has_password' => false,
+							'numberposts'  => -1,
+							'orderby'      => 'title',
+							'order'        => 'ASC',
+						),
+						'rental'
 					)
 				);
 
@@ -1198,11 +1210,13 @@ final class AvailabilityCalendar extends AbstractShortcode {
 			$data['status']       = $status;
 			$data['is_available'] = ( $status === 'active' );
 
+			// Plain text in JSON: the script escapes it (escapeHtml() / .text()), so escaping
+			// here too showed a translated apostrophe as "&#039;".
 			$status_labels       = array(
-				'active'      => esc_html__('Available', 'mhm-rentiva'),
-				'maintenance' => esc_html__('Out of Order', 'mhm-rentiva'),
+				'active'      => __('Available', 'mhm-rentiva'),
+				'maintenance' => __('Out of Order', 'mhm-rentiva'),
 			);
-			$data['status_text'] = $status_labels[ $status ] ?? esc_html__('Unavailable', 'mhm-rentiva');
+			$data['status_text'] = $status_labels[ $status ] ?? __('Unavailable', 'mhm-rentiva');
 		} catch (Exception $e) {
 			wp_send_json_error(array( 'message' => esc_html__('An error occurred while retrieving vehicle information.', 'mhm-rentiva') ));
 		}

@@ -9,6 +9,7 @@ if (! defined('ABSPATH')) {
 
 use MHMRentiva\Admin\Core\CurrencyHelper;
 use MHMRentiva\Admin\Settings\Core\SettingsCore;
+use MHMRentiva\Admin\Settings\Groups\EmailSettings;
 
 
 
@@ -23,6 +24,18 @@ use MHMRentiva\Admin\Settings\Core\SettingsCore;
 class NotificationHelper {
 
 	/**
+	 * Whether the "Auto Cancel Email" (Booking settings) is switched on.
+	 *
+	 * When it is, the auto-cancel sweep's customer notice is that e-mail and
+	 * the generic cancellation notice is held back, so the customer is told
+	 * once (AutoCancel::cancel_booking_with_orders()).
+	 */
+	public static function is_auto_cancel_email_enabled(): bool
+	{
+		return SettingsCore::get('mhmrentiva_send_auto_cancel_email', '0') === '1';
+	}
+
+	/**
 	 * Send Auto Cancellation Email
 	 *
 	 * @param int $booking_id
@@ -31,8 +44,7 @@ class NotificationHelper {
 	public static function send_auto_cancel_email(int $booking_id): bool
 	{
 		// 1. Check if the feature is enabled
-		$enabled = SettingsCore::get('mhmrentiva_send_auto_cancel_email', '0');
-		if ($enabled !== '1') {
+		if (! self::is_auto_cancel_email_enabled()) {
 			return false;
 		}
 
@@ -62,7 +74,7 @@ class NotificationHelper {
 	 */
 	public static function send_refund_needs_review_email(int $booking_id): bool
 	{
-		$admin_email = get_option('admin_email');
+		$admin_email = EmailSettings::admin_delivery_address('refund');
 		if (! filter_var($admin_email, FILTER_VALIDATE_EMAIL)) {
 			return false;
 		}
@@ -154,7 +166,7 @@ class NotificationHelper {
 	 */
 	public static function send_refund_failed_email(int $booking_id): bool
 	{
-		$admin_email = get_option('admin_email');
+		$admin_email = EmailSettings::admin_delivery_address('refund');
 		if (! filter_var($admin_email, FILTER_VALIDATE_EMAIL)) {
 			return false;
 		}
@@ -240,7 +252,7 @@ class NotificationHelper {
 	 */
 	public static function send_order_cancelled_on_live_booking_email(int $booking_id, int $order_id): bool
 	{
-		$admin_email = get_option('admin_email');
+		$admin_email = EmailSettings::admin_delivery_address('booking');
 		if (! filter_var($admin_email, FILTER_VALIDATE_EMAIL)) {
 			return false;
 		}
@@ -292,7 +304,7 @@ class NotificationHelper {
 	 */
 	public static function send_refund_mixed_currency_review_email(int $booking_id): bool
 	{
-		$admin_email = get_option('admin_email');
+		$admin_email = EmailSettings::admin_delivery_address('refund');
 		if (! filter_var($admin_email, FILTER_VALIDATE_EMAIL)) {
 			return false;
 		}

@@ -200,7 +200,7 @@ final class AssetManager {
 				'mhm-rentiva-swiper',
 				MHMRENTIVA_PLUGIN_URL . 'assets/vendor/swiper-bundle.min.js',
 				array(),
-				'11.0.0',
+				'14.1.0',
 				true
 			);
 		}
@@ -211,7 +211,7 @@ final class AssetManager {
 				'mhm-rentiva-swiper-css',
 				MHMRENTIVA_PLUGIN_URL . 'assets/vendor/swiper-bundle.min.css',
 				array(),
-				'11.0.0'
+				'14.1.0'
 			);
 		}
 		// The bundled Plus Jakarta Sans webfont is registered by
@@ -350,9 +350,9 @@ final class AssetManager {
 			'mhmrentiva_vars',
 			array(
 				'ajax_url'           => admin_url('admin-ajax.php'),
-				'nonce'              => wp_create_nonce('mhmrentiva_toggle_favorite'), // Fallback generic
-				'fav_nonce'          => wp_create_nonce('mhmrentiva_toggle_favorite'),
-				'compare_nonce'      => wp_create_nonce('mhmrentiva_toggle_compare'),
+				'nonce'              => \MHMRentiva\Frontend\RenderContext::script_nonce('mhmrentiva_toggle_favorite'), // Fallback generic
+				'fav_nonce'          => \MHMRentiva\Frontend\RenderContext::script_nonce('mhmrentiva_toggle_favorite'),
+				'compare_nonce'      => \MHMRentiva\Frontend\RenderContext::script_nonce('mhmrentiva_toggle_compare'),
 				'compare_page_url'   => \MHMRentiva\Admin\Core\ShortcodeUrlManager::get_page_url('rentiva_vehicle_comparison'),
 				'favorites_page_url' => \MHMRentiva\Admin\Core\ShortcodeUrlManager::get_page_url('rentiva_my_favorites'),
 				'i18n'               => array(
@@ -1380,7 +1380,7 @@ final class AssetManager {
 			'Add'                              => __('Add', 'mhm-rentiva'),
 			'Update'                           => __('Update', 'mhm-rentiva'),
 			'Search'                           => __('Search', 'mhm-rentiva'),
-			'Filter'                           => __('Filter', 'mhm-rentiva'),
+			'Filter'                           => _x('Filter', 'verb: apply filter', 'mhm-rentiva'),
 			'Reset'                            => __('Reset', 'mhm-rentiva'),
 			'Close'                            => __('Close', 'mhm-rentiva'),
 			'Back'                             => __('Back', 'mhm-rentiva'),

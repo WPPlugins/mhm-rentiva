@@ -243,6 +243,10 @@ final class VehiclesList extends AbstractShortcode {
 		RatingSortHelper::apply_sort_args($args, $atts['orderby'] ?? 'title', $atts['order'] ?? 'ASC');
 		RatingSortHelper::apply_filter_args($args, $atts);
 
+		// A rental listing: same service restriction and same extension point as
+		// the grid, featured and search-results queries.
+		$args     = \MHMRentiva\Admin\Vehicle\Helpers\VehicleDataHelper::restrict_query_to_service($args, 'rental');
+		$args     = apply_filters('mhmrentiva_vehicle_query_args', $args, 'vehicles_list', array(), $atts);
 		$posts    = get_posts($args);
 		$post_ids = wp_list_pluck($posts, 'ID');
 
@@ -648,16 +652,9 @@ final class VehiclesList extends AbstractShortcode {
 			return $login_url;
 		}
 
-		// Check from ShortcodeUrlManager
-		if (class_exists('\MHMRentiva\Admin\Core\ShortcodeUrlManager')) {
-			$url = \MHMRentiva\Admin\Core\ShortcodeUrlManager::get_page_url('rentiva_login');
-			if ($url) {
-				return $url;
-			}
-		}
-
-		// Fallback
-		return wp_login_url();
+		// No login shortcode exists: get_page_url('rentiva_login') fell back to the home page,
+		// so the link never reached a login form.
+		return \MHMRentiva\Admin\Frontend\Account\AccountController::get_login_url();
 	}
 
 	/**

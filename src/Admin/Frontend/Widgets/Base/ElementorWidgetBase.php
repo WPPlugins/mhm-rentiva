@@ -403,15 +403,13 @@ abstract class ElementorWidgetBase extends Widget_Base {
 			return;
 		}
 
-		$block_slug = self::get_block_slug_by_shortcode_tag( $shortcode_tag );
-		if ( '' === $block_slug ) {
+		$json_path = $this->get_parity_block_json_path();
+		if ( '' === $json_path || ! file_exists( $json_path ) ) {
 			return;
 		}
 
-		$json_path = trailingslashit( MHMRENTIVA_PLUGIN_DIR ) . 'assets/blocks/' . $block_slug . '/block.json';
-		if ( ! file_exists( $json_path ) ) {
-			return;
-		}
+		// The block slug only qualifies control labels; it is the directory the file lives in.
+		$block_slug = basename( dirname( wp_normalize_path( $json_path ) ) );
 
 		// Local read of plugin-owned block metadata, through core's own block.json
 		// reader rather than file_get_contents() + json_decode(). Same result, one
@@ -463,16 +461,38 @@ abstract class ElementorWidgetBase extends Widget_Base {
 		$this->start_controls_section(
 			'mhmrentiva_parity_section',
 			array(
-				'label' => __( 'Parity Controls', 'mhm-rentiva' ),
+				'label' => ParityLabels::section_label(),
 				'tab'   => 'content',
 			)
 		);
 
 		foreach ( $missing as $canonical => $attr_config ) {
-			$this->add_parity_control_from_schema( $canonical, $attr_config );
+			$this->add_parity_control_from_schema( $canonical, $attr_config, $block_slug );
 		}
 
 		$this->end_controls_section();
+	}
+
+	/**
+	 * Absolute path of the block.json that feeds the parity controls.
+	 *
+	 * Lite resolves it from its own block directory through the shortcode tag map;
+	 * an add-on widget overrides this to point at its own block.json.
+	 *
+	 * @return string Path, or '' when the widget has no parity source.
+	 */
+	protected function get_parity_block_json_path(): string {
+		$shortcode_tag = $this->get_mapped_shortcode_tag();
+		if ( '' === $shortcode_tag ) {
+			return '';
+		}
+
+		$block_slug = self::get_block_slug_by_shortcode_tag( $shortcode_tag );
+		if ( '' === $block_slug ) {
+			return '';
+		}
+
+		return trailingslashit( MHMRENTIVA_PLUGIN_DIR ) . 'assets/blocks/' . $block_slug . '/block.json';
 	}
 
 	/**
@@ -490,12 +510,17 @@ abstract class ElementorWidgetBase extends Widget_Base {
 
 	/**
 	 * Adds one Elementor control derived from block attribute schema.
+	 *
+	 * @param string $attr_name   Canonical key (the control id).
+	 * @param array  $attr_config block.json attribute config.
+	 * @param string $block_slug  Block the attribute comes from (selects block-qualified labels).
 	 */
-	private function add_parity_control_from_schema( string $attr_name, array $attr_config ): void {
-		// $attr_name is already the canonical key; it is the control id and the label source.
+	private function add_parity_control_from_schema( string $attr_name, array $attr_config, string $block_slug = '' ): void {
+		// $attr_name is already the canonical key; it is the control id. The label comes from
+		// the translatable dictionary; format_control_label() is only a fallback for unknown keys.
 		$type    = isset( $attr_config['type'] ) && is_string( $attr_config['type'] ) ? $attr_config['type'] : 'string';
 		$default = $attr_config['default'] ?? '';
-		$label   = $this->format_control_label( $attr_name );
+		$label   = ParityLabels::label( $attr_name, $block_slug ) ?? $this->format_control_label( $attr_name );
 
 		if ( 'boolean' === $type ) {
 			$this->add_control(
@@ -511,13 +536,8 @@ abstract class ElementorWidgetBase extends Widget_Base {
 		}
 
 		if ( ( 'integer' === $type || 'number' === $type ) && isset( $attr_config['enum'] ) && is_array( $attr_config['enum'] ) ) {
-			$options = array();
-			foreach ( $attr_config['enum'] as $enum_value ) {
-				if ( is_scalar( $enum_value ) ) {
-					$enum_key             = (string) $enum_value;
-					$options[ $enum_key ] = $enum_key;
-				}
-			}
+			// Keys stay the block.json enum values (saved settings); only the labels are translated.
+			$options = ParityLabels::select_options( $attr_name, $attr_config['enum'], $block_slug );
 
 			$this->add_control(
 				$attr_name,
@@ -532,13 +552,8 @@ abstract class ElementorWidgetBase extends Widget_Base {
 		}
 
 		if ( ( 'string' === $type || 'integer' === $type || 'number' === $type ) && isset( $attr_config['enum'] ) && is_array( $attr_config['enum'] ) ) {
-			$options = array();
-			foreach ( $attr_config['enum'] as $enum_value ) {
-				if ( is_scalar( $enum_value ) ) {
-					$enum_key             = (string) $enum_value;
-					$options[ $enum_key ] = $enum_key;
-				}
-			}
+			// Keys stay the block.json enum values (saved settings); only the labels are translated.
+			$options = ParityLabels::select_options( $attr_name, $attr_config['enum'], $block_slug );
 
 			$this->add_control(
 				$attr_name,

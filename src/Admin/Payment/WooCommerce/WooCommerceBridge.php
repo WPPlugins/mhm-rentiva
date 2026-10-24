@@ -318,6 +318,12 @@ final class WooCommerceBridge implements PaymentGatewayInterface {
 		// Empty cart first (optional, depending on business logic)
 		// WC()->cart->empty_cart();
 
+		// The add-on rows as priced now, beside the charge fixed now: an add-on
+		// re-priced, renamed or deleted before checkout keeps its row.
+		if (! isset($booking_data['addon_lines'])) {
+			$booking_data['addon_lines'] = self::price_rental_addon_lines($booking_data);
+		}
+
 		// Store booking data in cart item (will be used to create booking after payment)
 		$cart_item_data = array(
 			'mhmrentiva_booking_data'    => $booking_data, // ⭐ Store full booking data instead of booking_id
@@ -426,7 +432,72 @@ final class WooCommerceBridge implements PaymentGatewayInterface {
 			$cart_item['mhmrentiva_booking_price']   = $values['mhmrentiva_booking_price'];
 			$cart_item['mhmrentiva_booking_pending'] = $values['mhmrentiva_booking_pending'] ?? true;
 		}
+
+		self::name_booking_line($cart_item);
+
 		return $cart_item;
+	}
+
+	/**
+	 * Put the booking's own name on its cart line's product object.
+	 *
+	 * Every booking rides on one hidden product (PRODUCT_SKU), whose stored title
+	 * says nothing about what was booked. WooCommerce loads a separate product
+	 * object for each cart line (WC_Cart_Session::get_cart_from_session(),
+	 * WC_Cart::add_to_cart()), so naming that object changes only this line and
+	 * never the stored product. Every surface reads it from there: the block and
+	 * mini cart (Store API CartItemSchema, `get_title()`), the classic cart and
+	 * checkout (`get_name()`), and the order line saved at checkout
+	 * (WC_Checkout::create_order_line_items(), `'name' => $product->get_name()`),
+	 * which order-received, My Account, emails and the admin order screen show.
+	 *
+	 * @param array<string, mixed> $cart_item Cart line with its `data` product.
+	 */
+	private static function name_booking_line(array $cart_item): void
+	{
+		if (! isset($cart_item['data']) || ! ( $cart_item['data'] instanceof \WC_Product )) {
+			return;
+		}
+		if (! isset($cart_item['mhmrentiva_booking_data']) && ! isset($cart_item['mhmrentiva_booking_id'])) {
+			return;
+		}
+
+		$cart_item['data']->set_name(self::booking_line_name($cart_item));
+	}
+
+	/**
+	 * The name a booking's cart and order line carries.
+	 *
+	 * A rental is named after its vehicle. Lite cannot name a transfer (its
+	 * locations belong to the Pro add-on), so a transfer -- like a line whose
+	 * vehicle is gone -- keeps the generic booking name until a filter answers.
+	 *
+	 * @param array<string, mixed> $cart_item Cart line.
+	 */
+	public static function booking_line_name(array $cart_item): string
+	{
+		$normalized   = self::get_normalized_booking_data($cart_item);
+		$booking_data = is_array($normalized['booking_data']) ? $normalized['booking_data'] : array();
+		$vehicle_id   = (int) $normalized['vehicle_id'];
+		$vehicle_name = $vehicle_id > 0 ? (string) get_post_field('post_title', $vehicle_id, 'raw') : '';
+		$is_transfer  = 'transfer' === (string) ( $booking_data['booking_type'] ?? '' );
+
+		$name = __('Vehicle Rental Booking', 'mhm-rentiva');
+		if (! $is_transfer && '' !== $vehicle_name) {
+			/* translators: %s: vehicle name */
+			$name = sprintf(__('%s rental', 'mhm-rentiva'), $vehicle_name);
+		}
+
+		/**
+		 * Filters the name of a booking's cart line, which becomes its order line name at checkout.
+		 *
+		 * @param string               $name         Default name.
+		 * @param array<string, mixed> $booking_data Pending booking data (empty for a line that carries only a booking ID).
+		 * @param array<string, mixed> $cart_item    The WooCommerce cart line.
+		 */
+		$filtered = apply_filters('mhmrentiva_cart_item_name', $name, $booking_data, $cart_item);
+
+		return is_string($filtered) && '' !== $filtered ? $filtered : $name;
 	}
 
 	/**
@@ -542,10 +613,22 @@ final class WooCommerceBridge implements PaymentGatewayInterface {
 				'value' => $pickup_display,
 			);
 
-			$item_data[] = array(
-				'key'   => esc_html__('Return Date & Time', 'mhm-rentiva'),
-				'value' => $dropoff_display,
-			);
+			// A transfer has no return: its drop-off is the estimated arrival.
+			if (! self::is_transfer_booking($booking_data)) {
+				$item_data[] = array(
+					'key'   => esc_html__('Return Date & Time', 'mhm-rentiva'),
+					'value' => $dropoff_display,
+				);
+			}
+
+			// One row per add-on with its price -- a rental's; the add-on that
+			// prices transfer add-ons lists a transfer's.
+			foreach (self::rental_addon_lines($booking_data) as $line) {
+				$item_data[] = array(
+					'key'   => esc_html($line['title']),
+					'value' => wp_kses_post(wc_price($line['line_total'])),
+				);
+			}
 
 			// Add Payment Type info
 			$payment_type = $booking_data['payment_type'] ?? 'deposit';
@@ -584,6 +667,7 @@ final class WooCommerceBridge implements PaymentGatewayInterface {
 			if (isset($cart_item['mhmrentiva_booking_price'])) {
 				// Set cart item price to deposit amount (for payment)
 				$cart_item['data']->set_price($cart_item['mhmrentiva_booking_price']);
+				self::name_booking_line($cart_item);
 
 				// ⭐ Store total price in cart item data for tax calculation
 				if (isset($cart_item['mhmrentiva_booking_data'])) {
@@ -653,11 +737,29 @@ final class WooCommerceBridge implements PaymentGatewayInterface {
 	}
 
 	/**
+	 * The size part of an image's class, as wp_get_attachment_image() builds it.
+	 *
+	 * WooCommerce's order emails request the product image with an array size
+	 * (width, height). Running esc_attr() on that array logged "Array to string
+	 * conversion" on every order email and produced the class "attachment-Array".
+	 *
+	 * @param string|int[] $size Registered size name or [width, height].
+	 */
+	private static function image_size_class($size): string
+	{
+		if (is_array($size)) {
+			return implode('x', array_map('intval', $size));
+		}
+
+		return sanitize_html_class( (string) $size);
+	}
+
+	/**
 	 * ⭐ Filter product image for cart context (WooCommerce Blocks compatibility)
 	 *
 	 * @param string $image The product image HTML
 	 * @param \WC_Product $product The product object
-	 * @param string $size The image size
+	 * @param string|int[] $size The image size (WooCommerce emails pass [width, height])
 	 * @param array $attr Image attributes
 	 * @param bool $placeholder Whether to show placeholder
 	 * @return string The filtered image HTML
@@ -697,7 +799,7 @@ final class WooCommerceBridge implements PaymentGatewayInterface {
 							$thumbnail_id = get_post_thumbnail_id($vehicle_id);
 							if ($thumbnail_id) {
 								return wp_get_attachment_image($thumbnail_id, $size, false, array(
-									'class' => 'mhm-vehicle-thumbnail attachment-' . esc_attr($size) . ' size-' . esc_attr($size),
+									'class' => 'mhm-vehicle-thumbnail attachment-' . self::image_size_class($size) . ' size-' . self::image_size_class($size),
 									'style' => 'width: 80px; height: 80px; object-fit: cover; border-radius: 8px;',
 									'alt'   => esc_attr(get_the_title($vehicle_id)),
 								));
@@ -758,6 +860,11 @@ final class WooCommerceBridge implements PaymentGatewayInterface {
 	 *
 	 * This filter modifies the image data sent to the Cart Block via Store API.
 	 *
+	 * WooCommerce reads each entry as an object (CartItemSchema::get_cart_images()
+	 * skips any entry without `->id` and falls back to the product's own images),
+	 * so the vehicle image is built in ImageAttachmentSchema::get_item_response()'s
+	 * shape. A vehicle without an image leaves WooCommerce's images as they are.
+	 *
 	 * @param array $images The current images array
 	 * @param array $cart_item The cart item data
 	 * @param string $cart_item_key The cart item key
@@ -785,26 +892,27 @@ final class WooCommerceBridge implements PaymentGatewayInterface {
 			return $images;
 		}
 
-		// Get image URLs for various sizes
-		$thumbnail_src = wp_get_attachment_image_src($thumbnail_id, 'woocommerce_thumbnail');
 		$full_src      = wp_get_attachment_image_src($thumbnail_id, 'full');
-
-		if ($thumbnail_src) {
-			// Replace images array with vehicle image
-			$images = array(
-				array(
-					'id'        => $thumbnail_id,
-					'src'       => $full_src ? $full_src[0] : $thumbnail_src[0],
-					'thumbnail' => $thumbnail_src[0],
-					'srcset'    => wp_get_attachment_image_srcset($thumbnail_id, 'woocommerce_thumbnail') ?: '',
-					'sizes'     => wp_get_attachment_image_sizes($thumbnail_id, 'woocommerce_thumbnail') ?: '',
-					'name'      => get_the_title($vehicle_id),
-					'alt'       => get_the_title($vehicle_id),
-				),
-			);
+		$thumbnail_src = wp_get_attachment_image_src($thumbnail_id, 'woocommerce_thumbnail');
+		if (! $full_src || ! $thumbnail_src) {
+			return $images;
 		}
 
-		return $images;
+		$vehicle_name = (string) get_post_field('post_title', $vehicle_id, 'raw');
+
+		return array(
+			(object) array(
+				'id'               => (int) $thumbnail_id,
+				'src'              => $full_src[0],
+				'thumbnail'        => $thumbnail_src[0],
+				'srcset'           => (string) wp_get_attachment_image_srcset($thumbnail_id, 'full'),
+				'sizes'            => (string) wp_get_attachment_image_sizes($thumbnail_id, 'full'),
+				'thumbnail_srcset' => (string) wp_get_attachment_image_srcset($thumbnail_id, 'woocommerce_thumbnail'),
+				'thumbnail_sizes'  => (string) wp_get_attachment_image_sizes($thumbnail_id, 'woocommerce_thumbnail'),
+				'name'             => $vehicle_name,
+				'alt'              => $vehicle_name,
+			),
+		);
 	}
 
 	/**
@@ -903,6 +1011,17 @@ final class WooCommerceBridge implements PaymentGatewayInterface {
 	}
 
 	/**
+	 * A stored booking date (Y-m-d) in the site's date format, as the cart shows it.
+	 */
+	private static function format_booking_date(string $date): string
+	{
+		$timestamp = '' !== $date ? strtotime($date) : false;
+
+		// date_i18n() returns an int for the 'U' format.
+		return false !== $timestamp ? (string) date_i18n( (string) get_option('date_format'), $timestamp) : $date;
+	}
+
+	/**
 	 * Save booking ID or booking data to order item meta
 	 */
 	public static function add_order_item_meta($item, $cart_item_key, $values, $order)
@@ -930,11 +1049,15 @@ final class WooCommerceBridge implements PaymentGatewayInterface {
 
 			// 2. Dates
 			if (! empty($booking_data['pickup_date'])) {
-				$pickup  = $booking_data['pickup_date'] . ' ' . ( $booking_data['pickup_time'] ?? '' );
-				$dropoff = $booking_data['dropoff_date'] . ' ' . ( $booking_data['dropoff_time'] ?? '' );
+				$pickup  = self::format_booking_date( (string) $booking_data['pickup_date']) . ' ' . ( $booking_data['pickup_time'] ?? '' );
+				$dropoff = self::format_booking_date( (string) ( $booking_data['dropoff_date'] ?? '' )) . ' ' . ( $booking_data['dropoff_time'] ?? '' );
 
-				$item->add_meta_data(__('Pickup', 'mhm-rentiva'), trim($pickup));
-				$item->add_meta_data(__('Dropoff', 'mhm-rentiva'), trim($dropoff));
+				// The cart's labels, so one row keeps one name from cart to order.
+				$item->add_meta_data(__('Pickup Date & Time', 'mhm-rentiva'), trim($pickup));
+				// A transfer has no return: its drop-off is the estimated arrival.
+				if (! self::is_transfer_booking($booking_data)) {
+					$item->add_meta_data(__('Return Date & Time', 'mhm-rentiva'), trim($dropoff));
+				}
 			}
 
 			// 3. Payment Type
@@ -948,23 +1071,14 @@ final class WooCommerceBridge implements PaymentGatewayInterface {
 			if ($payment_type === 'deposit') {
 				$remaining_amount = floatval($booking_data['remaining_amount'] ?? 0);
 				if ($remaining_amount > 0) {
-					$item->add_meta_data(__('Remaining Amount', 'mhm-rentiva'), wc_price($remaining_amount));
+					$item->add_meta_data(__('Remaining Amount', 'mhm-rentiva'), self::order_meta_price($remaining_amount));
 				}
 			}
 
-			// 5. Add-on services
-			$selected_addon_ids = $booking_data['selected_addons'] ?? array();
-			if (! empty($selected_addon_ids) && is_array($selected_addon_ids)) {
-				$addon_names = array();
-				foreach ($selected_addon_ids as $addon_id) {
-					$addon_title = get_the_title( (int) $addon_id);
-					if ($addon_title) {
-						$addon_names[] = $addon_title;
-					}
-				}
-				if (! empty($addon_names)) {
-					$item->add_meta_data(__('Add-on Services', 'mhm-rentiva'), implode(', ', $addon_names));
-				}
+			// 5. Add-on services: one row per add-on with its price, as the cart
+			// shows them. A transfer's are written by the add-on that prices them.
+			foreach (self::rental_addon_lines($booking_data) as $line) {
+				$item->add_meta_data($line['title'], self::order_meta_price($line['line_total']));
 			}
 		} else {
 			// Task 14b item 3: left at warning() deliberately. This hook
@@ -1114,6 +1228,26 @@ final class WooCommerceBridge implements PaymentGatewayInterface {
 				),
 				AdvancedLogger::CATEGORY_BOOKING
 			);
+			return null;
+		}
+
+		// Last line of defence for a rental of a transfer-only vehicle (the
+		// checkout validation normally stops it before payment). Refused before
+		// the before-creation hook and the lock: nothing is written, and the
+		// order is cancelled the same way a date conflict cancels it below.
+		if (self::is_refused_rental($booking_data, (int) $booking_data['vehicle_id'])) {
+			AdvancedLogger::error(
+				'Cannot create booking - vehicle is not offered for rental',
+				array(
+					'order_id'   => $order_id,
+					'vehicle_id' => $booking_data['vehicle_id'],
+				),
+				AdvancedLogger::CATEGORY_BOOKING
+			);
+			$order = function_exists('wc_get_order') ? call_user_func('wc_get_order', $order_id) : false;
+			if ($order) {
+				$order->update_status('cancelled', __('Booking cancelled: Vehicle is not available for rental.', 'mhm-rentiva'));
+			}
 			return null;
 		}
 
@@ -2084,6 +2218,131 @@ final class WooCommerceBridge implements PaymentGatewayInterface {
 	}
 
 	/**
+	 * Is this cart/order item a RENTAL of a vehicle not offered for rental?
+	 *
+	 * The add-on's transfer checkout puts its items through this same cart and
+	 * create_booking_from_data(), marked `booking_type => 'transfer'`; those are
+	 * not rentals and are left to the add-on. Every other item is a rental --
+	 * the booking form sets no booking_type at all.
+	 *
+	 * @param array<string, mixed> $booking_data Pending booking data.
+	 */
+	private static function is_refused_rental(array $booking_data, int $vehicle_id): bool
+	{
+		if (self::is_transfer_booking($booking_data)) {
+			return false;
+		}
+
+		return ! \MHMRentiva\Admin\Vehicle\Helpers\VehicleDataHelper::allows_service($vehicle_id, 'rental');
+	}
+
+	/**
+	 * Is this pending booking a transfer (put in the cart by the add-on)?
+	 *
+	 * Same two markers Mailer uses to recognise a transfer booking. The cart
+	 * data is built server-side by the add-on, never taken from the browser.
+	 *
+	 * @param array<string, mixed> $booking_data Pending booking data.
+	 */
+	private static function is_transfer_booking(array $booking_data): bool
+	{
+		return 'transfer' === (string) ( $booking_data['booking_type'] ?? '' )
+			|| (int) ( $booking_data['transfer_origin_id'] ?? 0 ) > 0;
+	}
+
+	/**
+	 * A rental's add-ons, each with its price, for its cart and order rows.
+	 *
+	 * Empty for a transfer: the add-on prices transfer add-ons (per passenger,
+	 * per transfer) and lists them itself; a Lite row beside its row was the
+	 * duplicate the order used to show.
+	 *
+	 * @param array<string, mixed> $booking_data Pending booking data.
+	 * @return array<int, array{title: string, line_total: float}>
+	 */
+	private static function rental_addon_lines(array $booking_data): array
+	{
+		if (self::is_transfer_booking($booking_data)) {
+			return array();
+		}
+
+		// Priced when the booking entered the cart (add_booking_data_to_cart).
+		if (isset($booking_data['addon_lines']) && is_array($booking_data['addon_lines'])) {
+			$lines = array();
+			foreach ($booking_data['addon_lines'] as $line) {
+				if (is_array($line)) {
+					$lines[] = array(
+						'title'      => (string) ( $line['title'] ?? '' ),
+						'line_total' => (float) ( $line['line_total'] ?? 0 ),
+					);
+				}
+			}
+
+			return $lines;
+		}
+
+		// A cart from before the snapshot: price it now.
+		return self::price_rental_addon_lines($booking_data);
+	}
+
+	/**
+	 * A rental's add-ons priced from their current settings.
+	 *
+	 * @param array<string, mixed> $booking_data Pending booking data.
+	 * @return array<int, array{title: string, line_total: float}>
+	 */
+	private static function price_rental_addon_lines(array $booking_data): array
+	{
+		$selected = $booking_data['selected_addons'] ?? array();
+		if (self::is_transfer_booking($booking_data) || ! is_array($selected) || array() === $selected) {
+			return array();
+		}
+
+		$lines = array();
+		foreach (\MHMRentiva\Admin\Addons\AddonManager::build_addon_details($selected, $booking_data) as $detail) {
+			// A charged add-on keeps its row even without a usable name.
+			$lines[] = array(
+				'title'      => self::order_meta_label($detail['title']),
+				'line_total' => $detail['line_total'],
+			);
+		}
+
+		return $lines;
+	}
+
+	/**
+	 * A price for an order line's meta: text, with the symbol as a character.
+	 *
+	 * Order meta is shown as stored; a plain-text email strips tags and a stored
+	 * "&#8378;" entity came out as nothing ("30,00 ").
+	 */
+	private static function order_meta_price(float $amount): string
+	{
+		return html_entity_decode(wp_strip_all_tags(wc_price($amount)), ENT_QUOTES, 'UTF-8');
+	}
+
+	/**
+	 * A name used as an order meta key, kept visible: WooCommerce hides keys
+	 * that start with "_".
+	 */
+	private static function order_meta_label(string $label): string
+	{
+		$visible = ltrim($label, '_ ');
+
+		// Nothing but "_" left nothing to show: name the row as the add-ons it is.
+		return '' !== $visible ? $visible : __('Add-ons', 'mhm-rentiva');
+	}
+
+	private static function rental_refusal_notice(int $vehicle_id): string
+	{
+		return sprintf(
+			/* translators: %s: Vehicle title */
+			__('Sorry, the vehicle "%s" is not available for rental. Please select another vehicle.', 'mhm-rentiva'),
+			get_the_title($vehicle_id)
+		);
+	}
+
+	/**
 	 * ⭐ Validate cart items availability (runs on cart page)
 	 * Prevents adding unavailable vehicles to cart
 	 */
@@ -2103,6 +2362,12 @@ final class WooCommerceBridge implements PaymentGatewayInterface {
 				$vehicle_id   = (int) ( $booking_data['vehicle_id'] ?? 0 );
 
 				if (! $vehicle_id) {
+					continue;
+				}
+
+				if (self::is_refused_rental($booking_data, $vehicle_id)) {
+					\wc_add_notice(self::rental_refusal_notice($vehicle_id), 'error');
+					$cart->remove_cart_item($cart_item['key']);
 					continue;
 				}
 
@@ -2205,6 +2470,13 @@ final class WooCommerceBridge implements PaymentGatewayInterface {
 				$vehicle_id   = (int) ( $booking_data['vehicle_id'] ?? 0 );
 
 				if (! $vehicle_id) {
+					continue;
+				}
+
+				// ⭐ This error STOPS checkout -- no payment is taken for a rental
+				// of a transfer-only vehicle.
+				if (self::is_refused_rental($booking_data, $vehicle_id)) {
+					\wc_add_notice(self::rental_refusal_notice($vehicle_id), 'error');
 					continue;
 				}
 

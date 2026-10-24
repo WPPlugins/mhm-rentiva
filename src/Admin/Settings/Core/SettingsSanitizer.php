@@ -78,7 +78,9 @@ final class SettingsSanitizer {
 				self::sanitize_email_brand_settings( $input, $defaults ),
 				self::sanitize_email_sending_settings( $input, $defaults )
 			),
-			'payment'     => self::sanitize_offline_settings( $input, $defaults ),
+			// The tab has no offline-payment fields any more; sanitizing the two
+			// old offline keys here wrote '' over whatever a site still had.
+			'payment'     => self::sanitize_rental_deposit_settings( $input ),
 			'system'      => self::sanitize_system_settings( $input, $defaults ),
 			'frontend'    => self::sanitize_frontend_settings( $input, $defaults ),
 			'transfer'    => self::sanitize_transfer_settings( $input, $defaults ),
@@ -156,6 +158,35 @@ final class SettingsSanitizer {
 	}
 
 	/**
+	 * Keys the plugin's own screens write that have no entry in SettingsCore::get_defaults().
+	 *
+	 * "Known" used to mean "in the defaults or already stored", so the first save of one of these
+	 * on a site that never had it was silently dropped (e.g. the comparison selection: the admin
+	 * saved, the screen said "saved", nothing was stored). comparison_fields must stay out of the
+	 * defaults -- "never saved" falls back to VehicleComparison::DEFAULT_FIELDS -- so it is listed
+	 * here instead. Extensions add their own keys through the filter.
+	 *
+	 * @return string[]
+	 */
+	private static function programmatic_keys(): array {
+		$keys = array(
+			'comparison_fields',
+			'mhmrentiva_vehicle_matrix_order',
+			'mhmrentiva_vehicle_show_features',
+			'mhmrentiva_vehicle_show_availability',
+		);
+
+		/**
+		 * Filters the settings keys a programmatic write may create.
+		 *
+		 * @param string[] $keys Keys accepted on first write.
+		 */
+		$filtered = apply_filters( 'mhmrentiva_settings_programmatic_keys', $keys );
+
+		return is_array( $filtered ) ? array_values( array_filter( $filtered, 'is_string' ) ) : $keys;
+	}
+
+	/**
 	 * A write that did not come from a settings form.
 	 *
 	 * Only keys the plugin already knows are accepted -- anything the caller
@@ -170,7 +201,10 @@ final class SettingsSanitizer {
 	 * @return array<string, mixed>
 	 */
 	private static function sanitize_programmatic_update( array $input, array $current ): array {
-		$known = array_keys( array_merge( SettingsCore::get_defaults(), $current ) );
+		$known = array_merge(
+			array_keys( array_merge( SettingsCore::get_defaults(), $current ) ),
+			self::programmatic_keys()
+		);
 		$out   = array();
 
 		foreach ( $input as $key => $value ) {
@@ -404,7 +438,33 @@ final class SettingsSanitizer {
 			$out['mhmrentiva_vehicle_detail_fields'] = VehicleFeatureHelper::sanitize_card_field_selection( $input['mhmrentiva_vehicle_detail_fields'] );
 		}
 
+		// The Default Rental Location select is drawn only while a location
+		// provider (the add-on) answers `mhmrentiva_locations`. Same presence rule
+		// as the field selections above: a save from a form without the select
+		// keeps the stored value instead of wiping it.
+		if ( array_key_exists( 'mhmrentiva_default_rental_location', $input ) ) {
+			$out['mhmrentiva_default_rental_location'] = self::sanitize_rental_location( $input['mhmrentiva_default_rental_location'] );
+		}
+
 		return $out;
+	}
+
+	/**
+	 * A location id the provider knows, or '' ("Default (None)").
+	 *
+	 * Asked through the same `mhmrentiva_location_by_id` filter every other
+	 * location lookup uses, so a forged or since-deleted id is not stored as the
+	 * fallback QueryHelper and BookingUrl send every location-less vehicle to.
+	 *
+	 * @param mixed $value Posted select value.
+	 * @return int|string
+	 */
+	private static function sanitize_rental_location( mixed $value ): int|string {
+		$id = \is_scalar( $value ) ? \absint( $value ) : 0;
+		if ( $id > 0 && null !== \apply_filters( 'mhmrentiva_location_by_id', null, $id ) ) {
+			return $id;
+		}
+		return '';
 	}
 
 	private static function sanitize_vehicle_pricing_settings( array $input, array $defaults ): array {
@@ -565,10 +625,17 @@ final class SettingsSanitizer {
 		);
 	}
 
-	private static function sanitize_offline_settings( array $input, array $defaults ): array {
+	/**
+	 * The site-wide rental deposit (Payment tab). Same shape as the transfer
+	 * deposit: an enum and a 1-100 integer rate.
+	 *
+	 * @param array<string, mixed> $input Input data.
+	 * @return array<string, mixed>
+	 */
+	private static function sanitize_rental_deposit_settings( array $input ): array {
 		return array(
-			'mhmrentiva_offline_instructions' => SettingsHelper::sanitize_field( $input['mhmrentiva_offline_instructions'] ?? '', 'textarea' ),
-			'mhmrentiva_offline_accounts'     => \wp_kses_post( $input['mhmrentiva_offline_accounts'] ?? '' ),
+			'mhmrentiva_rental_deposit_type' => self::validate_enum( (string) ( $input['mhmrentiva_rental_deposit_type'] ?? '' ), array( 'full_payment', 'percentage' ), 'percentage' ),
+			'mhmrentiva_rental_deposit_rate' => self::get_int( $input, 'mhmrentiva_rental_deposit_rate', 10, 1, 100 ),
 		);
 	}
 

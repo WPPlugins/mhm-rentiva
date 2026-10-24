@@ -20,6 +20,7 @@ use MHMRentiva\Admin\Vehicle\Helpers\VehicleFeatureHelper;
 use Exception;
 
 use MHMRentiva\Admin\Core\QueryHelper;
+use MHMRentiva\Frontend\RenderContext;
 
 
 
@@ -292,7 +293,7 @@ final class SearchResults extends AbstractShortcode {
 			'filter_options'  => $filter_options,
 			'pagination'      => $results['pagination'] ?? array(),
 			'sorting_options' => self::get_sorting_options(),
-			'nonce_field'     => wp_nonce_field('mhmrentiva_search_results', 'mhmrentiva_search_results_nonce', true, false),
+			'nonce_field'     => RenderContext::nonce_field('mhmrentiva_search_results', 'mhmrentiva_search_results_nonce'),
 		);
 	}
 
@@ -369,9 +370,12 @@ final class SearchResults extends AbstractShortcode {
 			'mhmRentivaSearchResults',
 			array(
 				'ajax_url'        => admin_url('admin-ajax.php'),
-				'nonce'           => wp_create_nonce('mhmrentiva_search_results'),
+				// '' in an editor preview although the filter is a public read: its
+				// response is cards rendered in a front context, with live
+				// favourite/compare buttons and their real nonces.
+				'nonce'           => \MHMRentiva\Frontend\RenderContext::script_nonce('mhmrentiva_search_results'),
 				'current_url'     => home_url(add_query_arg(null, null)),
-				'search_page_url' => ShortcodeUrlManager::get_page_url('rentiva_search'),
+				'search_page_url' => ShortcodeUrlManager::get_page_url('rentiva_unified_search'),
 				'i18n'            => array(
 					'loading'                => __('Loading...', 'mhm-rentiva'),
 					'no_results'             => __('No vehicles found', 'mhm-rentiva'),
@@ -398,7 +402,7 @@ final class SearchResults extends AbstractShortcode {
 					/* translators: %d: number of vehicles. */
 					'vehicles_found'         => __('%d vehicles found', 'mhm-rentiva'),
 				),
-				'favorite_nonce'  => wp_create_nonce('mhmrentiva_toggle_favorite'),
+				'favorite_nonce'  => \MHMRentiva\Frontend\RenderContext::script_nonce('mhmrentiva_toggle_favorite'),
 				'icons'           => array(
 					'heart' => \MHMRentiva\Helpers\Icons::get('heart'),
 				),
@@ -457,7 +461,7 @@ final class SearchResults extends AbstractShortcode {
 		$return_date = ! empty($params['return_date']) ? $params['return_date'] : ( ! empty($params['end_date']) ? $params['end_date'] : '' );
 
 		if (! empty($pickup_date) && ! empty($return_date)) {
-			$min_days = (int) \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_min_rental_days', 1);
+			$min_days = BookingForm::min_rental_days();
 			$start_ts = strtotime($pickup_date);
 			$end_ts   = strtotime($return_date);
 
@@ -633,6 +637,7 @@ final class SearchResults extends AbstractShortcode {
 		 * Filters rental vehicle query arguments without coupling Lite to an
 		 * optional service implementation.
 		 */
+		$args = \MHMRentiva\Admin\Vehicle\Helpers\VehicleDataHelper::restrict_query_to_service($args, 'rental');
 		$args = apply_filters('mhmrentiva_vehicle_query_args', $args, 'search_results', $params, $atts);
 
 		// Optimization: Inject Availability Filter

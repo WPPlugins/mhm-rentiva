@@ -214,7 +214,9 @@ final class BookingForm extends AbstractShortcode {
 			'ajax_url'           => admin_url('admin-ajax.php'), // ⭐ Changed from ajaxUrl to ajax_url for consistency
 			'ajaxUrl'            => admin_url('admin-ajax.php'), // Keep both for backward compatibility
 			'restUrl'            => rest_url('mhm-rentiva/v1/'),
-			'nonce'              => wp_create_nonce('mhmrentiva_booking_form_nonce'), // Correct nonce
+			// '' in an editor preview: the same action authorizes the price/availability
+			// quotes AND the booking submit, so the quotes are refused there too.
+			'nonce'              => \MHMRentiva\Frontend\RenderContext::script_nonce('mhmrentiva_booking_form_nonce'), // Correct nonce
 			'strings'            => self::get_localized_strings(),
 			'config'             => self::get_js_config(),
 			'datepicker_options' => self::get_datepicker_options(),
@@ -337,8 +339,11 @@ final class BookingForm extends AbstractShortcode {
 	 * independent reads of one setting would be correct today and a silent
 	 * mismatch the first time either moved -- the sentence saying "day" while
 	 * the browser prints 7.
+	 *
+	 * Public because the search surfaces (SearchResults, UnifiedSearch) enforce
+	 * the same minimum and must read it from the same key the Vehicle tab writes.
 	 */
-	private static function min_rental_days(): int
+	public static function min_rental_days(): int
 	{
 		return (int) \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_vehicle_min_rental_days', 1);
 	}
@@ -354,7 +359,14 @@ final class BookingForm extends AbstractShortcode {
 			'currency_symbol'      => CurrencyHelper::get_currency_symbol(),
 			'currency_position'    => CurrencyHelper::get_currency_position(),
 			'locale'               => \MHMRentiva\Admin\Core\LanguageHelper::get_current_js_locale(),
-			'enable_deposit'       => get_option('mhmrentiva_enable_deposit', '1') === '1',
+			// booking-form.js formatMoney() groups with these, so its prices match
+			// the CurrencyHelper::format_price( $x, 0 ) amounts the template prints.
+			'thousand_separator'   => CurrencyHelper::get_thousand_separator(),
+			'decimal_separator'    => CurrencyHelper::get_decimal_separator(),
+			// The deposit summary is driven per vehicle by each price response
+			// ('payment_type' => 'full' when no deposit applies); this flag only
+			// says the summary exists. The option it used to read had no writer.
+			'enable_deposit'       => true,
 			'default_payment'      => get_option('mhmrentiva_default_payment', 'deposit'),
 			'min_days'             => self::min_rental_days(),
 			'max_days'             => self::max_rental_days(),
@@ -577,6 +589,12 @@ final class BookingForm extends AbstractShortcode {
 			return null;
 		}
 
+		// A transfer-only vehicle named in the URL is not preselected; the form
+		// falls back to its (rental-only) vehicle selector.
+		if (! \MHMRentiva\Admin\Vehicle\Helpers\VehicleDataHelper::allows_service($vehicle_id, 'rental')) {
+			return null;
+		}
+
 		// Use standardized VehiclesList data (matches vehicle-card expectation)
 		$atts_placeholder = array_merge($atts, array(
 			'image_size'   => 'large',
@@ -629,6 +647,11 @@ final class BookingForm extends AbstractShortcode {
 				continue;
 			}
 
+			// Rental form: transfer-only vehicles are not offered.
+			if (! \MHMRentiva\Admin\Vehicle\Helpers\VehicleDataHelper::allows_service( (int) $vehicle->ID, 'rental')) {
+				continue;
+			}
+
 			$raw_features   = \MHMRentiva\Admin\Frontend\Shortcodes\VehiclesList::get_limited_features($vehicle->ID, 0);
 			$feature_labels = array_values( array_map( fn( $f ) => (string) ( $f['text'] ?? '' ), $raw_features ) );
 
@@ -659,6 +682,25 @@ final class BookingForm extends AbstractShortcode {
 			);
 		}
 		return $options;
+	}
+
+	/**
+	 * The return time of a rental booked through this form: the pickup time.
+	 *
+	 * The form shows the return time locked to the pickup time and posts a copy
+	 * of it. The copy is not read back, because nothing obliges a request to
+	 * have come from the form. Every endpoint of the form (submission, price
+	 * quote, availability check) takes its return time from here, so the
+	 * interval that is priced, length-checked and blocked is the same one.
+	 *
+	 * Util::rental_days() counts calendar dates and ignores the time of day, so
+	 * this rule is what makes the priced days and the held hours the same here.
+	 * Rentals booked elsewhere (the admin manual booking, an admin edit) may
+	 * keep different times; how those are priced is a separate policy question.
+	 */
+	private static function return_time(string $pickup_time): string
+	{
+		return $pickup_time;
 	}
 
 	/**
@@ -744,6 +786,7 @@ final class BookingForm extends AbstractShortcode {
 						'title'       => $addon->post_title,
 						'price'       => (string) get_post_meta($addon->ID, 'mhmrentiva_addon_price', true),
 						'description' => $addon->post_excerpt,
+						'required'    => (bool) get_post_meta($addon->ID, 'mhmrentiva_addon_required', true),
 					);
 				}
 			}
@@ -889,20 +932,27 @@ final class BookingForm extends AbstractShortcode {
 				return self::failed($error_msg);
 			}
 
+			// A transfer-only vehicle is not offered for rental, whatever id the
+			// browser sends.
+			if (! \MHMRentiva\Admin\Vehicle\Helpers\VehicleDataHelper::allows_service($vehicle_id, 'rental')) {
+				return self::failed(\MHMRentiva\Admin\Booking\Helpers\Util::rental_service_refusal());
+			}
+
 			$pickup_date  = \MHMRentiva\Admin\Core\SecurityHelper::validate_date($req->text('pickup_date'));
 			$dropoff_date = \MHMRentiva\Admin\Core\SecurityHelper::validate_date($req->text('dropoff_date'));
 			$pickup_time  = $req->text('pickup_time');
-			$dropoff_time = $req->text('dropoff_time');
 
 			// Validate pickup time (required)
 			if (empty($pickup_time)) {
 				return self::failed(__('Pickup time is required.', 'mhm-rentiva'));
 			}
 
-			// Ensure dropoff time matches pickup time (security measure)
-			if (empty($dropoff_time)) {
-				$dropoff_time = $pickup_time;
-			}
+			// The form returns the vehicle at the pickup hour, and says so
+			// ("Return time is automatically set to match pickup time."). That
+			// rule used to live in the browser only, so a hand-made request could
+			// return at 09:59 two days after a 10:00 pickup and hold the vehicle
+			// for a day it did not pay for. The posted value is not read.
+			$dropoff_time = self::return_time($pickup_time);
 
 			$guests             = max(1, $req->int('guests', 1));
 			$pickup_location_id = $req->int('pickup_location_id');
@@ -973,11 +1023,19 @@ final class BookingForm extends AbstractShortcode {
 			}
 			$payment_type = $req->text('payment_type', 'deposit');
 
-			// ⭐ SAFETY CHECK: Force Full Payment if Deposit field is removed/empty
-			// This ensures we fallback to full payment instead of 0-deposit (free) booking
-			$deposit_check_value = get_post_meta($vehicle_id, '_mhmrentiva_deposit', true);
-			if (empty($deposit_check_value)) {
+			// No deposit applies to this vehicle (its own rate, else the global
+			// rental setting, is 0 / "Full payment"): charge the whole total
+			// rather than a 0 "deposit".
+			if (\MHMRentiva\Admin\Vehicle\Deposit\DepositCalculator::resolve_rate($vehicle_id) <= 0) {
 				$payment_type = 'full';
+			}
+
+			// Same refusal the price quote makes. Anything else used to be
+			// accepted and stored: DepositCalculator read it as a deposit while
+			// the amount below charged the full total, so the booking carried a
+			// remaining balance the customer had already paid.
+			if (! in_array($payment_type, array( 'deposit', 'full' ), true)) {
+				return self::failed(__('Invalid payment type.', 'mhm-rentiva'));
 			}
 
 			// ⭐ WooCommerce only - payment_method and payment_gateway removed
@@ -989,6 +1047,11 @@ final class BookingForm extends AbstractShortcode {
 			// But since we're using WooCommerce, validation happens on checkout
 
 			$selected_addons = self::accept_submitted_addons($req);
+
+			$required_refusal = \MHMRentiva\Admin\Addons\AddonManager::required_addon_refusal($selected_addons);
+			if (null !== $required_refusal) {
+				return self::failed($required_refusal);
+			}
 
 			// Validation
 			if ($vehicle_id <= 0) {
@@ -1246,6 +1309,13 @@ final class BookingForm extends AbstractShortcode {
 			$vehicle_id   = \MHMRentiva\Admin\Core\SecurityHelper::validate_public_vehicle_id($req->int('vehicle_id'));
 			$pickup_date  = \MHMRentiva\Admin\Core\SecurityHelper::validate_date($req->text('pickup_date'));
 			$dropoff_date = \MHMRentiva\Admin\Core\SecurityHelper::validate_date($req->text('dropoff_date'));
+
+			// Quoting a rental price for a transfer-only vehicle would promise a
+			// booking the submit path refuses.
+			if (! \MHMRentiva\Admin\Vehicle\Helpers\VehicleDataHelper::allows_service($vehicle_id, 'rental')) {
+				return self::failed(\MHMRentiva\Admin\Booking\Helpers\Util::rental_service_refusal());
+			}
+
 			// Same acceptance the submit path uses, and for the same reason: this
 			// endpoint is nopriv, so the ids arrive from whoever chose to send
 			// them. It was the busiest member of the class and the one the sweep
@@ -1262,11 +1332,18 @@ final class BookingForm extends AbstractShortcode {
 				}
 			);
 
+			// A quote without a required service would show a total the submit
+			// path then refuses.
+			$required_refusal = \MHMRentiva\Admin\Addons\AddonManager::required_addon_refusal($addons);
+			if (null !== $required_refusal) {
+				return self::failed($required_refusal);
+			}
+
 			// ❌ Removed redundant manual data validation (already handled by SecurityHelper above)
 
 			// 1. Refine times
 			$pickup_time  = $req->text('pickup_time', '10:00');
-			$dropoff_time = $req->text('dropoff_time', $pickup_time);
+			$dropoff_time = self::return_time($pickup_time);
 
 			// 2. Consistent Timestamp Parsing (Uses WordPress Timezone)
 			$datetime_result = \MHMRentiva\Admin\Booking\Helpers\Util::parse_datetimes($pickup_date, $pickup_time, $dropoff_date, $dropoff_time);
@@ -1406,10 +1483,10 @@ final class BookingForm extends AbstractShortcode {
 			// Payment type (deposit or full)
 			$payment_type = $req->text('payment_type', 'deposit');
 
-			// ⭐ SAFETY CHECK: Force Full Payment if Deposit field is removed/empty
-			// This ensures calculations reflect "No Deposit" as "Full Payment Required"
-			$deposit_check_value = get_post_meta($vehicle_id, '_mhmrentiva_deposit', true);
-			if (empty($deposit_check_value)) {
+			// The deposit rate this vehicle resolves to (its own, else the global
+			// rental setting). 0 means no deposit: the whole total is due.
+			$deposit_rate = \MHMRentiva\Admin\Vehicle\Deposit\DepositCalculator::resolve_rate($vehicle_id);
+			if ($deposit_rate <= 0) {
 				$payment_type = 'full';
 			}
 
@@ -1420,21 +1497,10 @@ final class BookingForm extends AbstractShortcode {
 
 			// ⭐ Calculate deposit based on FINAL total_price (with tax included)
 			// This ensures deposit and remaining amounts are calculated correctly
-			$deposit_value    = get_post_meta($vehicle_id, '_mhmrentiva_deposit', true);
-			$deposit_type     = \MHMRentiva\Admin\Vehicle\Deposit\DepositCalculator::get_deposit_type($deposit_value);
-			$deposit_amount   = 0;
-			$remaining_amount = $total_price;
-
-			if ('deposit' === $payment_type && ! empty($deposit_value)) {
-				if ('percentage' === $deposit_type) {
-					$percentage     = \MHMRentiva\Admin\Vehicle\Deposit\DepositCalculator::extract_percentage($deposit_value);
-					$deposit_amount = ( $total_price * $percentage ) / 100;
-				} elseif ('fixed' === $deposit_type) {
-					$deposit_amount = \MHMRentiva\Admin\Vehicle\Deposit\DepositCalculator::extract_fixed_amount($deposit_value);
-				}
-
+			if ('deposit' === $payment_type) {
+				$deposit_amount   = ( $total_price * $deposit_rate ) / 100;
 				$remaining_amount = max(0, $total_price - $deposit_amount);
-			} elseif ('full' === $payment_type) {
+			} else {
 				$deposit_amount   = $total_price;
 				$remaining_amount = 0;
 			}
@@ -1446,7 +1512,6 @@ final class BookingForm extends AbstractShortcode {
 				'deposit_amount'   => round($deposit_amount, 2),
 				'total_amount'     => round($total_price, 2),
 				'remaining_amount' => round($remaining_amount, 2),
-				'deposit_type'     => $deposit_type,
 			);
 
 			// Currency
@@ -1468,14 +1533,18 @@ final class BookingForm extends AbstractShortcode {
 				'currency'              => $currency,
 				'currency_symbol'       => $currency_symbol,
 				'currency_position'     => $currency_position,
-				'deposit_amount'        => $deposit_result['deposit_amount'] ?? 0,
-				'remaining_amount'      => $deposit_result['remaining_amount'] ?? 0,
+				'deposit_amount'        => $deposit_result['deposit_amount'],
+				'remaining_amount'      => $deposit_result['remaining_amount'],
+				// The payment this quote is for: 'full' when the vehicle takes no
+				// deposit, so the form does not label the whole total a deposit.
+				'payment_type'          => $deposit_result['payment_type'],
 				// ⭐ Vehicle Management Settings information
 				'base_price_multiplier' => $base_price_multiplier,
 				'weekend_multiplier'    => $weekend_multiplier,
 				'tax_enabled'           => $tax_enabled,
 				'tax_inclusive'         => $tax_inclusive,
 				'tax_rate'              => $tax_rate,
+				'tax_rate_display'      => \MHMRentiva\Admin\Core\CurrencyHelper::format_percentage( (float) $tax_rate), // "20%", Turkish "%20".
 				'tax_amount'            => $tax_amount ?? 0,
 				'weekend_extra'         => $weekend_extra_total,
 				'is_weekend'            => $day_of_week >= 6,
@@ -1602,7 +1671,7 @@ final class BookingForm extends AbstractShortcode {
 			$pickup_time = $req->text('pickup_time');
 			// Check field names from JavaScript (dropoff_date or return_date)
 			$dropoff_date = \MHMRentiva\Admin\Core\SecurityHelper::validate_date($req->text('dropoff_date', $req->text('return_date')));
-			$dropoff_time = $req->text('dropoff_time', $req->text('return_time'));
+			$dropoff_time = self::return_time($pickup_time);
 
 			// Defence in depth rather than a live branch: both validators above
 			// throw on anything falsy, so this cannot currently fire. It stays

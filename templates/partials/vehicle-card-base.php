@@ -71,6 +71,12 @@ $is_featured   = $vehicle['is_featured'] ?? false;
 $is_favorite   = $vehicle['is_favorite'] ?? false;
 $features      = $vehicle['features'] ?? array();
 
+// A transfer-only vehicle is not offered for rental: its card (favourites,
+// single-card widget) carries no rental booking button.
+if ($show_booking && (int) $vehicle_id > 0 && ! \MHMRentiva\Admin\Vehicle\Helpers\VehicleDataHelper::allows_service( (int) $vehicle_id, 'rental')) {
+	$show_booking = false;
+}
+
 // Partition the card items (see $show_specs / $show_features above). Items with
 // no type fall back to the chip list, which is how they rendered before.
 $spec_items = array();
@@ -113,8 +119,15 @@ if (is_array($brand_raw)) {
 }
 $location_name = (string) ( $vehicle['location_name'] ?? '' );
 
+// A sample card in the favourites preview (MyFavorites sets `preview_neutral`)
+// must not reveal the editing user's own lists: it shows the state the
+// "My favourites" page always shows -- favourite, not compared.
+$preview_neutral = ! empty($vehicle['preview_neutral']);
+
 // Check Favorites Service
-if (class_exists('\MHMRentiva\Admin\Services\FavoritesService')) {
+if ($preview_neutral) {
+	$is_favorite = true;
+} elseif (class_exists('\MHMRentiva\Admin\Services\FavoritesService')) {
 	$current_user_id = get_current_user_id();
 	if ($current_user_id) {
 		$is_favorite = \MHMRentiva\Admin\Services\FavoritesService::is_favorite($current_user_id, $vehicle_id);
@@ -123,7 +136,7 @@ if (class_exists('\MHMRentiva\Admin\Services\FavoritesService')) {
 
 // Check Compare Service
 $is_in_compare = false;
-if (class_exists('\MHMRentiva\Admin\Services\CompareService')) {
+if (! $preview_neutral && class_exists('\MHMRentiva\Admin\Services\CompareService')) {
 	$is_in_compare = \MHMRentiva\Admin\Services\CompareService::is_in_compare($vehicle_id);
 }
 

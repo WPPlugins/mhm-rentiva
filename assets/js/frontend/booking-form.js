@@ -36,6 +36,10 @@
             // Enable button at form start (terms checkbox will control it)
             this.submitBtn.prop('disabled', false);
 
+            // Set by checkAvailability() when the vehicle is taken or the check
+            // failed; nothing else may re-enable submit while it is set.
+            this.availabilityBlocked = false;
+
             // Deposit system elements
             this.paymentTypeRadios = this.form.find('input[name="payment_type"]');
             this.paymentMethodRadios = this.form.find('input[name="payment_method"]');
@@ -87,7 +91,6 @@
             this.setupDateValidation();
             this.setupVehicleSelection();
             this.setupFormValidation();
-            this.setupDepositSystem();
             this.initializeDefaults();
         }
 
@@ -139,7 +142,6 @@
                 if (this.validateRentalLimits()) {
                     this.autoCheckAvailability();
                     this.autoCalculatePrice();
-                    this.updateDepositDisplay();
                 }
             });
 
@@ -148,10 +150,9 @@
                 this.autoCalculatePrice();
             });
 
-            // Update price calculation and deposit fields on payment type change
+            // Update price calculation on payment type change
             this.form.on('change', 'input[name="payment_type"]', () => {
                 this.autoCalculatePrice();
-                this.updateDepositDisplay();
             });
 
             // Automatically update dropoff time when pickup time changes
@@ -186,11 +187,6 @@
                 this.fetchAndApplyBlockedDates( selectedVehicleId );
             });
 
-            // Deposit system events
-            this.paymentTypeRadios.on('change', () => {
-                this.updateDepositDisplay();
-            });
-
             this.paymentMethodRadios.on('change', () => {
                 this.updatePaymentMethodDisplay();
             });
@@ -221,7 +217,7 @@
             const termsCheckbox = this.container.find('.rv-terms-checkbox-input');
             if (termsCheckbox.length) {
                 const isChecked = termsCheckbox.is(':checked');
-                this.submitBtn.prop('disabled', !isChecked);
+                this.submitBtn.prop('disabled', !isChecked || !!this.availabilityBlocked);
             }
         }
 
@@ -369,13 +365,6 @@
             // Note: Submit validation is handled in submitForm
         }
 
-        setupDepositSystem() {
-            if (!window.mhmRentivaBookingForm?.enable_deposit) return;
-
-            this.updateDepositDisplay();
-            this.updatePaymentMethodDisplay();
-        }
-
         initializeDatePickers() {
             if (window.mhmRentivaBookingForm && window.mhmRentivaBookingForm.datepicker_options) {
                 const self = this;
@@ -472,7 +461,6 @@
                 if (this.validateRentalLimits()) {
                     this.autoCheckAvailability();
                     this.autoCalculatePrice();
-                    this.updateDepositDisplay();
                 }
             }
         }
@@ -658,7 +646,9 @@
 
                     if (response.success) {
                         this.updatePriceDisplay(response.data);
-                        this.submitBtn.prop('disabled', false);
+                        // The availability check runs alongside this request; a
+                        // price answer must not undo its "unavailable".
+                        this.submitBtn.prop('disabled', !!this.availabilityBlocked);
                     } else {
                         this.showError(response.data?.message || this.getMessage('error'));
                     }
@@ -739,7 +729,9 @@
                 payment_type: this.form.find('input[name="payment_type"]:checked').val() || this.form.find('input[name="payment_type"][type="hidden"]').val() || 'deposit',
                 payment_method: this.form.find('input[name="payment_method"]:checked').val(),
                 payment_gateway: this.form.find('input[name="payment_gateway"]:checked').val(),
-                redirect_url: this.container.attr('data-redirect-url')
+                redirect_url: this.container.attr('data-redirect-url'),
+                // Prefilled pickup location (hidden input rendered by booking-form.php); 0 when absent, as the server's int read.
+                pickup_location_id: parseInt(this.container.find('input[name="pickup_location_id"]').val(), 10) || 0
             };
 
             // Post-process dates to ISO format for server compatibility
@@ -799,7 +791,7 @@
         }
 
         updatePriceDisplay(data) {
-            const currencySymbol = data.currency_symbol || window.mhmRentivaBookingForm?.currency_symbol;
+            const currencySymbol = data.currency_symbol || this.getConfig('currency_symbol');
 
             this.priceElements.dailyPrice.text(this.formatMoney(data.vehicle_price, currencySymbol));
 
@@ -820,10 +812,13 @@
                 const taxRate = data.tax_rate || 0;
                 const taxLabel = window.mhmRentivaBookingForm?.strings?.tax || this.getMessage('tax');
                 const taxIncludedLabel = window.mhmRentivaBookingForm?.strings?.tax_included || this.getMessage('tax_included');
+                // The server writes the rate as the site's language does
+                // ("20%", Turkish "%20"); the bare number is only a fallback.
+                const taxRateText = data.tax_rate_display || (taxRate + '%');
                 const taxLabelText = taxRate > 0
                     ? (data.tax_inclusive
-                        ? taxIncludedLabel + ' (' + taxRate + '%):'
-                        : taxLabel + ' (' + taxRate + '%):')
+                        ? taxIncludedLabel + ' (' + taxRateText + '):'
+                        : taxLabel + ' (' + taxRateText + '):')
                     : taxLabel + ':';
                 this.priceElements.taxLabel.text(taxLabelText);
                 this.priceElements.taxAmount.text(this.formatMoney(data.tax_amount, currencySymbol));
@@ -852,11 +847,12 @@
             const paymentTypeHidden = this.form.find('input[name="payment_type"][type="hidden"]').val();
             const paymentType = paymentTypeRadio || paymentTypeHidden || 'deposit';
 
-            const depositEnabled = window.mhmRentivaBookingForm?.enable_deposit !== false &&
-                window.mhmRentivaBookingForm?.enable_deposit !== '0' &&
-                window.mhmRentivaBookingForm?.enable_deposit !== 0;
+            // The quote says 'full' when no deposit applies to this vehicle (its
+            // rate, else the global setting, is 0): the whole total is charged,
+            // so there is no deposit to show.
+            const depositApplies = data.payment_type !== 'full';
 
-            if (depositEnabled && (paymentType === 'deposit' || data.deposit_amount !== undefined) &&
+            if (depositApplies && (paymentType === 'deposit' || data.deposit_amount !== undefined) &&
                 data.deposit_amount !== undefined && data.deposit_amount > 0) {
                 this.priceElements.depositAmount.text(this.formatMoney(data.deposit_amount, currencySymbol));
                 this.container.find('.rv-deposit-summary').removeClass('rv-hidden');
@@ -872,26 +868,6 @@
                 this.container.find('.rv-remaining-summary').addClass('rv-hidden');
             }
         }
-
-        updateDepositDisplay() {
-            if (!window.mhmRentivaBookingForm?.enable_deposit) return;
-
-            const paymentType = this.form.find('input[name="payment_type"]:checked').val();
-            const formData = this.getFormData();
-
-            if (!formData.vehicle_id || !formData.pickup_date || !formData.dropoff_date) {
-                this.container.find('.rv-deposit-summary, .rv-remaining-summary').addClass('rv-hidden');
-                return;
-            }
-
-            const days = this.calculateDays(formData.pickup_date, formData.dropoff_date);
-
-            if (days <= 0) {
-                this.container.find('.rv-deposit-summary, .rv-remaining-summary').addClass('rv-hidden');
-                return;
-            }
-        }
-
 
         // The form's "Default Days", clamped into the rental limits
         // validateRentalLimits() enforces, so the return date the form fills in
@@ -972,27 +948,6 @@
             }
         }
 
-        updateDepositInfo(data) {
-            const currencySymbol = window.mhmRentivaBookingForm?.currency_symbol;
-            const paymentType = this.form.find('input[name="payment_type"]:checked').val();
-
-            if (paymentType === 'deposit' && data.deposit_amount > 0) {
-                this.priceElements.depositAmount.text(this.formatMoney(data.deposit_amount, currencySymbol));
-                this.priceElements.remainingAmount.text(this.formatMoney(data.remaining_amount, currencySymbol));
-
-                if (data.remaining_amount > 0) {
-                    this.container.find('.rv-remaining-summary').removeClass('rv-hidden');
-                } else {
-                    this.container.find('.rv-remaining-summary').addClass('rv-hidden');
-                }
-
-                this.container.find('.rv-deposit-summary').removeClass('rv-hidden');
-            } else {
-                this.container.find('.rv-deposit-summary').addClass('rv-hidden');
-                this.container.find('.rv-remaining-summary').addClass('rv-hidden');
-            }
-        }
-
         updatePaymentMethodDisplay() {
             const paymentMethod = this.form.find('input[name="payment_method"]:checked').val();
 
@@ -1057,23 +1012,8 @@
                 }
             }
 
-            if (window.mhmRentivaBookingForm?.enable_deposit) {
-                if (!this.form.find('input[name="payment_type"]:checked').length) {
-                    this.showError(this.getMessage('selectPaymentType'));
-                    isValid = false;
-                }
-
-                if (!this.form.find('input[name="payment_method"]:checked').length) {
-                    this.showError(this.getMessage('selectPaymentMethod'));
-                    isValid = false;
-                }
-
-                const paymentMethod = this.form.find('input[name="payment_method"]:checked').val();
-                if (paymentMethod === 'online' && !this.form.find('input[name="payment_gateway"]:checked').length) {
-                    this.showError(this.getMessage('select_payment_gateway'));
-                    isValid = false;
-                }
-            }
+            // The form posts one hidden payment_type and renders no payment
+            // type / method / gateway radios, so there is nothing to require here.
 
             const termsCheckbox = this.container.find('.rv-terms-checkbox-input');
             if (termsCheckbox.length) {
@@ -1202,11 +1142,19 @@
                 nonce: window.mhmRentivaBookingForm?.nonce || ''
             };
 
+            // Only the newest check may speak: dates can change while an older
+            // request is still in flight, and its late answer must not overwrite
+            // the newer one (in either direction).
+            const requestSeq = this.availabilitySeq = (this.availabilitySeq || 0) + 1;
+
             $.ajax({
                 url: window.mhmRentivaBookingForm?.ajaxUrl || '',
                 type: 'POST',
                 data: ajaxData,
                 success: (response) => {
+                    if (requestSeq !== this.availabilitySeq) {
+                        return;
+                    }
                     availabilityStatus.removeClass('hidden'); // Show in all cases
 
                     if (response.success) {
@@ -1220,6 +1168,7 @@
                                 `);
 
                         // ✅ Vehicle available - enable button
+                        this.availabilityBlocked = false;
                         this.submitBtn.prop('disabled', false);
                     } else {
                         // Not available
@@ -1235,7 +1184,7 @@
                                     `;
 
                             response.data.alternatives.slice(0, 2).forEach(vehicle => {
-                                const currencySymbol = this.escapeHtml(window.mhmRentivaBookingForm?.currency_symbol || '');
+                                const currencySymbol = this.escapeHtml(this.getConfig('currency_symbol') || '');
                                 const priceLabel = this.escapeHtml(this.getMessage('daily_price') || 'Daily Price');
                                 const compactPrice = vehicle.price_per_day !== undefined
                                     ? this.formatMoney(vehicle.price_per_day, currencySymbol)
@@ -1291,8 +1240,17 @@
                                     </div>
                                 `);
 
-                        // ❌ Vehicle not available - disable button
-                        this.submitBtn.prop('disabled', true);
+                        // ❌ Block submit only when the server said the vehicle is
+                        // taken. A refusal without one of these codes is a check
+                        // that could not run (rate limit, nonce, bad input): show
+                        // it, but do not lock a sale for dates that may be free --
+                        // checkout re-checks under a lock anyway.
+                        const takenCodes = ['unavailable', 'unavailable_with_alternatives', 'vehicle_unavailable', 'vehicle_not_found', 'service_unavailable'];
+                        this.availabilityBlocked = takenCodes.includes(response.data?.code);
+                        this.submitBtn.prop('disabled', this.availabilityBlocked);
+                        if (!this.availabilityBlocked) {
+                            this.updateButtonState();
+                        }
 
                         // Alternative vehicle selection buttons
                         availabilityStatus.find('.rv-select-alternative-btn').on('click', (e) => {
@@ -1308,6 +1266,9 @@
                     }
                 },
                 error: (xhr, status, error) => {
+                    if (requestSeq !== this.availabilitySeq) {
+                        return;
+                    }
                     console.error('🔍 AJAX Error:', { xhr, status, error });
                     console.error('🔍 Response Text:', xhr.responseText);
                     // Error state - Modern error card
@@ -1321,8 +1282,12 @@
                                 </div>
                             `);
 
-                    // ❌ Availability check failed - disable button
-                    this.submitBtn.prop('disabled', true);
+                    // The check did not answer: say so, and lift any lock an
+                    // earlier "taken" left behind -- nothing else will. The terms
+                    // checkbox still applies; checkout re-checks under a lock.
+                    this.availabilityBlocked = false;
+                    this.submitBtn.prop('disabled', false);
+                    this.updateButtonState();
                 }
             });
         }
@@ -1423,7 +1388,7 @@
                 this.submitBtn.find('.rv-btn-loading').removeClass('rv-hidden');
             } else {
                 this.loadingEl.addClass('rv-hidden').addClass('rv-hidden');
-                this.submitBtn.prop('disabled', false);
+                this.submitBtn.prop('disabled', !!this.availabilityBlocked);
                 this.submitBtn.find('.rv-btn-loading').addClass('rv-hidden');
             }
         }
@@ -1441,28 +1406,61 @@
             else this.showSuccess(message);
         }
 
+        // A value BookingForm::get_js_config() localizes under `config`. The
+        // top-level read is a fallback for an older localized shape only.
+        getConfig(key) {
+            const data = window.mhmRentivaBookingForm || {};
+            if (data.config && data.config[key] !== undefined) {
+                return data.config[key];
+            }
+            return data[key];
+        }
+
+        // Whole units, like the form's PHP CurrencyHelper::format_price( $x, 0 ),
+        // grouped with WooCommerce's thousand separator. Without one, the
+        // site's JS locale groups instead.
         formatPrice(price) {
-            return new Intl.NumberFormat(window.mhmRentivaBookingForm?.locale || 'en-US', {
+            const value = Number(price || 0);
+            const sign = value < 0 ? '-' : '';
+
+            return sign + this.formatAmount(Math.abs(value));
+        }
+
+        // A non-negative amount in whole units. Rounds half away from zero, like
+        // PHP's number_format(), and never falls into exponent notation.
+        formatAmount(amount) {
+            const whole = Math.round(amount).toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 0 });
+            const thousandSep = this.getConfig('thousand_separator');
+            if (typeof thousandSep === 'string') {
+                // A function, not a string: the separator comes from a free WC
+                // text field and must not be read as a replacement pattern.
+                return whole.replace(/\B(?=(\d{3})+(?!\d))/g, () => thousandSep);
+            }
+
+            return new Intl.NumberFormat(this.getConfig('locale') || 'en-US', {
                 minimumFractionDigits: 0,
                 maximumFractionDigits: 0
-            }).format(Number(price || 0));
+            }).format(Math.round(amount));
         }
 
         formatMoney(price, symbolOverride = null) {
-            const amount = this.formatPrice(price);
-            const symbol = symbolOverride || window.mhmRentivaBookingForm?.currency_symbol || '';
-            const position = window.mhmRentivaBookingForm?.currency_position || 'right_space';
+            const value = Number(price || 0);
+            // wc_price() puts the minus sign before the symbol.
+            const sign = value < 0 ? '-' : '';
+            const amount = this.formatAmount(Math.abs(value));
+            const symbol = symbolOverride || this.getConfig('currency_symbol') || '';
+            const position = this.getConfig('currency_position') || 'right_space';
 
             switch (position) {
                 case 'left':
-                    return `${symbol}${amount}`;
+                    return `${sign}${symbol}${amount}`;
                 case 'left_space':
-                    return `${symbol} ${amount}`;
+                    return `${sign}${symbol} ${amount}`;
                 case 'right':
-                    return `${amount}${symbol}`;
+                    return `${sign}${amount}${symbol}`;
                 case 'right_space':
                 default:
-                    return `${amount} ${symbol}`;
+                    return `${sign}${amount} ${symbol}`;
             }
         }
 

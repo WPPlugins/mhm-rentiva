@@ -33,6 +33,31 @@ final class VehicleComparison extends AbstractShortcode {
 
 	public const SHORTCODE = 'rentiva_vehicle_comparison';
 
+	/**
+	 * Rows a site compares until the admin saves a selection of their own (also what the Display
+	 * tab's reset writes). Every key is Active on a default install.
+	 */
+	public const DEFAULT_FIELDS = array(
+		'details' => array( 'price_per_day', 'brand', 'model', 'fuel_type', 'transmission', 'seats', 'year' ),
+	);
+
+	/**
+	 * The comparison selection in effect: the saved one, or DEFAULT_FIELDS when the site has
+	 * never saved one. A saved empty selection stays empty (the admin chose to compare nothing).
+	 * The frontend table and the admin screen both read this, so they cannot disagree.
+	 *
+	 * @return array<string,mixed> category => key list
+	 */
+	public static function selected_fields_map(): array
+	{
+		$settings = (array) get_option('mhmrentiva_settings', array());
+		if (! array_key_exists('comparison_fields', $settings)) {
+			return self::DEFAULT_FIELDS;
+		}
+
+		return is_array($settings['comparison_fields']) ? $settings['comparison_fields'] : array();
+	}
+
 	public static function register(): void
 	{
 		parent::register();
@@ -102,7 +127,7 @@ final class VehicleComparison extends AbstractShortcode {
 		return array(
 			'ajax_url'                   => admin_url('admin-ajax.php'),
 			'nonce'                      => wp_create_nonce('mhmrentiva_vehicle_comparison_nonce'),
-			'toggle_nonce'               => wp_create_nonce('mhmrentiva_toggle_compare'),
+			'toggle_nonce'               => \MHMRentiva\Frontend\RenderContext::script_nonce('mhmrentiva_toggle_compare'),
 			'loading'                    => __('Loading...', 'mhm-rentiva'),
 			'error'                      => __('An error occurred', 'mhm-rentiva'),
 			'vehicleAdded'               => __('Vehicle added to comparison', 'mhm-rentiva'),
@@ -125,8 +150,16 @@ final class VehicleComparison extends AbstractShortcode {
 		$vehicle_ids  = self::parse_vehicle_ids($atts['vehicle_ids'] ?? '');
 		$max_vehicles = intval($atts['max_vehicles'] ?? 3);
 
+		// An editor preview without explicit vehicle_ids shows sample vehicles,
+		// never the editing user's own comparison list (spec 3B-2a §2.1). Explicit
+		// ids are the editor's choice: those vehicles, no badge.
+		$sample = empty($vehicle_ids) && \MHMRentiva\Frontend\RenderContext::current()->allows_sample();
+		if ($sample) {
+			$vehicle_ids = \MHMRentiva\Frontend\PreviewSamples::vehicle_ids(3);
+		}
+
 		// Canonical Source of Truth: Get from CompareService if shortcode IDs are empty
-		if (empty($vehicle_ids) && class_exists('\MHMRentiva\Admin\Services\CompareService')) {
+		if (! $sample && empty($vehicle_ids) && class_exists('\MHMRentiva\Admin\Services\CompareService')) {
 			$vehicle_ids = \MHMRentiva\Admin\Services\CompareService::get_list();
 		}
 
@@ -139,7 +172,7 @@ final class VehicleComparison extends AbstractShortcode {
 		$features     = self::get_comparison_features($vehicles);
 		$all_vehicles = array();
 
-		return array(
+		$data = array(
 			'atts'         => $atts,
 			'vehicles'     => $vehicles,
 			'features'     => $features,
@@ -148,6 +181,13 @@ final class VehicleComparison extends AbstractShortcode {
 			'has_vehicles' => count($vehicles) >= 2, // At least 2 vehicles needed for comparison UX
 			'can_add_more' => count($vehicles) < $max_vehicles,
 		);
+
+		// Too few sample vehicles: the template's own empty state, without a badge.
+		if ($sample && $data['has_vehicles']) {
+			$data[ self::PREVIEW_BADGE_KEY ] = __('Preview: sample data. Logged-in customers see their own records.', 'mhm-rentiva');
+		}
+
+		return $data;
 	}
 	// ...
 	// ...
@@ -190,11 +230,9 @@ final class VehicleComparison extends AbstractShortcode {
 	 */
 	private static function get_dynamic_features(array $vehicles = array()): array
 	{
-		// Get selected fields from settings
-		$settings            = get_option('mhmrentiva_settings', array());
-		$selected_fields_map = $settings['comparison_fields'] ?? array();
+		$selected_fields_map = self::selected_fields_map();
 
-		// If no selection is made in the settings, return empty flat array
+		// The admin saved an empty selection: nothing compares.
 		if (empty($selected_fields_map)) {
 			return array();
 		}
@@ -396,9 +434,8 @@ final class VehicleComparison extends AbstractShortcode {
 			),
 		);
 
-		// Dynamically fetch ALL admin-selected comparison fields
-		$settings            = get_option('mhmrentiva_settings', array());
-		$selected_fields_map = $settings['comparison_fields'] ?? array();
+		// The comparison selection in effect (saved, or the defaults on an unconfigured site).
+		$selected_fields_map = self::selected_fields_map();
 
 		// Flatten selected keys, dropping Passive fields so the per-vehicle value map matches the
 		// gated comparison rows (get_dynamic_features()).
@@ -423,11 +460,24 @@ final class VehicleComparison extends AbstractShortcode {
 			$meta_key = '_mhmrentiva_' . $key;
 			$value    = get_post_meta($post->ID, $meta_key, true);
 
+			// The deposit row shows the rate charged: the vehicle's own, else
+			// the global rental setting ('' = full payment).
+			if ('deposit' === $key) {
+				$value = \MHMRentiva\Admin\Vehicle\Deposit\DepositCalculator::get_vehicle_deposit_value($post->ID);
+			}
+
 			// 2. If empty or not found as direct meta, check Features/Equipment arrays
 			if (empty($value) || $value === false) {
 				if (in_array($key, $features_array, true) || in_array($key, $equipment_array, true)) {
 					$value = true; // Found in category array
 				}
+			}
+
+			// Coded values print as their labels, the way the vehicle page shows them.
+			if ('fuel_type' === $key && is_string($value) && '' !== $value) {
+				$value = \MHMRentiva\Admin\Vehicle\Helpers\VehicleDataHelper::get_fuel_type_label($value);
+			} elseif ('transmission' === $key && is_string($value) && '' !== $value) {
+				$value = \MHMRentiva\Admin\Vehicle\Helpers\VehicleDataHelper::get_transmission_label($value);
 			}
 
 			$data['features'][ $key ] = self::normalize_value($value);
