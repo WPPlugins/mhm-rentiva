@@ -1,0 +1,611 @@
+/**
+ * Rentiva front-end standard -- the booking form (`[rentiva_booking_form]`).
+ *
+ * Markup: templates/shortcodes/booking-form.php and
+ * templates/partials/selected-vehicle-summary.php. Values: heading, journey steps, then
+ * the form and a sticky summary side by side; on a phone the summary is a
+ * bottom band (total, deposit, submit) that opens to the full breakdown.
+ * The option cards, steppers and steps are rvs-forms.css; the breakdown is
+ * rvs-breakdown.css. Selectors are scoped to `.rvs-shell`; colours come from
+ * rvs-tokens.css.
+ *
+ * Also the checkout and thank-you journey (CheckoutJourney,
+ * templates/partials/rvs/journey-summary.php): the compact step bar and the
+ * booking summary above WooCommerce's own checkout and order details.
+ *
+ * The jQuery UI datepicker popup's rvs skin (`rvs-shell rvs-dp`) is
+ * rvs-datepicker.css, shared with the search strip and the vehicle page.
+ */
+
+/* Page ---------------------------------------------------------------------- */
+
+.rvs-shell .rvs-booking {
+	display: flex;
+	flex-direction: column;
+	gap: var(--rvs-s6);
+	padding-block: var(--rvs-s6) var(--rvs-s12);
+}
+
+.rvs-shell .rvs-booking__head {
+	display: flex;
+	flex-direction: column;
+	gap: var(--rvs-s4);
+}
+
+.rvs-shell .rvs-booking__title {
+	font-size: 42px;
+}
+
+.rvs-shell .rvs-booking__form {
+	margin: 0;
+}
+
+.rvs-shell .rvs-booking__layout {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: var(--rvs-s12);
+}
+
+.rvs-shell .rvs-booking__main {
+	display: flex;
+	flex: 999 1 560px;
+	flex-direction: column;
+	gap: var(--rvs-s6);
+	min-width: 0;
+}
+
+/* Sections ------------------------------------------------------------------ */
+
+.rvs-shell .rvs-booking__section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--rvs-s3);
+	margin: 0;
+}
+
+.rvs-shell .rvs-booking__section-title {
+	font-size: 28px;
+}
+
+.rvs-shell .rvs-booking__window {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--rvs-s3) var(--rvs-s4);
+}
+
+.rvs-shell .rvs-booking__date {
+	cursor: pointer;
+}
+
+/* The return time follows the pickup time: shown, not chosen. */
+.rvs-shell .rvs-booking__time--locked,
+.rvs-shell .rvs-booking__time--locked:disabled {
+	background: var(--rvs-n-200);
+	color: var(--rvs-muted);
+	opacity: 1;
+	cursor: default;
+}
+
+.rvs-shell .rvs-booking__options {
+	display: flex;
+	flex-direction: column;
+	gap: var(--rvs-s2);
+}
+
+/* Availability and messages. booking-form.js sets data-state="ok|error|busy". */
+.rvs-shell .rvs-booking__availability,
+.rvs-shell .rvs-booking__messages {
+	padding: 12px var(--rvs-s3);
+	border-radius: var(--rvs-r);
+	background: var(--rvs-n-200);
+	color: var(--rvs-text);
+	font-size: 14px;
+}
+
+.rvs-shell .rvs-booking__availability[data-state="ok"] {
+	background: var(--rvs-accent-100);
+	color: var(--rvs-accent-text-hover);
+}
+
+.rvs-shell .rvs-booking__availability[data-state="error"],
+.rvs-shell .rvs-booking__messages[data-state="error"] {
+	background: var(--rvs-alert-100);
+	color: var(--rvs-alert);
+}
+
+.rvs-shell .rvs-booking__status-text {
+	margin: 0;
+}
+
+/* Rental agreement: the text scrolls in its box, the consent sits under it. */
+.rvs-shell .rvs-agreement__text {
+	max-height: 240px;
+	overflow-y: auto;
+	padding: 14px 16px;
+	border: 1px solid var(--rvs-line);
+	border-radius: var(--rvs-r);
+	background: var(--rvs-surface);
+	font-size: 14px;
+	line-height: 1.6;
+}
+
+.rvs-shell .rvs-agreement__text:focus-visible {
+	outline: 3px solid var(--rvs-accent-text);
+	outline-offset: 2px;
+}
+
+.rvs-shell .rvs-agreement__text h3,
+.rvs-shell .rvs-agreement__text h4,
+.rvs-shell .rvs-agreement__text h5 {
+	margin: 14px 0 4px;
+	font-size: 14px;
+	font-weight: 600;
+	line-height: 1.4;
+	letter-spacing: normal;
+	text-transform: none;
+}
+
+.rvs-shell .rvs-agreement__text > :first-child {
+	margin-top: 0;
+}
+
+.rvs-shell .rvs-agreement__text p,
+.rvs-shell .rvs-agreement__text ul {
+	margin: 0 0 8px;
+}
+
+.rvs-shell .rvs-agreement__text ul {
+	padding-left: 20px;
+}
+
+.rvs-shell .rvs-agreement__text hr {
+	margin: 10px 0;
+	border: 0;
+	border-top: 1px solid var(--rvs-line);
+}
+
+.rvs-shell .rvs-agreement__consent {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	min-height: 44px;
+	font-size: 15px;
+	cursor: pointer;
+}
+
+.rvs-shell .rvs-agreement__consent input {
+	flex: none;
+	width: 20px;
+	height: 20px;
+	margin: 2px 0 0;
+	accent-color: var(--rvs-accent-strong);
+}
+
+.rvs-shell .rvs-agreement__error {
+	margin: 0;
+	color: var(--rvs-alert);
+	font-size: 13px;
+}
+
+/* Suggested vehicles under an "unavailable" answer: rvs cards, two a row. */
+.rvs-shell .rvs-booking__alternatives {
+	display: flex;
+	flex-direction: column;
+	gap: var(--rvs-s3);
+	margin-top: var(--rvs-s3);
+	color: var(--rvs-text);
+}
+
+.rvs-shell .rvs-booking__alternatives-title {
+	margin: 0;
+	font-weight: 600;
+}
+
+.rvs-shell .rvs-booking__availability[hidden],
+.rvs-shell .rvs-booking__messages[hidden] {
+	display: none;
+}
+
+/* Summary ------------------------------------------------------------------- */
+
+.rvs-shell .rvs-booking__aside {
+	position: sticky;
+	top: var(--rvs-s4);
+	display: flex;
+	flex: 1 1 340px;
+	flex-direction: column;
+	max-width: 380px;
+	overflow: hidden;
+	border-radius: var(--rvs-booking-radius);
+	background: var(--rvs-booking-bg);
+	box-shadow: var(--rvs-booking-shadow);
+}
+
+.rvs-shell .rvs-booking__summary {
+	display: flex;
+	flex-direction: column;
+	gap: var(--rvs-s2);
+}
+
+/* New dates were picked and their quote is on its way: the figures still on
+   screen are the old window's, and look it (booking-form.js showLoading). */
+.rvs-shell .rvs-booking__summary[aria-busy="true"] {
+	opacity: 0.55;
+	transition: opacity 0.15s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.rvs-shell .rvs-booking__summary[aria-busy="true"] {
+		transition: none;
+	}
+}
+
+.rvs-shell .rvs-booking__vehicle {
+	display: flex;
+	flex-direction: column;
+	gap: var(--rvs-s1);
+}
+
+.rvs-shell .rvs-booking__vehicle[hidden] {
+	display: none;
+}
+
+.rvs-shell .rvs-booking__media {
+	aspect-ratio: 3 / 2;
+	overflow: hidden;
+	background: var(--rvs-surface);
+}
+
+.rvs-shell .rvs-booking__img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.rvs-shell .rvs-booking__img[hidden] {
+	display: none;
+}
+
+.rvs-shell .rvs-booking__vehicle-title,
+.rvs-shell .rvs-booking__specs,
+.rvs-shell .rvs-booking__when,
+.rvs-shell .rvs-booking__breakdown {
+	margin-inline: var(--rvs-s4);
+}
+
+.rvs-shell .rvs-booking__vehicle-title {
+	margin-top: var(--rvs-s3);
+	font-size: 20px;
+}
+
+.rvs-shell .rvs-booking__specs[hidden] {
+	display: none;
+}
+
+.rvs-shell .rvs-booking__specs,
+.rvs-shell .rvs-booking__when {
+	color: var(--rvs-muted);
+	font-size: 14px;
+}
+
+.rvs-shell .rvs-booking__when {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+/* The car's own pickup point, laid out like the card, results and vehicle
+   page lines: icon and text centred on one row. It sits inside
+   .rvs-booking__when, which already has the summary's side margin, so it adds
+   none of its own (its box lines up with the date line and "Change") and
+   keeps a gap above the dates. */
+.rvs-shell .rvs-booking__where {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: var(--rvs-s3) 0 var(--rvs-s2);
+	padding: 6px 10px;
+	border-radius: var(--rvs-r);
+	background: var(--rvs-accent-100);
+	font-size: 14px;
+}
+
+.rvs-shell .rvs-booking__where[hidden] {
+	display: none;
+}
+
+.rvs-shell .rvs-booking__where svg {
+	flex: none;
+}
+
+.rvs-shell .rvs-booking__summary > .rvs-booking__when:first-child {
+	margin-top: var(--rvs-s4);
+}
+
+.rvs-shell .rvs-booking__dates:empty {
+	display: none;
+}
+
+.rvs-shell .rvs-booking__change {
+	align-self: flex-start;
+	display: inline-flex;
+	align-items: center;
+	min-height: 44px;
+	font-size: 14px;
+}
+
+.rvs-shell .rvs-booking__change[hidden] {
+	display: none;
+}
+
+.rvs-shell .rvs-booking__breakdown {
+	padding-top: var(--rvs-s3);
+	border-top: 1px solid var(--rvs-line);
+}
+
+.rvs-shell .rvs-booking__daily {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--rvs-s3);
+	font-size: 14px;
+	font-variant-numeric: tabular-nums;
+}
+
+/* The band: on a wide screen only the submit button shows. */
+.rvs-shell .rvs-booking__bar {
+	display: flex;
+	flex-direction: column;
+	gap: var(--rvs-s2);
+	padding: var(--rvs-s4);
+}
+
+.rvs-shell .rvs-booking__toggle {
+	display: none;
+}
+
+.rvs-shell .rvs-booking__submit {
+	width: 100%;
+	min-height: 52px;
+	font-size: 16px;
+}
+
+/* One class deeper than .rvs-btn--primary, so the Elementor colours win in order. */
+.rvs-shell .rvs-booking .rvs-booking__submit {
+	background: var(--rvs-booking-cta);
+}
+
+.rvs-shell .rvs-booking .rvs-booking__submit:hover:not(:disabled) {
+	background: var(--rvs-booking-cta-hover);
+	box-shadow: var(--rvs-hover-shadow);
+}
+
+.rvs-shell .rvs-booking__submit:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+/* enable_deposit="0": the form never names a deposit, in the band either. */
+.rvs-shell .rvs-booking[data-rvs-deposit="0"] [data-rvs-bar-deposit] {
+	display: none;
+}
+
+/* Phone: the summary becomes a bottom band ---------------------------------- */
+
+@media (max-width: 768px) {
+	.rvs-shell .rvs-booking {
+		gap: var(--rvs-s6);
+		padding-top: var(--rvs-s4);
+		/* Room for the fixed band (its collapsed height). */
+		padding-bottom: 72px;
+	}
+
+	.rvs-shell .rvs-booking__title {
+		font-size: 24px;
+	}
+
+	.rvs-shell .rvs-booking__section-title {
+		font-size: 20px;
+	}
+
+	.rvs-shell .rvs-agreement__text {
+		max-height: 300px;
+	}
+
+	.rvs-shell .rvs-agreement__consent input {
+		width: 22px;
+		height: 22px;
+	}
+
+	.rvs-shell .rvs-booking__aside {
+		position: fixed;
+		/* The desktop sticky rule's top must not leak into the fixed band. */
+		top: auto;
+		right: 0;
+		bottom: 0;
+		left: 0;
+		z-index: 9990;
+		max-width: none;
+		max-height: 85vh;
+		border-top: 1px solid var(--rvs-line);
+		border-radius: var(--rvs-r) var(--rvs-r) 0 0;
+	}
+
+	/* Collapsed: total, deposit and submit. Open: the whole summary above them. */
+	.rvs-shell .rvs-booking__summary {
+		display: none;
+		max-height: min(70vh, calc(85vh - 72px));
+		overflow-y: auto;
+		padding-bottom: var(--rvs-s3);
+		border-bottom: 1px solid var(--rvs-line);
+	}
+
+	.rvs-shell .rvs-booking__aside:has([data-rvs-summary-toggle][aria-expanded="true"]) .rvs-booking__summary {
+		display: flex;
+	}
+
+	.rvs-shell .rvs-booking__media {
+		display: none;
+	}
+
+	.rvs-shell .rvs-booking__bar {
+		flex-direction: row;
+		align-items: center;
+		gap: 12px;
+		min-height: 72px;
+		padding: 0 16px;
+	}
+
+	.rvs-shell .rvs-booking__toggle {
+		display: flex;
+		flex: 1;
+		align-items: center;
+		gap: var(--rvs-s2);
+		min-width: 0;
+		min-height: 44px;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: start;
+		cursor: pointer;
+	}
+
+	/* A chevron that points up when the summary can open, down when it can close. */
+	.rvs-shell .rvs-booking__toggle::after {
+		flex: none;
+		width: 10px;
+		height: 10px;
+		margin-inline-start: auto;
+		border-top: 2px solid currentColor;
+		border-left: 2px solid currentColor;
+		content: "";
+		transform: rotate(45deg);
+	}
+
+	.rvs-shell .rvs-booking__toggle[aria-expanded="true"]::after {
+		transform: rotate(225deg);
+	}
+
+	.rvs-shell .rvs-booking__bar-total {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+
+	.rvs-shell .rvs-booking__bar-total strong {
+		font-size: 20px;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.rvs-shell .rvs-booking__bar-note {
+		color: var(--rvs-muted);
+		font-size: 13px;
+		font-weight: 400;
+	}
+
+	.rvs-shell .rvs-booking__submit {
+		width: auto;
+		min-height: 48px;
+		padding: 0 26px;
+	}
+}
+
+@media (max-width: 480px) {
+	.rvs-shell .rvs-booking__window {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+/* Checkout and thank-you journey (CheckoutJourney) ------------------------- */
+
+/* The shell sits inside the theme's checkout column: no page gutter of its own. */
+.rvs-shell.rvs-journey {
+	display: flex;
+	flex-direction: column;
+	gap: var(--rvs-s4);
+	max-width: none;
+	margin-block: 0 var(--rvs-s6);
+	padding-inline: 0;
+	background: transparent;
+}
+
+.rvs-shell .rvs-journey__summary {
+	display: flex;
+	flex-direction: column;
+	gap: var(--rvs-s3);
+	padding: var(--rvs-s4);
+	border-radius: var(--rvs-booking-radius);
+	background: var(--rvs-booking-bg);
+	box-shadow: var(--rvs-booking-shadow);
+}
+
+.rvs-shell .rvs-journey__vehicle {
+	display: flex;
+	align-items: center;
+	gap: var(--rvs-s3);
+}
+
+.rvs-shell .rvs-journey__media {
+	flex: 0 0 120px;
+	aspect-ratio: 3 / 2;
+	overflow: hidden;
+	border-radius: var(--rvs-r);
+	background: var(--rvs-surface);
+}
+
+.rvs-shell .rvs-journey__img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.rvs-shell .rvs-journey__about {
+	display: flex;
+	flex-direction: column;
+	gap: var(--rvs-s1);
+	min-width: 0;
+}
+
+.rvs-shell .rvs-journey__headline {
+	margin: 0;
+	color: var(--rvs-text);
+	font-size: 26px;
+	line-height: 1.25;
+}
+
+.rvs-shell .rvs-journey__title {
+	font-size: 23px;
+}
+
+.rvs-shell .rvs-journey__vehicle-title {
+	font-size: 17px;
+}
+
+.rvs-shell .rvs-journey__dates {
+	color: var(--rvs-muted);
+	font-size: 14px;
+}
+
+.rvs-shell .rvs-journey__breakdown {
+	padding-top: var(--rvs-s3);
+	border-top: 1px solid var(--rvs-line);
+}
+
+.rvs-shell .rvs-journey__link {
+	align-self: flex-start;
+	display: inline-flex;
+	align-items: center;
+	min-height: 44px;
+	font-size: 14px;
+}
+
+@media (max-width: 480px) {
+	.rvs-shell .rvs-journey__media {
+		flex-basis: 88px;
+	}
+}

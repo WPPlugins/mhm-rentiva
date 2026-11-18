@@ -42,6 +42,12 @@ final class MetaKeys {
 	public const VEHICLE_FEATURED         = '_mhmrentiva_featured';
 	public const VEHICLE_LOCATION_ID      = '_mhmrentiva_location_id';
 	public const VENDOR_LOCATION_ID       = '_mhmrentiva_vendor_location_id';
+	// Rental conditions shown on the vehicle page; empty = none.
+	public const DAILY_KM_LIMIT    = '_mhmrentiva_daily_km_limit';
+	public const MIN_DRIVER_AGE    = '_mhmrentiva_min_driver_age';
+	public const MIN_LICENSE_YEARS = '_mhmrentiva_min_license_years';
+	// Large suitcases. Pro's transfer box writes the same key; see VehicleMeta::luggage_owned_by_transfer_box().
+	public const LUGGAGE_LARGE = '_mhmrentiva_vehicle_max_big_luggage';
 
 	/**
 	 * Which services a vehicle is offered for: 'rental', 'transfer' or 'both'.
@@ -105,6 +111,8 @@ final class MetaKeys {
 	public const BOOKING_CUSTOMER_PHONE      = '_mhmrentiva_customer_phone';
 	public const BOOKING_CONTACT_EMAIL       = '_mhmrentiva_contact_email'; // Legacy/Contact Form
 	public const BOOKING_CONTACT_NAME        = '_mhmrentiva_contact_name';  // Legacy/Contact Form
+	public const CONTACT_SPAM_REASON         = '_mhmrentiva_contact_spam_reason'; // The rule that caught a contact message; absent = not spam
+	public const CONTACT_CONSENT             = '_mhmrentiva_contact_consent'; // Local time the sender ticked the privacy notice; absent = not asked
 	public const BOOKING_PICKUP_DATE         = '_mhmrentiva_pickup_date';
 	public const BOOKING_RETURN_DATE         = '_mhmrentiva_return_date';
 	public const BOOKING_DROPOFF_DATE        = '_mhmrentiva_dropoff_date'; // Legacy/Alternative
@@ -118,6 +126,8 @@ final class MetaKeys {
 	public const BOOKING_PAYMENT_STATUS      = '_mhmrentiva_payment_status';
 	public const BOOKING_PAYMENT_GATEWAY     = '_mhmrentiva_payment_gateway';
 	public const BOOKING_SELECTED_ADDONS     = '_mhmrentiva_selected_addons';
+	public const BOOKING_ADDON_QUANTITIES    = '_mhmrentiva_addon_quantities';
+	public const ADDON_MAX_QUANTITY          = 'mhmrentiva_addon_max_quantity';
 	public const BOOKING_WC_ORDER_ID         = '_mhmrentiva_wc_order_id';
 
 	// User Meta Keys

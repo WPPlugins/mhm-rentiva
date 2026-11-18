@@ -123,8 +123,10 @@ final class VehicleMeta extends AbstractMetaBox {
 		return array(
 			'mhmrentiva_vehicle_details' => array(
 				'title'        => __('Vehicle Details', 'mhm-rentiva'),
-				'context'      => 'advanced',
-				'priority'     => 'high',
+				// Main column under the gallery; the
+				// order itself comes from VehicleEditLayout.
+				'context'      => 'normal',
+				'priority'     => 'default',
 				'template'     => 'render_meta_box',
 				'save_handler' => 'save_vehicle_meta',
 			),
@@ -146,9 +148,27 @@ final class VehicleMeta extends AbstractMetaBox {
 
 		add_action('admin_enqueue_scripts', array( self::class, 'hide_default_meta_boxes' ));
 
-		add_action('wp_ajax_mhmrentiva_save_item_order', array( self::class, 'ajax_save_item_order' ));
+		add_action('edit_form_top', array( self::class, 'render_header_strip' ));
+	}
 
-		add_action('add_meta_boxes', array( self::class, 'reorder_meta_boxes' ), 999);
+	/**
+	 * Line under the core H1: back to the list, then
+	 * the vehicle's name. Runs on edit_form_top, inside form#post: links and
+	 * text only, no fields. A new vehicle has no name yet, so only the link.
+	 */
+	public static function render_header_strip(\WP_Post $post): void
+	{
+		if ('mhmrentiva_vehicle' !== $post->post_type) {
+			return;
+		}
+
+		echo '<p class="mhm-screen-subline">';
+		echo '<a href="' . esc_url(admin_url('edit.php?post_type=mhmrentiva_vehicle')) . '">&larr; ' . esc_html__('Vehicles', 'mhm-rentiva') . '</a>';
+		$name = 'auto-draft' === $post->post_status ? '' : trim(wp_strip_all_tags(get_the_title($post)));
+		if ('' !== $name) {
+			echo ' <span>' . esc_html($name) . '</span>';
+		}
+		echo '</p>';
 	}
 
 	public static function enqueue_scripts(): void
@@ -156,11 +176,17 @@ final class VehicleMeta extends AbstractMetaBox {
 		global $post_type, $pagenow;
 
 		if ($post_type === 'mhmrentiva_vehicle' && ( $pagenow === 'post.php' || $pagenow === 'post-new.php' )) {
+			// The screen styles under the ui-core kit and body.mhmui-admin
+			// (the pattern of the setup wizard and the new-booking screen).
+			\MHMRentiva\Admin\Core\AssetManager::enqueue_kit('admin');
+			add_filter('admin_body_class', array( self::class, 'add_body_class' ));
+
+			// Literal dependency: the style-token gate reads registrations literally.
 			wp_enqueue_style(
 				'mhm-rentiva-vehicle-meta-css',
 				\MHMRENTIVA_PLUGIN_URL . 'assets/css/components/vehicle-meta.css',
-				array(),
-				\MHMRENTIVA_VERSION . '-' . time()
+				array( 'mhmuicore-admin' ),
+				\MHMRENTIVA_VERSION
 			);
 
 			// vehicle-meta.js itself is enqueued and localized by
@@ -178,6 +204,15 @@ final class VehicleMeta extends AbstractMetaBox {
 			// was moved into AssetManager::localize_component_script()'s
 			// 'vehicle-meta' case so no data is lost.
 		}
+	}
+
+	/**
+	 * Scope the ui-core tokens to the vehicle edit screen. Added from
+	 * enqueue_scripts(), so it only exists once that screen was detected.
+	 */
+	public static function add_body_class(string $classes): string
+	{
+		return $classes . ' mhmui-admin ';
 	}
 
 	public static function add_meta_boxes(): void
@@ -464,20 +499,24 @@ final class VehicleMeta extends AbstractMetaBox {
 	private static function get_default_details(): array
 	{
 		return array(
-			'price_per_day' => __('Daily Price', 'mhm-rentiva'),
-			'year'          => __('Model Year', 'mhm-rentiva'),
-			'mileage'       => __('Mileage', 'mhm-rentiva'),
-			'license_plate' => __('License Plate', 'mhm-rentiva'),
-			'color'         => __('Color', 'mhm-rentiva'),
-			'brand'         => __('Brand', 'mhm-rentiva'),
-			'model'         => __('Model', 'mhm-rentiva'),
-			'seats'         => __('Number of Seats', 'mhm-rentiva'),
-			'doors'         => __('Number of Doors', 'mhm-rentiva'),
-			'transmission'  => __('Transmission Type', 'mhm-rentiva'),
-			'fuel_type'     => __('Fuel Type', 'mhm-rentiva'),
-			'engine_size'   => __('Engine Size', 'mhm-rentiva'),
-			'deposit'       => __('Deposit', 'mhm-rentiva'),
-			'availability'  => __('Availability Status', 'mhm-rentiva'),
+			'price_per_day'           => __('Daily Price', 'mhm-rentiva'),
+			'year'                    => __('Model Year', 'mhm-rentiva'),
+			'mileage'                 => __('Mileage', 'mhm-rentiva'),
+			'license_plate'           => __('License Plate', 'mhm-rentiva'),
+			'color'                   => __('Color', 'mhm-rentiva'),
+			'brand'                   => __('Brand', 'mhm-rentiva'),
+			'model'                   => __('Model', 'mhm-rentiva'),
+			'seats'                   => __('Number of Seats', 'mhm-rentiva'),
+			'doors'                   => __('Number of Doors', 'mhm-rentiva'),
+			'transmission'            => __('Transmission Type', 'mhm-rentiva'),
+			'fuel_type'               => __('Fuel Type', 'mhm-rentiva'),
+			'engine_size'             => __('Engine Size', 'mhm-rentiva'),
+			'deposit'                 => __('Deposit', 'mhm-rentiva'),
+			'availability'            => __('Availability Status', 'mhm-rentiva'),
+			'daily_km_limit'          => __('Daily km limit', 'mhm-rentiva'),
+			'min_driver_age'          => __('Minimum driver age', 'mhm-rentiva'),
+			'min_license_years'       => __('Minimum licence years', 'mhm-rentiva'),
+			'vehicle_max_big_luggage' => __('Large luggage', 'mhm-rentiva'),
 		);
 	}
 
@@ -558,9 +597,13 @@ final class VehicleMeta extends AbstractMetaBox {
 		// former feature/equipment reads were dead assignments and are gone.
 		$available_details = \MHMRentiva\Admin\Vehicle\Settings\VehicleSettings::get_all_available_details();
 
-		$details_order = json_decode($req->text('details-grid_order'), true);
+		// Item order, per vehicle, with the Update (filled by vehicle-meta.js on
+		// sort). Kept to the keys each grid draws; never written to the global
+		// field options.
+		$item_keys     = self::available_field_keys();
+		$details_order = self::posted_item_order($req, 'details', $item_keys['details']);
 
-		if ($details_order && is_array($details_order)) {
+		if (null !== $details_order) {
 			update_post_meta($post_id, '_mhmrentiva_details_order', $details_order);
 		}
 
@@ -590,6 +633,22 @@ final class VehicleMeta extends AbstractMetaBox {
 
 			$field_name = 'mhmrentiva_' . $key;
 			$meta_key   = '_mhmrentiva_' . $key;
+
+			// Optional counts: written only when the field was on the form (so a
+			// hidden Lite luggage input never clears what Pro's transfer box
+			// saved), and an empty or invalid value removes the meta.
+			if (in_array($key, self::COUNT_DETAILS, true)) {
+				if ($req->has($field_name)) {
+					$count = self::sanitize_field($field_name, $req->text($field_name));
+					if ('' === $count) {
+						delete_post_meta($post_id, $meta_key);
+					} else {
+						update_post_meta($post_id, $meta_key, $count);
+					}
+				}
+				continue;
+			}
+
 			// Sanitize value from POST
 			$value                     = $req->text($field_name);
 			$sanitized_value           = self::sanitize_field($field_name, $value);
@@ -650,18 +709,20 @@ final class VehicleMeta extends AbstractMetaBox {
 
 		$meta_updates['_mhmrentiva_custom_details'] = $sanitized_custom_details;
 
+		// Every value was unslashed on input; the meta API unslashes again
+		// (backslash class). wp_slash() leaves numbers and booleans alone.
 		foreach ($meta_updates as $meta_key => $meta_value) {
-			update_post_meta($post_id, $meta_key, $meta_value);
+			update_post_meta($post_id, $meta_key, wp_slash($meta_value));
 		}
 
-		$features_order  = json_decode($req->text('features-grid_order'), true);
-		$equipment_order = json_decode($req->text('equipment-grid_order'), true);
+		$features_order  = self::posted_item_order($req, 'features', $item_keys['features']);
+		$equipment_order = self::posted_item_order($req, 'equipment', $item_keys['equipment']);
 
-		if ($features_order && is_array($features_order)) {
+		if (null !== $features_order) {
 			update_post_meta($post_id, '_mhmrentiva_features_order', $features_order);
 		}
 
-		if ($equipment_order && is_array($equipment_order)) {
+		if (null !== $equipment_order) {
 			update_post_meta($post_id, '_mhmrentiva_equipment_order', $equipment_order);
 		}
 
@@ -685,6 +746,67 @@ final class VehicleMeta extends AbstractMetaBox {
 				update_post_meta($post_id, $location_key, absint($location_val));
 			}
 		}
+	}
+
+	/**
+	 * Detail fields that hold an optional positive count.
+	 */
+	public const COUNT_DETAILS = array( 'daily_km_limit', 'min_driver_age', 'min_license_years', 'vehicle_max_big_luggage' );
+
+	/**
+	 * Pro's transfer settings box edits the large-luggage count itself; while it
+	 * is on the screen the Lite input is not drawn, so the two cannot fight.
+	 */
+	public static function luggage_owned_by_transfer_box(): bool
+	{
+		global $wp_meta_boxes;
+		foreach ( (array) ( $wp_meta_boxes['mhmrentiva_vehicle'] ?? array() ) as $context ) {
+			foreach ( (array) $context as $priority ) {
+				if (isset($priority['mhmrentiva_vehicle_transfer_settings'])) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The id a detail item's label points at (for=""): the input the template
+	 * draws for $key is always id="mhmrentiva_<key>". '' for the large-luggage
+	 * count while the transfer box owns it -- no input is drawn then. The
+	 * template escapes it.
+	 */
+	public static function detail_label_for(string $key): string
+	{
+		if ('vehicle_max_big_luggage' === $key && self::luggage_owned_by_transfer_box()) {
+			return '';
+		}
+
+		return 'mhmrentiva_' . $key;
+	}
+
+	/**
+	 * The input for a COUNT_DETAILS field on the vehicle screen; false when
+	 * $key is not one of them (the caller then draws its own input).
+	 */
+	public static function render_count_input(string $key, string $value): bool
+	{
+		if (! in_array($key, self::COUNT_DETAILS, true)) {
+			return false;
+		}
+		if ('vehicle_max_big_luggage' === $key && self::luggage_owned_by_transfer_box()) {
+			echo '<p class="description mhm-detail-hint">' . esc_html__('Set in the Transfer settings box.', 'mhm-rentiva') . '</p>';
+			return true;
+		}
+		$units = array(
+			'daily_km_limit'          => __('km/day', 'mhm-rentiva'),
+			'min_driver_age'          => __('years', 'mhm-rentiva'),
+			'min_license_years'       => __('years', 'mhm-rentiva'),
+			'vehicle_max_big_luggage' => __('pcs', 'mhm-rentiva'),
+		);
+		echo '<input type="number" id="mhmrentiva_' . esc_attr($key) . '" name="mhmrentiva_' . esc_attr($key) . '" value="' . esc_attr($value) . '" min="1" step="1" class="mhm-detail-input" />';
+		echo '<span class="mhm-detail-unit">' . esc_html($units[ $key ]) . '</span>';
+		return true;
 	}
 
 	/**
@@ -733,6 +855,13 @@ final class VehicleMeta extends AbstractMetaBox {
 
 			case 'mhmrentiva_available':
 				return self::normalize_availability($value);
+
+			case 'mhmrentiva_daily_km_limit':
+			case 'mhmrentiva_min_driver_age':
+			case 'mhmrentiva_min_license_years':
+			case 'mhmrentiva_vehicle_max_big_luggage':
+				$text = trim( (string) $value);
+				return ( '' !== $text && ctype_digit($text) && (int) $text > 0 ) ? (string) (int) $text : '';
 
 			default:
 				return self::sanitize_text_field_safe($value);
@@ -826,7 +955,8 @@ final class VehicleMeta extends AbstractMetaBox {
 					// Same rule as the meta box: '' = global setting, else 1-100.
 					$value = \MHMRentiva\Admin\Vehicle\Deposit\DepositCalculator::normalize_vehicle_rate($value);
 				}
-				update_post_meta($post_id, $field, $value);
+				// Unslashed on input; the meta API unslashes again (backslash class).
+				update_post_meta($post_id, $field, wp_slash($value));
 			}
 		}
 	}
@@ -1115,6 +1245,10 @@ final class VehicleMeta extends AbstractMetaBox {
 			'_mhmrentiva_engine_size',
 			'_mhmrentiva_deposit',
 			'_mhmrentiva_vehicle_status',
+			\MHMRentiva\Admin\Core\MetaKeys::DAILY_KM_LIMIT,
+			\MHMRentiva\Admin\Core\MetaKeys::MIN_DRIVER_AGE,
+			\MHMRentiva\Admin\Core\MetaKeys::MIN_LICENSE_YEARS,
+			\MHMRentiva\Admin\Core\MetaKeys::LUGGAGE_LARGE,
 			\MHMRentiva\Admin\Core\MetaKeys::VEHICLE_FEATURED,
 			'_mhmrentiva_features',
 			'_mhmrentiva_equipment',
@@ -1301,115 +1435,46 @@ final class VehicleMeta extends AbstractMetaBox {
 	}
 
 	/**
-	 * AJAX handler: Save ordering changes
+	 * The keys each item grid draws for this site, from the Vehicle Settings
+	 * selection -- the same set Templates/vehicle-meta.php renders (standard,
+	 * custom and taxonomy fields, each in its own group). An item order is kept
+	 * to these keys.
+	 *
+	 * @return array{details: list<string>, features: list<string>, equipment: list<string>}
 	 */
-	public static function ajax_save_item_order(): void
+	private static function available_field_keys(): array
 	{
-		$nonce = isset($_POST['nonce']) ? sanitize_text_field(wp_unslash( (string) $_POST['nonce'])) : '';
-		if (! wp_verify_nonce($nonce, 'mhmrentiva_vehicle_meta_action')) {
-			wp_send_json_error(__('Security error', 'mhm-rentiva'));
-		}
+		$settings = self::get_field_settings();
 
-		$req = VerifiedRequest::from($_POST);
-
-		$post_id = $req->int('post_id');
-		if (! $post_id) {
-			wp_send_json_error('Post ID not found');
-		}
-
-		// edit_post on the actual target, not the blanket edit_posts: this handler
-		// writes meta on whichever post id the request names, so a generic
-		// "can edit something" check let any contributor reorder any vehicle.
-		if (! current_user_can('edit_post', $post_id)) {
-			wp_send_json_error(__('Permission error', 'mhm-rentiva'));
-		}
-
-		// $grid_type is interpolated into both a meta key and an option key, so it
-		// is matched against the three grids that exist rather than merely sanitized.
-		// edit_post proves permission, never identity: map_meta_cap grants it for any post
-		// the caller owns, so without this check the handler wrote vehicle ordering meta
-		// onto whatever id arrived. Same M-1 class as the twelve swept in 1032c77e; this
-		// member sits outside the three files that sweep covered, which is why neither the
-		// fix nor its lock saw it. Found by an independent audit, not by a gate.
-		if ('mhmrentiva_vehicle' !== get_post_type($post_id)) {
-			wp_send_json_error(__('Vehicle not found.', 'mhm-rentiva'));
-		}
-
-		$grid_type = $req->text('grid_type');
-		if (! in_array($grid_type, array( 'details', 'features', 'equipment' ), true)) {
-			wp_send_json_error(__('Invalid data', 'mhm-rentiva'));
-		}
-
-		// Sanitize order array - each element should be a string key
-		$order = array_map(array( self::class, 'sanitize_text_field_safe' ), $req->arr('order'));
-
-		if (empty($order)) {
-			wp_send_json_error(__('Invalid data', 'mhm-rentiva'));
-		}
-
-		$meta_key = '_mhmrentiva_' . $grid_type . '_order';
-		update_post_meta($post_id, $meta_key, $order);
-
-		$option_key   = 'mhmrentiva_vehicle_' . $grid_type;
-		$current_data = get_option($option_key, array());
-
-		if (! empty($current_data)) {
-			$reordered_data = array();
-			foreach ($order as $key) {
-				if (isset($current_data[ $key ])) {
-					$reordered_data[ $key ] = $current_data[ $key ];
-				}
-			}
-			update_option($option_key, $reordered_data);
-		}
-
-		wp_send_json_success('Ordering saved');
+		return array(
+			'details'   => array_map('strval', array_keys(self::build_available_fields($settings['selected_details'], $settings['default_details'], $settings['custom_details']))),
+			'features'  => array_map('strval', array_keys(self::build_available_fields($settings['selected_features'], $settings['default_features'], $settings['custom_features']))),
+			'equipment' => array_map('strval', array_keys(self::build_available_fields($settings['selected_equipment'], $settings['default_equipment'], $settings['custom_equipment']))),
+		);
 	}
 
 	/**
-	 * Reorder meta boxes
+	 * One grid's posted item order (JSON list in "<grid>-grid_order"), kept to
+	 * the keys that grid draws. Null when the field is absent or empty: the
+	 * saved order then stays as it is.
+	 *
+	 * @param list<string> $allowed
+	 * @return list<string>|null
 	 */
-	public static function reorder_meta_boxes(): void
+	private static function posted_item_order(VerifiedRequest $req, string $grid, array $allowed): ?array
 	{
-		global $wp_meta_boxes;
-
-		if (! isset($wp_meta_boxes['mhmrentiva_vehicle']['side'])) {
-			return;
+		$decoded = json_decode($req->text($grid . '-grid_order'), true);
+		if (! is_array($decoded) || array() === $decoded) {
+			return null;
 		}
 
-		$desired_order = array(
-			'submitdiv',
-			'vehicle_categorydiv',
-			'postimagediv',
-			'mhmrentiva_vehicle_gallery',
-			'mhmrentiva_vehicle_featured',
-			'mhmrentiva_vehicle_transfer_settings',
-		);
-
-		// Flatten all priority buckets into a single map.
-		$all_boxes = array();
-		foreach ($wp_meta_boxes['mhmrentiva_vehicle']['side'] as $boxes) {
-			foreach ($boxes as $id => $box) {
-				$all_boxes[ $id ] = $box;
+		$order = array();
+		foreach ($decoded as $key) {
+			if (is_string($key) && in_array($key, $allowed, true) && ! in_array($key, $order, true)) {
+				$order[] = $key;
 			}
 		}
 
-		// Rebuild under a single 'default' bucket so priority doesn't interfere with order.
-		$reordered = array( 'default' => array() );
-
-		foreach ($desired_order as $box_id) {
-			if (isset($all_boxes[ $box_id ])) {
-				$reordered['default'][ $box_id ] = $all_boxes[ $box_id ];
-				unset($all_boxes[ $box_id ]);
-			}
-		}
-
-		// Append any remaining boxes not explicitly listed.
-		foreach ($all_boxes as $id => $box) {
-			$reordered['default'][ $id ] = $box;
-		}
-
-		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Reordering side meta boxes requires writing back to the core global registry.
-		$wp_meta_boxes['mhmrentiva_vehicle']['side'] = $reordered;
+		return array() === $order ? null : $order;
 	}
 }

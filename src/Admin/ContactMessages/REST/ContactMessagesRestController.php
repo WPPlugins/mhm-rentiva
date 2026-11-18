@@ -10,7 +10,9 @@ if (! defined('ABSPATH')) {
 use MHMRentiva\Admin\ContactMessages\ContactAttachmentStore;
 use MHMRentiva\Admin\ContactMessages\ContactMessageRepository;
 use MHMRentiva\Admin\ContactMessages\ContactStatus;
+use MHMRentiva\Admin\Core\MetaKeys;
 use MHMRentiva\Admin\Customers\CustomerIdentity;
+use MHMRentiva\Admin\Frontend\Shortcodes\ContactForm;
 use MHMRentiva\Admin\Frontend\Shortcodes\ContactMessagePostType;
 
 /**
@@ -40,7 +42,7 @@ final class ContactMessagesRestController {
 			'args'                => array(
 				'status'   => array(
 					'type'    => 'string',
-					'enum'    => array( '', 'new', 'read', 'replied', 'trash' ),
+					'enum'    => array( '', 'new', 'read', 'replied', 'spam', 'trash' ),
 					'default' => '',
 				),
 				'type'     => array(
@@ -90,7 +92,7 @@ final class ContactMessagesRestController {
 	}
 
 	/**
-	 * Write routes (Task 5). Kept as a separate method so this task compiles alone.
+	 * Write routes.
 	 *
 	 * @param callable $can
 	 * @param array<string,mixed> $id
@@ -134,7 +136,7 @@ final class ContactMessagesRestController {
 				),
 				'action' => array(
 					'type'     => 'string',
-					'enum'     => array( 'read', 'replied', 'trash', 'restore', 'delete' ),
+					'enum'     => array( 'read', 'replied', 'not_spam', 'trash', 'restore', 'delete' ),
 					'required' => true,
 				),
 			),
@@ -206,6 +208,9 @@ final class ContactMessagesRestController {
 				case 'replied':
 					$ok = ContactStatus::set($id, $action);
 					break;
+				case 'not_spam':
+					$ok = self::not_spam($id);
+					break;
 				case 'trash':
 					$ok = 'trash' !== $post->post_status && wp_trash_post($id) instanceof \WP_Post;
 					break;
@@ -213,7 +218,7 @@ final class ContactMessagesRestController {
 					$ok = self::untrash($id);
 					break;
 				default: // delete
-					$ok = 'trash' === $post->post_status && wp_delete_post($id, true) instanceof \WP_Post;
+					$ok = self::deletable($post) && wp_delete_post($id, true) instanceof \WP_Post;
 			}
 
 			// A site with EMPTY_TRASH_DAYS = 0 makes wp_trash_post() delete the
@@ -253,8 +258,8 @@ final class ContactMessagesRestController {
 		}
 
 		if ( (bool) $request['force']) {
-			if ('trash' !== $post->post_status) {
-				return new \WP_Error('rest_not_in_trash', __('Only a message in the trash can be deleted permanently.', 'mhm-rentiva'), array( 'status' => 400 ));
+			if (! self::deletable($post)) {
+				return new \WP_Error('rest_not_in_trash', __('Only a message in the trash or in spam can be deleted permanently.', 'mhm-rentiva'), array( 'status' => 400 ));
 			}
 			$deleted = wp_delete_post($post->ID, true) instanceof \WP_Post;
 			ContactStatus::forget_badge();
@@ -284,6 +289,29 @@ final class ContactMessagesRestController {
 			'trashed' => $trashed,
 			'deleted' => false,
 		));
+	}
+
+	/**
+	 * Spam needs no stop in the trash: nothing was promised to anyone.
+	 */
+	private static function deletable(\WP_Post $post): bool
+	{
+		return 'trash' === $post->post_status || ContactStatus::STATUS_SPAM === ContactStatus::get($post->ID);
+	}
+
+	/**
+	 * A caught message becomes an ordinary new one. No mail goes out now: the owner is
+	 * the one looking at it, and the sender was told it had arrived.
+	 */
+	private static function not_spam(int $id): bool
+	{
+		if (ContactStatus::STATUS_SPAM !== ContactStatus::get($id) || ! ContactStatus::set($id, ContactStatus::STATUS_NEW)) {
+			return false;
+		}
+
+		delete_post_meta($id, MetaKeys::CONTACT_SPAM_REASON);
+
+		return true;
 	}
 
 	/**
@@ -386,6 +414,11 @@ final class ContactMessagesRestController {
 		$type   = $meta('type');
 		$status = ContactStatus::get($post->ID);
 		$text   = trim(wp_specialchars_decode(wp_strip_all_tags($post->post_content)));
+		$book   = self::booking( (int) $meta('booking_id'));
+		$veh_id = (int) $meta('vehicle_id');
+		if ($veh_id <= 0 && null !== $book) {
+			$veh_id = $book['vehicle_id'];
+		}
 
 		return array(
 			'id'              => $post->ID,
@@ -396,7 +429,8 @@ final class ContactMessagesRestController {
 			'type'            => in_array($type, ContactMessagePostType::TYPES, true) ? $type : 'general',
 			'type_label'      => ContactMessagePostType::type_label($type),
 			'snippet'         => mb_substr(preg_replace('/\s+/u', ' ', $text) ?? '', 0, 140),
-			'vehicle'         => self::vehicle( (int) $meta('vehicle_id')),
+			'vehicle'         => self::vehicle($veh_id),
+			'booking'         => null === $book ? null : array_diff_key($book, array( 'vehicle_id' => true )),
 			'has_attachment'  => null !== ContactAttachmentStore::record($post->ID) || '' !== ContactAttachmentStore::legacy_url($post->ID),
 			'rating'          => max(0, min(5, (int) $meta('rating'))),
 			'status'          => $status,
@@ -430,7 +464,11 @@ final class ContactMessagesRestController {
 		$add('submitted', __('Submitted', 'mhm-rentiva'), $row['date_label']);
 		$add('preferred_date', __('Preferred date', 'mhm-rentiva'), $meta('preferred_date'));
 		$add('company', __('Company', 'mhm-rentiva'), $meta('company'));
+		$add('consent', __('Privacy notice accepted', 'mhm-rentiva'), '' !== $meta('consent') ? (string) mysql2date(get_option('date_format') . ' ' . get_option('time_format'), $meta('consent')) : '');
 		$add('rating', __('Rating', 'mhm-rentiva'), $row['rating'] > 0 ? sprintf('%d/5', $row['rating']) : '');
+		if (ContactStatus::STATUS_SPAM === $row['status']) {
+			$add('spam_reason', __('Why it is here', 'mhm-rentiva'), ContactStatus::spam_reason_label( (string) get_post_meta($post->ID, MetaKeys::CONTACT_SPAM_REASON, true)));
+		}
 
 		$attachment = null;
 		$record     = ContactAttachmentStore::record($post->ID);
@@ -444,7 +482,7 @@ final class ContactMessagesRestController {
 				'download_url' => null !== ContactAttachmentStore::path($record) ? ContactAttachmentStore::download_url($post->ID) : null,
 			);
 		} elseif ('' !== $legacy) {
-			// R-6: only an unfinished 4.4.1 migration leaves a URL here; never link it.
+			// Only an unfinished 4.4.1 migration leaves a URL here; never link it.
 			$legacy_name = sanitize_file_name(wp_basename( (string) wp_parse_url($legacy, PHP_URL_PATH)));
 			$attachment  = array(
 				'name'         => $legacy_name,
@@ -505,6 +543,29 @@ final class ContactMessagesRestController {
 				'edit_url' => current_user_can('edit_post', $id) ? ( get_edit_post_link($id, 'raw') ?: null ) : null,
 			)
 			: null;
+	}
+
+	/**
+	 * The booking the sender picked on the form; null when none, deleted, trashed or of another type.
+	 *
+	 * @return array{id:int,number:int,vehicle_id:int,vehicle_title:string,dates:string,edit_url:?string}|null
+	 */
+	public static function booking(int $id): ?array
+	{
+		if ($id <= 0 || 'mhmrentiva_booking' !== get_post_type($id) || 'trash' === get_post_status($id)) {
+			return null;
+		}
+		$vehicle_id = (int) get_post_meta($id, MetaKeys::BOOKING_VEHICLE_ID, true);
+		$vehicle    = $vehicle_id > 0 && 'mhmrentiva_vehicle' === get_post_type($vehicle_id) ? get_the_title($vehicle_id) : '';
+
+		return array(
+			'id'            => $id,
+			'number'        => mhmrentiva_get_display_id($id),
+			'vehicle_id'    => '' !== $vehicle ? $vehicle_id : 0,
+			'vehicle_title' => $vehicle,
+			'dates'         => ContactForm::booking_dates($id),
+			'edit_url'      => current_user_can('edit_post', $id) ? ( get_edit_post_link($id, 'raw') ?: null ) : null,
+		);
 	}
 
 	private static function customer_url(string $email): ?string

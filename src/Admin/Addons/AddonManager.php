@@ -441,7 +441,7 @@ final class AddonManager {
 	 * TransferCartIntegration::validate_required_addons()). The rental form did
 	 * not: its check sat on the `mhmrentiva_booking_validation` filter, which
 	 * nothing ever applied, so a rental went through without the service and
-	 * without its price (audit 2026-10-20, F-2). The booking form's submission
+	 * without its price. The booking form's submission
 	 * and its price quote both ask here now.
 	 *
 	 * Only services that may be sold count: a required service that is switched
@@ -605,16 +605,16 @@ final class AddonManager {
 	 * (save_booking_addons) and the cart and order lines read the same figures.
 	 *
 	 * @param array<int|string, mixed> $selected_addons Add-on post IDs.
-	 * @param array<string, mixed>     $booking_data    Booking data (rental_days).
-	 * @return array<int, array{id: int, title: string, price: float, pricing_type: string, multiplier: int, line_total: float}>
+	 * @param array<string, mixed>     $booking_data    Booking data (rental_days, addon_quantities: id => quantity).
+	 * @return array<int, array{id: int, title: string, price: float, pricing_type: string, multiplier: int, quantity: int, line_total: float}>
 	 */
 	public static function build_addon_details( array $selected_addons, array $booking_data ): array {
 		// The context the rental is charged with (BookingForm quote,
-		// DepositCalculator): days only. With guests in it a per-passenger
-		// add-on's row said price x guests while the order charged it once.
-		$context = array(
-			'rental_days' => (int) ( $booking_data['rental_days'] ?? 1 ),
-		);
+		// DepositCalculator): days and quantity only. With guests in it a
+		// per-passenger add-on's row said price x guests while the order
+		// charged it once.
+		$days       = (int) ( $booking_data['rental_days'] ?? 1 );
+		$quantities = is_array( $booking_data['addon_quantities'] ?? null ) ? $booking_data['addon_quantities'] : array();
 
 		$addon_details = array();
 		foreach ( $selected_addons as $addon_id ) {
@@ -622,8 +622,13 @@ final class AddonManager {
 			if ( ! $addon ) {
 				continue;
 			}
-			$type = AddonPricingType::sanitize(
+			$type     = AddonPricingType::sanitize(
 				get_post_meta( (int) $addon_id, '_mhmrentiva_addon_pricing_type', true )
+			);
+			$quantity = max( 1, (int) ( $quantities[ (int) $addon_id ] ?? 1 ) );
+			$context  = array(
+				'rental_days' => $days,
+				'quantity'    => $quantity,
 			);
 
 			$addon_details[] = array(
@@ -632,11 +637,25 @@ final class AddonManager {
 				'price'        => (float) $addon['price'],
 				'pricing_type' => $type,
 				'multiplier'   => AddonPricingCalculator::multiplier( $type, $context ),
+				'quantity'     => $quantity,
 				'line_total'   => AddonPricingCalculator::calculate( (int) $addon_id, $context ),
 			);
 		}
 
 		return $addon_details;
+	}
+
+	/**
+	 * A detail row's title as a cart, an order or an e-mail shows it:
+	 * "Child seat × 2" when more than one was taken. Rows stored before
+	 * quantities existed have no `quantity` and read as one.
+	 *
+	 * @param array<string, mixed> $row One build_addon_details() row.
+	 */
+	public static function line_label( array $row ): string {
+		$title    = (string) ( $row['title'] ?? '' );
+		$quantity = (int) ( $row['quantity'] ?? 1 );
+		return $quantity > 1 ? $title . ' × ' . $quantity : $title;
 	}
 
 	/**
@@ -651,12 +670,22 @@ final class AddonManager {
 			return;
 		}
 
-		$addon_details = self::build_addon_details( $selected_addons, $booking_data );
+		// Priced when the booking was made (BookingForm / ManualBookingMetaBox),
+		// so trusted here: of(), not from_input().
+		$quantities = is_array( $booking_data['addon_quantities'] ?? null ) ? $booking_data['addon_quantities'] : array();
+		$selection  = AddonSelection::of( $selected_addons, $quantities );
+
+		$addon_details = self::build_addon_details(
+			$selection->ids(),
+			array_merge( $booking_data, array( 'addon_quantities' => $selection->quantities() ) )
+		);
 		$addon_total   = (float) array_sum( array_column( $addon_details, 'line_total' ) );
 
-		update_post_meta( $booking_id, '_mhmrentiva_selected_addons', $selected_addons );
+		$selection->store( $booking_id );
 		update_post_meta( $booking_id, '_mhmrentiva_addon_total', $addon_total );
-		update_post_meta( $booking_id, '_mhmrentiva_addon_details', $addon_details );
+		// The lines carry add-on titles read from the database; the meta API
+		// unslashes arrays deeply (backslash class, second write).
+		update_post_meta( $booking_id, '_mhmrentiva_addon_details', wp_slash( $addon_details ) );
 	}
 
 	/**
@@ -702,7 +731,7 @@ final class AddonManager {
 			// ran wp_delete_post( $id, true ) on them -- a permanent delete of
 			// any post on the site, pages and other plugins' content included,
 			// behind a capability (manage_options) that says nothing about the
-			// object. This is the same shape WordPress.org's T8 review found on
+			// object. This is the same shape WordPress.org's review found on
 			// /customers/bulk, and the price handler further down this very file
 			// already guards it correctly; only the bulk path was missing it.
 			$addon = get_post( $addon_id );
@@ -823,24 +852,6 @@ final class AddonManager {
 	 */
 	public static function get_display_order(): string {
 		return self::get_setting( 'mhmrentiva_addon_display_order', 'menu_order' );
-	}
-
-	/**
-	 * Check if prices are tax inclusive.
-	 *
-	 * @return bool True if inclusive.
-	 */
-	public static function is_tax_inclusive(): bool {
-		return (bool) self::get_setting( 'mhmrentiva_addon_tax_inclusive', true );
-	}
-
-	/**
-	 * Get tax rate.
-	 *
-	 * @return float Tax rate.
-	 */
-	public static function get_tax_rate(): float {
-		return (float) self::get_setting( 'mhmrentiva_addon_tax_rate', 20.00 );
 	}
 
 	/**

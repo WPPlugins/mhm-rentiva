@@ -31,7 +31,7 @@ abstract class AbstractShortcode {
 	 *
 	 * `query_vars` is a site-wide namespace shared with core and every other
 	 * plugin, so a bare `sort`/`brand`/`seats` registered there is a collision
-	 * waiting to happen (and a WP.org submission finding). The prefix keeps the
+	 * waiting to happen (and something a WP.org review flags). The prefix keeps the
 	 * plugin's names in its own corner of that namespace.
 	 */
 	public const QUERY_VAR_PREFIX = 'mhmrentiva_';
@@ -67,6 +67,23 @@ abstract class AbstractShortcode {
 
 	// Asset enqueue tracking
 	private static array $enqueued_assets = array();
+
+	/**
+	 * Opt-in to the front-end standard: a subclass that sets this to true renders
+	 * inside `<div class="rvs-shell" data-rvs-shortcode="<tag>">` and loads the
+	 * `rvs-` styles. Only the outermost flagged render is wrapped.
+	 */
+	protected static bool $rvs_shell = false;
+
+	/**
+	 * Flagged renders in progress. Separate from RenderContext's scope depth,
+	 * which counts every shortcode: a flagged shortcode inside an unflagged one
+	 * must still get its shell.
+	 */
+	private static int $rvs_shell_depth = 0;
+
+	/** Opening tag of the shell; %s is the shortcode tag. */
+	public const RVS_SHELL_OPEN = '<div class="rvs-shell" data-rvs-shortcode="%s">';
 
 	/**
 	 * Reset asset enqueue tracking.
@@ -210,26 +227,45 @@ abstract class AbstractShortcode {
 			// then ship markup whose stylesheet/script were never enqueued.
 			static::enqueue_assets_once($atts);
 
+			// The front-end standard's shell: only the outermost flagged render.
+			$flagged = static::$rvs_shell;
+			$wrap    = $flagged && 0 === self::$rvs_shell_depth;
+
 			// Performance: Cache check
 			// The key is not even computed in a preview: get_cache_key() creates the
 			// version transient when it is missing, which would be a write.
+			// A flagged shortcode's key says whether it was wrapped: the same
+			// shortcode cached while nested (bare) must not be served bare on its own.
 			$cache_key = '';
 			if (! $is_preview) {
-				$cache_key   = static::get_cache_key($atts);
+				$key_atts = $atts;
+				if ($flagged) {
+					$key_atts['__rvs_wrap'] = $wrap;
+				}
+				$cache_key   = static::get_cache_key($key_atts);
 				$cached_html = static::get_cached_html($cache_key);
 				if ($cached_html) {
 					return $cached_html;
 				}
 			}
 
-			// Prepare template data
-			$template_data = static::prepare_template_data($atts);
+			if ($flagged) {
+				++self::$rvs_shell_depth;
+			}
+			try {
+				// Prepare template data
+				$template_data = static::prepare_template_data($atts);
 
-			// Internal guard should not leak into template layer.
-			unset($template_data['atts']['_canonical']);
+				// Internal guard should not leak into template layer.
+				unset($template_data['atts']['_canonical']);
 
-			// Render template
-			$html = static::render_template($template_data);
+				// Render template
+				$html = static::render_template($template_data);
+			} finally {
+				if ($flagged) {
+					--self::$rvs_shell_depth;
+				}
+			}
 
 			// Empty HTML check. A template that is missing is told apart from one that
 			// rendered nothing on purpose: only the missing one gets the generic state.
@@ -246,6 +282,12 @@ abstract class AbstractShortcode {
 			// is already clean. Otherwise, cache hits bypass this stripping.
 			$html = str_replace(array( "\r\n", "\r", "\n", "\t" ), '', $html);
 
+			// Wrapped before caching (a cache hit returns the shell too) and before
+			// the html filter (which sees the shell as the root element).
+			if ($wrap && '' !== $html) {
+				$html = sprintf(self::RVS_SHELL_OPEN, esc_attr($tag)) . $html . '</div>';
+			}
+
 			// Performance: Cache HTML (now stores the already-minified output)
 			if (! $is_preview) {
 				static::cache_html($cache_key, $html);
@@ -259,6 +301,8 @@ abstract class AbstractShortcode {
 			// the slash the whole change exists to remove, and would have looked
 			// renamed at a glance.
 			// The internal `_canonical` guard is not part of the public filter contract.
+			// For a shortcode flagged $rvs_shell the filtered $html's root element is
+			// the `.rvs-shell` wrapper.
 			$filter_atts = $atts;
 			unset($filter_atts['_canonical']);
 			$html = apply_filters('mhmrentiva_shortcodes_' . $tag . '_html', $html, $filter_atts, $content);
@@ -317,6 +361,12 @@ abstract class AbstractShortcode {
 			);
 
 			static::enqueue_assets($atts);
+		}
+
+		// The shell's styles, whatever the conditional-loading filter says: a
+		// flagged shortcode's markup is unstyled without them.
+		if (static::$rvs_shell) {
+			\MHMRentiva\Admin\Core\AssetManager::enqueue_rvs_styles();
 		}
 
 		self::$enqueued_assets[ $tag ] = true;
@@ -608,10 +658,16 @@ abstract class AbstractShortcode {
 
 		// Use versioning for mass invalidation (The WordPress Way)
 		$version = get_transient('mhmrentiva_rv_cache_v_' . $tag);
-		if (false === $version) {
+		// The stamp names the release that wrote it. After an update the
+		// markup and the scripts change together, so HTML an older release
+		// cached must not be served: its stamp (or a bare one from before
+		// stamps named the release) starts a new one, and the old entries
+		// expire unread.
+		$release = defined('MHMRENTIVA_VERSION') ? (string) MHMRENTIVA_VERSION : '';
+		if (! is_string($version) || ! str_starts_with($version, $release . '|')) {
 			// Unique, not time(): a version deleted and rebuilt within the same
 			// second must not hand back the entries it was deleted to retire.
-			$version = wp_generate_uuid4();
+			$version = $release . '|' . wp_generate_uuid4();
 			set_transient('mhmrentiva_rv_cache_v_' . $tag, $version, DAY_IN_SECONDS * 30);
 		}
 
@@ -623,10 +679,79 @@ abstract class AbstractShortcode {
 			'is_admin' => is_admin(),
 			'language' => get_locale(),
 			'theme'    => get_template(),
+			// What the request carries that changes the render (see
+			// cache_request_factors()): a guest without it must not get that render.
+			'request'  => static::cache_request_factors(),
 			'v'        => $version,
 		);
 
 		return 'mhmrentiva_shc_' . substr(md5($tag), 0, 8) . '_' . md5(serialize($cache_factors));
+	}
+
+	/**
+	 * Whether a flagged shortcode's render is in progress, so its shell is
+	 * already around whatever renders now. A template that is also rendered
+	 * outside any shortcode (a WooCommerce account endpoint) writes its own
+	 * shell only when this is false.
+	 */
+	public static function in_rvs_shell(): bool
+	{
+		return self::$rvs_shell_depth > 0;
+	}
+
+	/**
+	 * While a flagged shortcode renders: whether it sits inside another flagged one.
+	 * Its own render already counts as one level.
+	 */
+	protected static function is_nested_in_rvs_shell(): bool
+	{
+		return self::$rvs_shell_depth > 1;
+	}
+
+	/**
+	 * Request state beyond the attributes that changes this shortcode's render,
+	 * for the HTML cache key: the search window (cards price the period and link
+	 * the booking with it) and a guest's comparison list (a cookie the cards'
+	 * compare boxes show). A logged-in user's list rides on user_id.
+	 *
+	 * @return array<string, mixed>
+	 */
+	protected static function cache_request_factors(): array
+	{
+		$factors = array( 'window' => self::request_window() );
+
+		// The account bookings list's section, page and old filter vars: two
+		// requests for the same list that narrow it differently must
+		// not share an entry.
+		foreach (array( 'mhmrentiva_view', 'mhmrentiva_page', 'mhmrentiva_status_filter', 'mhmrentiva_search_booking' ) as $var) {
+			$value = get_query_var($var, '');
+			if (is_scalar($value) && '' !== (string) $value) {
+				$factors[ $var ] = (string) $value;
+			}
+		}
+		if (! is_user_logged_in() && class_exists(\MHMRentiva\Admin\Services\CompareService::class)) {
+			$factors['compare'] = \MHMRentiva\Admin\Services\CompareService::get_list();
+		}
+
+		return $factors;
+	}
+
+	/**
+	 * The search-context query vars the vehicle card reads from the request.
+	 *
+	 * @return array<string, string>
+	 */
+	private static function request_window(): array
+	{
+		$window = array();
+		foreach (\MHMRentiva\Admin\Frontend\Shortcodes\Card\VehicleCardLinks::FORWARD_KEYS as $key) {
+			$value = get_query_var(\MHMRentiva\Admin\Frontend\Shortcodes\SearchResults::query_var($key), '');
+			if (is_scalar($value) && '' !== (string) $value) {
+				$window[ $key ] = (string) $value;
+			}
+		}
+
+		return $window;
 	}
 
 	/**
@@ -707,21 +832,27 @@ abstract class AbstractShortcode {
 	 */
 	protected static function get_error_html(string $error_message): string
 	{
-		if (! current_user_can('manage_options')) {
-			return '<div class="mhm-rentiva-shortcode-error"><p>' .
-				__('An error occurred while loading shortcode.', 'mhm-rentiva') .
-				'</p></div>';
+		// Visitors learn that this part did not load and where to go on; the
+		// detail line (message and shortcode tag) is for administrators only.
+		$args = array(
+			'tone'         => 'alert',
+			'kicker'       => __('Something went wrong', 'mhm-rentiva'),
+			'title'        => __('This section could not be loaded', 'mhm-rentiva'),
+			'text'         => __('Please reload the page. If it keeps happening, contact the site owner.', 'mhm-rentiva'),
+			'action_label' => __('Browse cars', 'mhm-rentiva'),
+			'action_url'   => \MHMRentiva\Frontend\StateBox::browse_url(),
+			'state'        => 'shortcode_error',
+		);
+		if (current_user_can('manage_options')) {
+			$args['detail'] = sprintf(
+				/* translators: 1: error message, 2: shortcode tag */
+				__('Error: %1$s | Shortcode: %2$s', 'mhm-rentiva'),
+				$error_message,
+				static::get_shortcode_tag()
+			);
 		}
 
-		return sprintf(
-			'<div class="mhm-rentiva-shortcode-error">
-                <p>%s</p>
-                <small>Error: %s | Shortcode: %s</small>
-            </div>',
-			__('An error occurred while loading shortcode.', 'mhm-rentiva'),
-			esc_html($error_message),
-			static::get_shortcode_tag()
-		);
+		return \MHMRentiva\Frontend\StateBox::html($args);
 	}
 
 	/**

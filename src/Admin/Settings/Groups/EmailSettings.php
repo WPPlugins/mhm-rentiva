@@ -81,37 +81,35 @@ final class EmailSettings {
 			// the site administrator has opted in by a deliberate action, and a
 			// shipped default is the opposite of that: it appears in every
 			// customer's inbox on a fresh install without anyone choosing it.
-			// Found by the T8 review at this line.
-			//
 			// The field itself is untouched and still free text, so an
 			// administrator who wants to credit the plugin can write whatever
 			// they like there. The plugin just stops writing it for them.
 			'mhmrentiva_email_footer_text'              => static fn(): string => (string) get_bloginfo( 'name' ),
 
 			// Customer Booking Confirmation
-			'mhmrentiva_booking_created_subject'        => static fn(): string => __( 'Booking Confirmed: #{booking_id}', 'mhm-rentiva' ),
+			'mhmrentiva_booking_created_subject'        => static fn(): string => (string) self::default_subject( 'booking_created_customer' ),
 			'mhmrentiva_booking_created_body'           => static fn(): string => self::get_default_customer_confirmation_body(),
 
 			// Booking Status Change (Customer)
-			'mhmrentiva_booking_status_subject'         => static fn(): string => __( 'Booking #{booking_id} status updated', 'mhm-rentiva' ),
+			'mhmrentiva_booking_status_subject'         => static fn(): string => (string) self::default_subject( 'booking_status_changed_customer' ),
 			'mhmrentiva_booking_status_body'            => static fn(): string => self::get_default_booking_status_body(),
 
 			// Admin Booking Alert
-			'mhmrentiva_booking_admin_subject'          => static fn(): string => __( 'New Booking Alert: #{booking_id} - {site_name}', 'mhm-rentiva' ),
+			'mhmrentiva_booking_admin_subject'          => static fn(): string => (string) self::default_subject( 'booking_created_admin' ),
 			'mhmrentiva_booking_admin_body'             => static fn(): string => self::get_default_admin_notification_body(),
 
 			// Auto Cancel Email
-			'mhmrentiva_auto_cancel_email_subject'      => static fn(): string => __( 'Booking Cancelled (Payment Timeout): #{booking_id}', 'mhm-rentiva' ),
+			'mhmrentiva_auto_cancel_email_subject'      => static fn(): string => (string) self::default_subject( 'auto_cancel' ),
 			'mhmrentiva_auto_cancel_email_content'      => static fn(): string => self::get_default_auto_cancel_body(),
 
 			// Booking Reminder
-			'mhmrentiva_booking_reminder_subject'       => static fn(): string => __( 'Reminder: Your Booking #{booking_id} Starts Soon', 'mhm-rentiva' ),
+			'mhmrentiva_booking_reminder_subject'       => static fn(): string => (string) self::default_subject( 'booking_reminder_customer' ),
 			'mhmrentiva_booking_reminder_body'          => static fn(): string => self::get_default_booking_reminder_body(),
 
 			// Refund Emails
-			'mhmrentiva_refund_customer_subject'        => static fn(): string => __( 'Refund Processed for Booking #{booking_id}', 'mhm-rentiva' ),
+			'mhmrentiva_refund_customer_subject'        => static fn(): string => (string) self::default_subject( 'refund_customer' ),
 			'mhmrentiva_refund_customer_body'           => static fn(): string => self::get_default_refund_customer_body(),
-			'mhmrentiva_refund_admin_subject'           => static fn(): string => __( 'Refund Alert: Booking #{booking_id}', 'mhm-rentiva' ),
+			'mhmrentiva_refund_admin_subject'           => static fn(): string => (string) self::default_subject( 'refund_admin' ),
 			'mhmrentiva_refund_admin_body'              => static fn(): string => self::get_default_refund_admin_body(),
 
 			// Customer Notification Toggles
@@ -125,15 +123,15 @@ final class EmailSettings {
 	 */
 	public static function get_default_customer_confirmation_body(): string {
 		return '
-<p>' . __( 'Dear {contact_name},', 'mhm-rentiva' ) . '</p>
+<p>' . __( 'Dear {salutation_name},', 'mhm-rentiva' ) . '</p>
 <p>' . __( 'Your booking #{booking_id} has been successfully created. Below are your reservation details:', 'mhm-rentiva' ) . '</p>
 
 <table style="width: 100%; border-collapse: collapse; margin: 25px 0; background: #f9f9f9; border: 1px solid #eee; border-radius: 8px; overflow: hidden;">
     <tr style="background: #f1f1f1;"><th colspan="2" style="padding: 12px 15px; text-align: left; border-bottom: 2px solid #ddd;">' . __( 'Reservation Details', 'mhm-rentiva' ) . '</th></tr>
     <tr><td style="padding: 10px 15px; border-bottom: 1px solid #eee; color: #666;">' . __( 'Reservation No:', 'mhm-rentiva' ) . '</td><td style="padding: 10px 15px; border-bottom: 1px solid #eee; text-align: right; font-weight: bold;">#{booking_id}</td></tr>
     <tr><td style="padding: 10px 15px; border-bottom: 1px solid #eee; color: #666;">' . __( 'Vehicle:', 'mhm-rentiva' ) . '</td><td style="padding: 10px 15px; border-bottom: 1px solid #eee; text-align: right;">{vehicle_title}</td></tr>
-    <tr><td style="padding: 10px 15px; border-bottom: 1px solid #eee; color: #666;">' . __( 'Pickup Date:', 'mhm-rentiva' ) . '</td><td style="padding: 10px 15px; border-bottom: 1px solid #eee; text-align: right;">{pickup_date}</td></tr>
-    <tr><td style="padding: 10px 15px; border-bottom: 1px solid #eee; color: #666;">' . __( 'Return Date:', 'mhm-rentiva' ) . '</td><td style="padding: 10px 15px; border-bottom: 1px solid #eee; text-align: right;">{dropoff_date}</td></tr>
+    <tr><td style="padding: 10px 15px; border-bottom: 1px solid #eee; color: #666;">' . __( 'Pickup Date:', 'mhm-rentiva' ) . '</td><td style="padding: 10px 15px; border-bottom: 1px solid #eee; text-align: right;">{pickup_datetime}</td></tr>
+    <tr><td style="padding: 10px 15px; border-bottom: 1px solid #eee; color: #666;">' . __( 'Return Date:', 'mhm-rentiva' ) . '</td><td style="padding: 10px 15px; border-bottom: 1px solid #eee; text-align: right;">{return_datetime}</td></tr>
     <tr style="background: #fff8e1;"><td style="padding: 12px 15px; color: #333; font-weight: bold;">' . __( 'Total Amount:', 'mhm-rentiva' ) . '</td><td style="padding: 12px 15px; text-align: right; font-size: 18px; color: #d32f2f; font-weight: bold;">{total_price}</td></tr>
 </table>
 
@@ -148,7 +146,7 @@ final class EmailSettings {
 	 */
 	public static function get_default_booking_status_body(): string {
 		return '
-<p>' . __( 'Dear {contact_name},', 'mhm-rentiva' ) . '</p>
+<p>' . __( 'Dear {salutation_name},', 'mhm-rentiva' ) . '</p>
 <p>' . __( 'The status of your booking #{booking_id} has been updated:', 'mhm-rentiva' ) . '</p>
 
 <div style="background: #ffffff; border: 2px solid #efefef; border-radius: 12px; padding: 25px; margin: 20px 0; text-align: center;">
@@ -176,7 +174,7 @@ final class EmailSettings {
     <tr><td style="width: 40%; color: #888; padding: 8px 0;">' . __( 'Booking ID:', 'mhm-rentiva' ) . '</td><td style="font-weight: bold; padding: 8px 0;">#{booking_id}</td></tr>
     <tr><td style="color: #888; padding: 8px 0;">' . __( 'Customer:', 'mhm-rentiva' ) . '</td><td style="font-weight: bold; padding: 8px 0;">{contact_name} ({contact_email})</td></tr>
     <tr><td style="color: #888; padding: 8px 0;">' . __( 'Vehicle:', 'mhm-rentiva' ) . '</td><td style="padding: 8px 0;">{vehicle_title}</td></tr>
-    <tr><td style="color: #888; padding: 8px 0;">' . __( 'Dates:', 'mhm-rentiva' ) . '</td><td style="padding: 8px 0;">{pickup_date} - {dropoff_date}</td></tr>
+    <tr><td style="color: #888; padding: 8px 0;">' . __( 'Dates:', 'mhm-rentiva' ) . '</td><td style="padding: 8px 0;">{pickup_datetime} - {return_datetime}</td></tr>
     <tr><td style="color: #888; padding: 8px 0;">' . __( 'Revenue:', 'mhm-rentiva' ) . '</td><td style="color: #28a745; font-weight: bold; padding: 8px 0;">{total_price}</td></tr>
 </table>';
 	}
@@ -186,7 +184,7 @@ final class EmailSettings {
 	 */
 	public static function get_default_auto_cancel_body(): string {
 		return '
-<p>' . __( 'Dear {contact_name},', 'mhm-rentiva' ) . '</p>
+<p>' . __( 'Dear {salutation_name},', 'mhm-rentiva' ) . '</p>
 <p style="color: #d32f2f; font-weight: bold;">' . __( 'Your booking #{booking_id} has been automatically cancelled.', 'mhm-rentiva' ) . '</p>
 <p>' . __( 'We did not receive the required payment within the allotted time frame, so the reservation has been released.', 'mhm-rentiva' ) . '</p>
 
@@ -218,13 +216,14 @@ final class EmailSettings {
 	 */
 	public static function get_default_booking_reminder_body(): string {
 		return '
-<p>' . __( 'Dear {contact_name},', 'mhm-rentiva' ) . '</p>
+<p>' . __( 'Dear {salutation_name},', 'mhm-rentiva' ) . '</p>
 <p>' . __( 'This is a friendly reminder that your upcoming rental starts very soon!', 'mhm-rentiva' ) . '</p>
 
 <div style="background: #fff9c4; padding: 20px; border-radius: 8px; border: 1px solid #fbc02d; margin: 20px 0;">
     <h4 style="margin-top: 0; color: #f57f17;">' . __( 'Pickup Details', 'mhm-rentiva' ) . '</h4>
     <p><strong>' . __( 'Vehicle:', 'mhm-rentiva' ) . '</strong> {vehicle_title}</p>
-    <p><strong>' . __( 'Pickup Time:', 'mhm-rentiva' ) . '</strong> {pickup_date}</p>
+    <p><strong>' . __( 'Pickup Date:', 'mhm-rentiva' ) . '</strong> {pickup_datetime}</p>
+    <p><strong>' . __( 'Return Date:', 'mhm-rentiva' ) . '</strong> {return_datetime}</p>
 </div>
 
 <p>' . __( 'Please make sure to have your identity documents and driver\'s license ready. We look forward to seeing you!', 'mhm-rentiva' ) . '</p>';
@@ -234,7 +233,7 @@ final class EmailSettings {
 	 * GOLD STANDARD TEMPLATE: Cancelled (Manual)
 	 */
 	public static function get_default_booking_cancelled_body(): string {
-		return '<p>' . __( 'Dear {contact_name},', 'mhm-rentiva' ) . '</p><p>' . __( 'Your booking #{booking_id} has been cancelled.', 'mhm-rentiva' ) . '</p><table style="width: 100%; border-collapse: collapse; margin: 15px 0; background: #f8f9fa; border-radius: 8px;"><tr><td style="padding: 10px 15px; border-bottom: 1px solid #e9ecef; color: #555;"><strong>' . __( 'Booking ID:', 'mhm-rentiva' ) . '</strong></td><td style="padding: 10px 15px; border-bottom: 1px solid #e9ecef; text-align: right;">#{booking_id}</td></tr><tr><td style="padding: 10px 15px; border-bottom: 1px solid #e9ecef; color: #555;"><strong>' . __( 'Vehicle:', 'mhm-rentiva' ) . '</strong></td><td style="padding: 10px 15px; border-bottom: 1px solid #e9ecef; text-align: right;">{vehicle_title}</td></tr><tr><td style="padding: 10px 15px; color: #555;"><strong>' . __( 'Status:', 'mhm-rentiva' ) . '</strong></td><td style="padding: 10px 15px; text-align: right; color: #dc3545; font-weight: bold;">' . __( 'Cancelled', 'mhm-rentiva' ) . '</td></tr></table>';
+		return '<p>' . __( 'Dear {salutation_name},', 'mhm-rentiva' ) . '</p><p>' . __( 'Your booking #{booking_id} has been cancelled.', 'mhm-rentiva' ) . '</p><table style="width: 100%; border-collapse: collapse; margin: 15px 0; background: #f8f9fa; border-radius: 8px;"><tr><td style="padding: 10px 15px; border-bottom: 1px solid #e9ecef; color: #555;"><strong>' . __( 'Booking ID:', 'mhm-rentiva' ) . '</strong></td><td style="padding: 10px 15px; border-bottom: 1px solid #e9ecef; text-align: right;">#{booking_id}</td></tr><tr><td style="padding: 10px 15px; border-bottom: 1px solid #e9ecef; color: #555;"><strong>' . __( 'Vehicle:', 'mhm-rentiva' ) . '</strong></td><td style="padding: 10px 15px; border-bottom: 1px solid #e9ecef; text-align: right;">{vehicle_title}</td></tr><tr><td style="padding: 10px 15px; border-bottom: 1px solid #e9ecef; color: #555;"><strong>' . __( 'Pickup Date:', 'mhm-rentiva' ) . '</strong></td><td style="padding: 10px 15px; border-bottom: 1px solid #e9ecef; text-align: right;">{pickup_datetime}</td></tr><tr><td style="padding: 10px 15px; border-bottom: 1px solid #e9ecef; color: #555;"><strong>' . __( 'Return Date:', 'mhm-rentiva' ) . '</strong></td><td style="padding: 10px 15px; border-bottom: 1px solid #e9ecef; text-align: right;">{return_datetime}</td></tr><tr><td style="padding: 10px 15px; color: #555;"><strong>' . __( 'Status:', 'mhm-rentiva' ) . '</strong></td><td style="padding: 10px 15px; text-align: right; color: #dc3545; font-weight: bold;">' . __( 'Cancelled', 'mhm-rentiva' ) . '</td></tr></table>';
 	}
 
 	/**
@@ -247,7 +246,7 @@ final class EmailSettings {
 		// than translatable text. Wrapping a placeholder-only string in __()
 		// would register a "translatable" string with nothing left to
 		// translate once substitution runs.
-		return '<p>' . __( 'Dear {contact_name},', 'mhm-rentiva' ) . '</p><p>' . __( 'A refund of {amount} has been processed for your booking #{booking_id}.', 'mhm-rentiva' ) . '</p><div style="background: #f8f9fa; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 5px solid #28a745;"><strong>' . __( 'Refund Amount:', 'mhm-rentiva' ) . '</strong> {amount}</div><p>{mode_text}</p>';
+		return '<p>' . __( 'Dear {salutation_name},', 'mhm-rentiva' ) . '</p><p>' . __( 'A refund of {amount} has been processed for your booking #{booking_id}.', 'mhm-rentiva' ) . '</p><div style="background: #f8f9fa; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 5px solid #28a745;"><strong>' . __( 'Refund Amount:', 'mhm-rentiva' ) . '</strong> {amount}</div><p>{mode_text}</p>';
 	}
 
 	public static function get_default_refund_admin_body(): string {
@@ -424,6 +423,62 @@ final class EmailSettings {
 	public static function is_auto_send_enabled(): bool {
 		return SettingsCore::get( 'mhmrentiva_email_auto_send', '1' ) === '1';
 	}
+	/**
+	 * Values this plugin once shipped as a field's default, word for word.
+	 * Saving the e-mail settings screen writes every field as shown, so a site
+	 * that saved it holds the old default as if an administrator had typed
+	 * it; read as not saved, the current default reaches both the screen and
+	 * the e-mail. Anything else is the administrator's own text and is kept.
+	 */
+	private const LEGACY_DEFAULTS = array(
+		'mhmrentiva_booking_created_subject' => array(
+			'Booking Confirmed: #{booking_id}',      // until 6.3.1
+			'Rezervasyon onaylandı: #{booking_id}', // the tr_TR it shipped with
+		),
+	);
+
+	/**
+	 * Whether a stored option value is one of the defaults this plugin once
+	 * shipped for it (LEGACY_DEFAULTS), so it reads as not saved.
+	 */
+	public static function is_legacy_default_value( string $option, string $value ): bool {
+		return in_array( trim( $value ), self::LEGACY_DEFAULTS[ $option ] ?? array(), true );
+	}
+
+	/**
+	 * The subject a template goes out with when the operator saved none --
+	 * the one the Settings screen shows, so the screen and the sent e-mail
+	 * agree. Null for a template the screen has no subject field
+	 * for (the registry's subject applies).
+	 */
+	public static function default_subject( string $key ): ?string {
+		switch ( $key ) {
+			case 'booking_created_customer':
+				// Received, not confirmed: this e-mail goes out when the booking is
+				// made, often before its payment. The status e-mail of the change
+				// to "confirmed" says so when the payment lands.
+				return __( 'Booking Received: #{booking_id}', 'mhm-rentiva' );
+			case 'booking_status_changed_customer':
+				return __( 'Booking #{booking_id} status updated', 'mhm-rentiva' );
+			case 'booking_created_admin':
+				return __( 'New Booking Alert: #{booking_id} - {site_name}', 'mhm-rentiva' );
+			case 'auto_cancel':
+				return __( 'Booking Cancelled (Payment Timeout): #{booking_id}', 'mhm-rentiva' );
+			case 'booking_cancelled':
+				return __( 'Booking Cancelled: #{booking_id}', 'mhm-rentiva' );
+			case 'booking_reminder_customer':
+				return __( 'Reminder: Your Booking #{booking_id} Starts Soon', 'mhm-rentiva' );
+			case 'welcome_customer':
+				return __( 'Welcome to {site_name}', 'mhm-rentiva' );
+			case 'refund_customer':
+				return __( 'Refund Processed for Booking #{booking_id}', 'mhm-rentiva' );
+			case 'refund_admin':
+				return __( 'Refund Alert: Booking #{booking_id}', 'mhm-rentiva' );
+			default:
+				return null;
+		}
+	}
+
 	public static function is_log_enabled(): bool {
 		return SettingsCore::get( 'mhmrentiva_email_log_enabled', '1' ) === '1';
 	}

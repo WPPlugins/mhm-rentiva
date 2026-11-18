@@ -13,6 +13,8 @@ use MHMRentiva\Admin\Settings\Settings;
 use MHMRentiva\Admin\Core\MetaBoxes\AbstractMetaBox;
 use MHMRentiva\Admin\Core\Security\VerifiedRequest;
 use MHMRentiva\Admin\Core\Utilities\SiteLocaleString;
+use MHMRentiva\Admin\Emails\Core\Mailer;
+use MHMRentiva\Admin\Emails\Core\Templates;
 
 
 
@@ -42,6 +44,20 @@ final class BookingMeta extends AbstractMetaBox {
 	 * Flag to ensure register() is called only once
 	 */
 	private static bool $registered = false;
+
+	/**
+	 * The "Send email to customer" types: the Settings templates the
+	 * customer also receives automatically, and a custom message. "Payment
+	 * reminder" left the box (user decision 2026-11-08): the payment link goes
+	 * out from Payment management only. Anything else is refused.
+	 */
+	private const CUSTOMER_EMAIL_TEMPLATES = array( 'booking_created_customer', 'booking_reminder_customer', 'booking_cancelled' );
+
+	/** The custom message's key in the e-mail log. */
+	private const CUSTOMER_EMAIL_CUSTOM_LOG_KEY = 'manual_customer';
+
+	/** Note types an operator may add by hand ('manual' is the AJAX default). */
+	private const NOTE_TYPES = array( 'note', 'manual', 'customer_contact' );
 
 	/**
 	 * Flag to ensure admin_action_editpost hook is registered only once
@@ -96,27 +112,30 @@ final class BookingMeta extends AbstractMetaBox {
 		// Save meta
 		add_action('save_post', array( self::class, 'save_meta' ), 10, 2);
 
-		// Email sending handler
-		add_action('admin_post_mhmrentiva_send_customer_email', array( self::class, 'handle_send_customer_email' ));
+		// Payment history around every booking Update (PaymentView): opens
+		// before the writers at 5 and 10, closes after them.
+		add_action('save_post', array( \MHMRentiva\Admin\Booking\Core\PaymentView::class, 'open_update_scope' ), 1, 2);
+		add_action('save_post', array( \MHMRentiva\Admin\Booking\Core\PaymentView::class, 'close_update_scope' ), 99, 2);
 
-		// History note adding handler
-		add_action('admin_post_mhmrentiva_add_booking_history_note', array( self::class, 'handle_add_booking_history_note' ));
+		// Re-pricing only when a price input moved (BookingPricingInputs): the
+		// fingerprint is taken before the writers at 5 and 10.
+		add_action('save_post', array( \MHMRentiva\Admin\Booking\Core\BookingPricingInputs::class, 'open' ), 1, 2);
+		add_action('save_post', array( \MHMRentiva\Admin\Booking\Core\BookingPricingInputs::class, 'close' ), 99, 2);
 
 		// AJAX handlers
 		add_action('wp_ajax_mhmrentiva_send_customer_email', array( self::class, 'ajax_send_customer_email' ));
 		add_action('wp_ajax_mhmrentiva_get_email_template', array( self::class, 'ajax_get_email_template' ));
 		add_action('wp_ajax_mhmrentiva_add_booking_history_note', array( self::class, 'ajax_add_booking_history_note' ));
 
-		// Auto note adding hooks
-		// Note: "Booking created" note is added manually (in ManualBookingMetaBox and BookingForm)
-		add_action('mhmrentiva_booking_status_changed', array( self::class, 'auto_add_status_change_note' ), 10, 3);
+		// Note: "Booking created" note is added manually (in ManualBookingMetaBox and BookingForm).
+		// The status-change note is hooked in Core\Hooks: transitions happen in every context.
 		// `mhmrentiva_payment_status_changed` was listened for here but fired by nothing in
-		// either edition, so `auto_add_payment_note()` never ran and no payment note
-		// was ever written. Rather than invent a firing site, the listener goes; the
-		// method stays available for a caller that means it.
+		// either edition, so no payment note was ever written; the listener and its
+		// method are gone. Payment notes come from the payment view's scopes.
 
 		// Show admin notices
 		add_action('admin_notices', array( self::class, 'show_admin_notices' ));
+		add_action('admin_notices', array( self::class, 'show_blocked_day_notice' ));
 
 		// ✅ Auto calculation hook
 		add_action('mhmrentiva_booking_meta_updated', array( self::class, 'on_booking_meta_updated' ), 10, 3);
@@ -146,15 +165,22 @@ final class BookingMeta extends AbstractMetaBox {
 			'default'
 		);
 
-		// Receipt review meta box
-		add_meta_box(
-			'mhmrentiva_receipt_box',
-			__('Payment Receipt', 'mhm-rentiva'),
-			array( self::class, 'render_receipt_box' ),
-			self::get_post_type(),
-			'side',
-			'default'
-		);
+		// Receipt review meta box -- only when the customer uploaded a receipt
+		// Without one the box only said "no receipt"; the review
+		// controls inside it need an attachment to act on.
+		if ( (int) get_post_meta($post->ID, '_mhmrentiva_receipt_attachment_id', true) > 0 ) {
+			add_meta_box(
+				'mhmrentiva_receipt_box',
+				__('Payment Receipt', 'mhm-rentiva'),
+				array( self::class, 'render_receipt_box' ),
+				self::get_post_type(),
+				'side',
+				'default'
+			);
+		}
+
+		// Booking history is not a box of its own any more: the
+		// Payment Management box draws it (render_history_section()).
 	}
 
 	public static function enqueue_scripts(string $hook): void
@@ -187,12 +213,19 @@ final class BookingMeta extends AbstractMetaBox {
 					'confirmRefund'        => __( 'Proceed with refund?', 'mhm-rentiva' ),
 					'priceDecimals'        => \MHMRentiva\Admin\Payment\Core\Money::decimals(),
 					'strings'              => array(
-						'sending'         => __( 'Sending...', 'mhm-rentiva' ),
-						'success'         => __( 'Email sent successfully!', 'mhm-rentiva' ),
-						'error'           => __( 'Error:', 'mhm-rentiva' ),
-						'unknownError'    => __( 'Unknown error', 'mhm-rentiva' ),
-						'errorOccurred'   => __( 'An error occurred:', 'mhm-rentiva' ),
-						'loadingTemplate' => __( 'Loading template...', 'mhm-rentiva' ),
+						'noteEmpty'      => __( 'Please enter a note.', 'mhm-rentiva' ),
+						'noteAdded'      => __( 'Note added.', 'mhm-rentiva' ),
+						/* translators: %s: the error message the server returned. */
+						'noteError'      => __( 'Error: %s', 'mhm-rentiva' ),
+						'noteFailed'     => __( 'The note could not be added.', 'mhm-rentiva' ),
+						'sending'        => __( 'Sending...', 'mhm-rentiva' ),
+						'success'        => __( 'Email sent successfully!', 'mhm-rentiva' ),
+						/* translators: %s: the error message the server returned. */
+						'sendError'      => __( 'The e-mail was not sent: %s', 'mhm-rentiva' ),
+						'sendFailed'     => __( 'The e-mail could not be sent. Please try again.', 'mhm-rentiva' ),
+						'securityError'  => __( 'Please refresh the page and try again.', 'mhm-rentiva' ),
+						'templateError'  => __( 'The template could not be loaded.', 'mhm-rentiva' ),
+						'confirmReplace' => __( 'Replace your changes with the selected template?', 'mhm-rentiva' ),
 					),
 				)
 			);
@@ -533,23 +566,48 @@ final class BookingMeta extends AbstractMetaBox {
 		}
 
 		// Update booking details
-		$pickup_date   = $req->text('mhmrentiva_edit_pickup_date');
-		$pickup_time   = $req->text('mhmrentiva_edit_pickup_time');
-		$dropoff_date  = $req->text('mhmrentiva_edit_dropoff_date');
-		$dropoff_time  = $req->text('mhmrentiva_edit_dropoff_time');
+		$pickup_date  = $req->text('mhmrentiva_edit_pickup_date');
+		$pickup_time  = $req->text('mhmrentiva_edit_pickup_time');
+		$dropoff_date = $req->text('mhmrentiva_edit_dropoff_date');
+		$dropoff_time = $req->text('mhmrentiva_edit_dropoff_time');
+		// No guests field on the edit form any more: only a posted
+		// value is written, so the stored guests survive an Update.
+		$guests_posted = $req->has('mhmrentiva_edit_guests');
 		$guests        = max(1, $req->int('mhmrentiva_edit_guests', 1));
 		$special_notes = $req->textarea('mhmrentiva_edit_special_notes');
+
+		// Same rule as the edit box's saver: a reversed range
+		// keeps the stored dates. The notice is queued there.
+		if (BookingEditDates::is_refused($post_id, $pickup_date, $pickup_time, $dropoff_date, $dropoff_time)) {
+			// Queued here too: this saver can run alone. Not over a notice that already says it -- the edit box's saver
+			// may have joined it with a price refusal in the one slot.
+			if (! str_contains(BookingEditNotice::peek($post_id), BookingEditDates::notice())) {
+				BookingEditNotice::queue($post_id, BookingEditDates::notice(), 'warning');
+			}
+		}
+		// Refused or untouched: the database values stand (BookingEditDates::to_write()).
+		list($pickup_date, $pickup_time, $dropoff_date, $dropoff_time) = BookingEditDates::to_write($post_id, array( $pickup_date, $pickup_time, $dropoff_date, $dropoff_time ));
+		// A price change this request refused keeps the stored range here too
+		// (decided in save_meta(), before the availability check).
+		if (BookingEditPriceFloor::refused($post_id)) {
+			list($pickup_date, $pickup_time, $dropoff_date, $dropoff_time) = BookingEditPriceFloor::stored_range($post_id);
+		}
 
 		// Update meta data
 		update_post_meta($post_id, '_mhmrentiva_pickup_date', $pickup_date);
 		update_post_meta($post_id, '_mhmrentiva_start_time', $pickup_time); // Correct meta key
 		update_post_meta($post_id, '_mhmrentiva_dropoff_date', $dropoff_date);
 		update_post_meta($post_id, '_mhmrentiva_end_time', $dropoff_time); // Correct meta key
-		update_post_meta($post_id, '_mhmrentiva_guests', $guests);
-		update_post_meta($post_id, '_mhmrentiva_special_notes', $special_notes);
+		if ($guests_posted) {
+			update_post_meta($post_id, '_mhmrentiva_guests', $guests);
+		}
+		// Unslashed once on input; the meta API unslashes again.
+		update_post_meta($post_id, '_mhmrentiva_special_notes', wp_slash($special_notes));
 
-		// ✅ Auto calculation - When date is changed
-		if ($pickup_date && $dropoff_date) {
+		// Re-price only when a price input moved (BookingPricingInputs): the
+		// dates are filled in on every Update, and re-pricing a paid booking at
+		// today's rates on a status-only change rewrote what it had cost.
+		if ($pickup_date && $dropoff_date && \MHMRentiva\Admin\Booking\Core\BookingPricingInputs::changed($post_id)) {
 			self::recalculate_booking_costs($post_id, $pickup_date, $dropoff_date);
 		}
 
@@ -563,10 +621,13 @@ final class BookingMeta extends AbstractMetaBox {
 		update_post_meta($post_id, '_mhmrentiva_booking_pickup_time', $pickup_time);
 		update_post_meta($post_id, '_mhmrentiva_booking_dropoff_date', $dropoff_date);
 		update_post_meta($post_id, '_mhmrentiva_booking_dropoff_time', $dropoff_time);
-		update_post_meta($post_id, '_mhmrentiva_booking_guests', $guests);
+		if ($guests_posted) {
+			update_post_meta($post_id, '_mhmrentiva_booking_guests', $guests);
+		}
 
 		self::sync_booking_timestamps($post_id, $pickup_date, $pickup_time, $dropoff_date, $dropoff_time);
 		self::invalidate_edit_caches( (int) get_post_meta($post_id, '_mhmrentiva_vehicle_id', true));
+		self::blocked_day_notice_after_write($post_id);
 	}
 
 	public static function save_meta(int $post_id, \WP_Post $post): void
@@ -602,19 +663,47 @@ final class BookingMeta extends AbstractMetaBox {
 			return;
 		}
 
+		// A cancellation request writes nothing here: the edit box's
+		// saver ran it at priority 5, or -- when that saver did not run -- it is
+		// run now. Either way the status and every price input stay as the
+		// cancellation path left them. See BookingEditCancellation.
+		$cancellation = BookingEditCancellation::handled($post_id);
+		if (! $cancellation && BookingEditCancellation::requested($post_id, $req)) {
+			BookingEditCancellation::run($post_id, $req);
+			$cancellation = true;
+		}
+
 		// An edit that would put the booking on dates its vehicle is no longer free
 		// for writes neither its status nor its dates; see guard_edit_availability().
 		$new_status = $req->text('mhmrentiva_edit_status');
 		if ($new_status === '') {
 			$new_status = $req->text('mhmrentiva_booking_status');
 		}
-		$edit_allowed = self::guard_edit_availability(
-			$post_id,
-			$req->int('mhmrentiva_edit_vehicle_id'),
+		$dates = array(
 			$req->text('mhmrentiva_edit_pickup_date'),
 			$req->text('mhmrentiva_edit_pickup_time'),
 			$req->text('mhmrentiva_edit_dropoff_date'),
 			$req->text('mhmrentiva_edit_dropoff_time'),
+		);
+		$dates   = BookingEditDates::to_check($post_id, $dates);
+		$vehicle = $req->int('mhmrentiva_edit_vehicle_id');
+		// The same decision the edit box's saver took at priority 5 (asked once
+		// per request); taken here when this saver runs alone. A refused price
+		// change is checked for availability as stored.
+		if (! $cancellation) {
+			$written = BookingEditDates::to_write($post_id, $dates);
+			if (BookingEditPriceFloor::refuse($post_id, $vehicle, $written[0], $written[1], $written[2], $written[3], BookingEditMetaBox::posted_selection($post_id, $req))) {
+				$dates   = BookingEditPriceFloor::stored_range($post_id);
+				$vehicle = (int) get_post_meta($post_id, '_mhmrentiva_vehicle_id', true);
+			}
+		}
+		$edit_allowed = ! $cancellation && self::guard_edit_availability(
+			$post_id,
+			$vehicle,
+			$dates[0],
+			$dates[1],
+			$dates[2],
+			$dates[3],
 			$new_status
 		);
 		if ($edit_allowed) {
@@ -625,7 +714,7 @@ final class BookingMeta extends AbstractMetaBox {
 		$receipt_nonce = $req->text('mhmrentiva_receipt_nonce');
 		if ($receipt_nonce !== '' && wp_verify_nonce($receipt_nonce, 'mhmrentiva_receipt_review')) {
 			if ($req->has('mhmrentiva_receipt_note')) {
-				update_post_meta($post_id, '_mhmrentiva_receipt_note', $req->textarea('mhmrentiva_receipt_note'));
+				update_post_meta($post_id, '_mhmrentiva_receipt_note', wp_slash($req->textarea('mhmrentiva_receipt_note')));
 			}
 			$action = $req->text('mhmrentiva_receipt_action');
 			if ($action !== '') {
@@ -696,259 +785,119 @@ final class BookingMeta extends AbstractMetaBox {
 
 		echo '<hr style="margin: 15px 0;">';
 
-		// Email types
-		echo '<h4>' . esc_html__('Send Email', 'mhm-rentiva') . '</h4>';
-
-		echo '<div class="mhm-customer-email-box mhm-email-form" data-booking-id="' . (int) $post->ID . '">';
+		// The Settings templates the customer also gets automatically, plus a
+		// custom message; type and subject side by side, the message in the
+		// WordPress editor, the button on the right.
+		echo '<div class="mhm-email-form" data-booking-id="' . (int) $post->ID . '">';
 		wp_nonce_field('mhmrentiva_send_email', 'mhmrentiva_email_nonce');
 
-		echo '<p>';
-		echo '<label for="email_type">' . esc_html__('Email Type:', 'mhm-rentiva') . '</label><br/>';
-		echo '<select id="email_type" name="email_type" class="widefat" style="margin-bottom: 10px;">';
-		echo '<option value="booking_confirmation">' . esc_html__('Booking Confirmation', 'mhm-rentiva') . '</option>';
-		echo '<option value="payment_reminder">' . esc_html__('Payment Reminder', 'mhm-rentiva') . '</option>';
-		echo '<option value="booking_reminder">' . esc_html__('Booking Reminder', 'mhm-rentiva') . '</option>';
-		echo '<option value="booking_cancelled">' . esc_html__('Booking Cancelled', 'mhm-rentiva') . '</option>';
-		echo '<option value="custom">' . esc_html__('Custom Message', 'mhm-rentiva') . '</option>';
-		echo '</select>';
-		echo '</p>';
+		if (Mailer::customer_turned_off_notifications( (string) $customer_email)) {
+			echo '<p class="description mhm-email-optout">' . esc_html__('The customer turned off automatic notifications. An e-mail you send here still goes out.', 'mhm-rentiva') . '</p>';
+		}
 
-		echo '<p>';
-		echo '<label for="email_subject">' . esc_html__('Subject:', 'mhm-rentiva') . '</label><br/>';
-		echo '<input type="text" id="email_subject" name="email_subject" class="widefat" placeholder="' . esc_attr__('Email subject...', 'mhm-rentiva') . '" style="margin-bottom: 10px;">';
-		echo '</p>';
-
-		echo '<p>';
-		echo '<label for="email_message">' . esc_html__('Message:', 'mhm-rentiva') . '</label><br/>';
-		echo '<textarea id="email_message" name="email_message" rows="4" class="widefat" placeholder="' . esc_attr__('Your message...', 'mhm-rentiva') . '" style="margin-bottom: 10px;"></textarea>';
-		echo '</p>';
-
-		echo '<p>';
-		echo '<button type="button" class="button button-primary mhm-email-send-btn" style="width: 100%;">' . esc_html__('Send Email', 'mhm-rentiva') . '</button>';
-		echo '</p>';
-
+		echo '<div class="mhm-email-row">';
+		echo '<p class="mhm-email-field"><label for="email_type">' . esc_html__('Email type', 'mhm-rentiva') . '</label>';
+		echo '<select id="email_type" class="widefat">';
+		foreach (self::customer_email_type_labels() as $type => $label) {
+			echo '<option value="' . esc_attr($type) . '">' . esc_html($label) . '</option>';
+		}
+		echo '</select></p>';
+		echo '<p class="mhm-email-field"><label for="email_subject">' . esc_html__('Subject', 'mhm-rentiva') . '</label>';
+		echo '<input type="text" id="email_subject" class="widefat"></p>';
 		echo '</div>';
-		echo '</div>';
-	}
 
-	/**
-	 * Customer email sending handler
-	 */
-	public static function handle_send_customer_email(): void
-	{
-		// Nonce check
-		$nonce = sanitize_text_field(wp_unslash($_POST['mhmrentiva_email_nonce'] ?? ''));
-		if (! wp_verify_nonce($nonce, 'mhmrentiva_send_email')) {
-			wp_die(esc_html__('Security check failed.', 'mhm-rentiva'));
-		}
-
-		$req = VerifiedRequest::from($_POST);
-
-		$booking_id = $req->int('booking_id');
-
-		// edit_post on the booking the request actually names, not the blanket
-		// edit_posts: this handler acts on whichever booking_id arrives, so a
-		// generic "can edit something" check was not a check on this object.
-		if (! $booking_id || ! current_user_can('edit_post', $booking_id)) {
-			wp_die(esc_html__('You do not have permission to send emails.', 'mhm-rentiva'));
-		}
-
-		// edit_post answers "may this user edit that post", never "is that post a
-		// booking". map_meta_cap grants it for any post the caller owns, so without a
-		// type check this handler acts on whatever id arrives.
-		if ('mhmrentiva_booking' !== get_post_type($booking_id)) {
-			wp_die(esc_html__('Booking not found.', 'mhm-rentiva'));
-		}
-
-		$email_type = $req->text('email_type');
-		$subject    = $req->text('email_subject');
-		// wp_kses_post rather than sanitize_text_field: the body is authored in a
-		// rich-text field and its HTML formatting has to survive into the email.
-		$message = wp_kses_post( (string) ( $req->raw('email_message') ?? '' ) );
-
-		$customer_email = get_post_meta($booking_id, '_mhmrentiva_customer_email', true);
-		$customer_name  = get_post_meta($booking_id, '_mhmrentiva_customer_name', true);
-
-		if (! $customer_email) {
-			wp_die(esc_html__('Customer email not found.', 'mhm-rentiva'));
-		}
-
-		// Prepare subject and message based on email type, wrapped in the layout
-		$email_data = self::compose_customer_email($booking_id, $email_type, $subject, $message);
-		$html_body  = $email_data['html'];
-
-		// Get sender settings
-		$from_name    = \MHMRentiva\Admin\Settings\Groups\EmailSettings::get_from_name();
-		$from_address = \MHMRentiva\Admin\Settings\Groups\EmailSettings::get_from_address();
-
-		// Handle test mode
-		if (\MHMRentiva\Admin\Settings\Groups\EmailSettings::is_test_mode()) {
-			$customer_email = \MHMRentiva\Admin\Settings\Groups\EmailSettings::get_test_address();
-		}
-
-		// Send email
-		$sent = wp_mail(
-			$customer_email,
-			$email_data['subject'],
-			$html_body,
+		echo '<div class="mhm-email-message"><label for="email_message">' . esc_html__('Message', 'mhm-rentiva') . '</label>';
+		wp_editor(
+			'',
+			'email_message',
 			array(
-				'Content-Type: text/html; charset=UTF-8',
-				'From: ' . $from_name . ' <' . $from_address . '>',
+				// Not posted with the booking form's Update: the box sends by AJAX.
+				'textarea_name'  => 'mhmrentiva_email_message_draft',
+				'media_buttons'  => false,
+				'teeny'          => true,
+				'quicktags'      => true,
+				'wpautop'        => false,
+				'textarea_rows'  => 8,
+				'default_editor' => 'tinymce',
+				'tinymce'        => array(
+					'toolbar1' => 'bold,italic,link,unlink,bullist,numlist,undo,redo',
+				),
 			)
 		);
+		echo '</div>';
 
-		if ($sent) {
-			self::queue_admin_notice('email_sent');
-			$redirect_url = add_query_arg(
-				array(
-					'post'   => $booking_id,
-					'action' => 'edit',
-				),
-				admin_url('post.php')
-			);
+		echo '<p class="mhm-email-actions">';
+		echo '<a href="' . esc_url(admin_url('admin.php?page=mhm-rentiva-settings&tab=email-templates&type=booking_notifications')) . '">' . esc_html__('Settings → E-mail templates', 'mhm-rentiva') . '</a>';
+		echo '<button type="button" class="button button-primary mhm-email-send-btn">' . esc_html__('Send email', 'mhm-rentiva') . '</button>';
+		echo '</p>';
 
-			wp_safe_redirect( $redirect_url );
-			exit;
-		} else {
-			wp_die(esc_html__('Failed to send email.', 'mhm-rentiva'));
-		}
+		echo '</div>';
+		echo '</div>';
 	}
 
 	/**
-	 * Prepares email content
-	 */
-	/**
-	 * A customer e-mail from this screen, subject resolved and body wrapped in
-	 * the layout, written in the SITE's language: the operator sending it may
-	 * have a different profile language, and the defaults and the layout's
-	 * footer used to follow the operator.
+	 * The box's options, in the order the box shows them.
 	 *
-	 * @return array{subject: string, message: string, html: string}
+	 * @return array<string, string>
 	 */
-	private static function compose_customer_email(int $booking_id, string $email_type, string $subject, string $message): array
+	private static function customer_email_type_labels(): array
 	{
-		return SiteLocaleString::in_site_locale(
-			static function () use ($booking_id, $email_type, $subject, $message): array {
-				$content         = self::prepare_email_content($booking_id, $email_type, $subject, $message);
-				$content['html'] = \MHMRentiva\Admin\Emails\Core\Templates::wrapWithLayout(
-					\MHMRentiva\Admin\Emails\Core\Mailer::getBookingContext($booking_id) ?? array(),
-					$content['subject'],
-					$content['message']
-				);
-
-				return $content;
-			}
-		);
-	}
-
-	private static function prepare_email_content(int $booking_id, string $email_type, string $subject, string $message): array
-	{
-		$customer_name = get_post_meta($booking_id, '_mhmrentiva_customer_name', true);
-		$vehicle_id    = get_post_meta($booking_id, '_mhmrentiva_vehicle_id', true);
-		$vehicle_name  = $vehicle_id ? get_the_title($vehicle_id) : __('Unknown Vehicle', 'mhm-rentiva');
-
-		$pickup_date  = get_post_meta($booking_id, '_mhmrentiva_pickup_date', true);
-		$dropoff_date = get_post_meta($booking_id, '_mhmrentiva_dropoff_date', true);
-		$total_amount = (float) get_post_meta($booking_id, '_mhmrentiva_total_price', true);
-
-		// Default subjects
-		$default_subjects = array(
-			/* translators: %s: vehicle name */
-			'booking_confirmation' => sprintf(__('Booking Confirmation - %s', 'mhm-rentiva'), $vehicle_name),
-			/* translators: %s: vehicle name */
-			'payment_reminder'     => sprintf(__('Payment Reminder - %s', 'mhm-rentiva'), $vehicle_name),
-			/* translators: %s: vehicle name */
-			'booking_reminder'     => sprintf(__('Booking Reminder - %s', 'mhm-rentiva'), $vehicle_name),
-			/* translators: %s: blog name. */
-			'custom'               => $subject ? $subject : sprintf(__('Message from %s', 'mhm-rentiva'), get_bloginfo('name')),
-		);
-
-		// Default messages
-		$default_messages = array(
-			'booking_confirmation' => sprintf(
-				/* translators: 1: customer name; 2: vehicle name; 3: pickup date; 4: return date; 5: total amount. */
-				__('Hello %1$s,<br><br>Your booking for %2$s has been confirmed.<br><br>Pickup Date: %3$s<br>Return Date: %4$s<br>Total Amount: %5$s<br><br>Thank you for choosing us!', 'mhm-rentiva'),
-				$customer_name,
-				$vehicle_name,
-				$pickup_date,
-				$dropoff_date,
-				self::format_price( (float) $total_amount)
-			),
-			'payment_reminder'     => sprintf(
-				/* translators: 1: customer name; 2: vehicle name; 3: total amount. */
-				__('Hello %1$s,<br><br>This is a reminder about your payment for %2$s.<br><br>Total Amount: %3$s<br><br>Please complete your payment as soon as possible.', 'mhm-rentiva'),
-				$customer_name,
-				$vehicle_name,
-				self::format_price( (float) $total_amount)
-			),
-			'booking_reminder'     => sprintf(
-				/* translators: 1: customer name; 2: vehicle name; 3: pickup date; 4: return date. */
-				__('Hello %1$s,<br><br>This is a reminder about your upcoming booking for %2$s.<br><br>Pickup Date: %3$s<br>Return Date: %4$s<br><br>We look forward to serving you!', 'mhm-rentiva'),
-				$customer_name,
-				$vehicle_name,
-				$pickup_date,
-				$dropoff_date
-			),
-			'booking_cancelled'    => sprintf(
-				/* translators: 1: customer name; 2: vehicle name. */
-				__('Hello %1$s,<br><br>We regret to inform you that your booking for %2$s has been cancelled.<br><br>If you have any questions, please contact us.', 'mhm-rentiva'),
-				$customer_name,
-				$vehicle_name
-			),
-			/* translators: %s: blog name */
-			'custom'               => $message ? $message : sprintf(__('You have received a message from %s', 'mhm-rentiva'), get_bloginfo('name')),
-		);
-
-		$resolved_subject = $subject ? $subject : $default_subjects[ $email_type ];
-		$resolved_message = $message ? $message : $default_messages[ $email_type ];
-
 		return array(
-			'subject' => $resolved_subject,
-			'message' => $resolved_message,
+			'booking_created_customer'  => __('Booking confirmation', 'mhm-rentiva'),
+			'booking_reminder_customer' => __('Booking reminder', 'mhm-rentiva'),
+			'booking_cancelled'         => __('Booking cancellation', 'mhm-rentiva'),
+			'custom'                    => __('Custom message', 'mhm-rentiva'),
 		);
 	}
 
 	/**
 	 * Booking history meta box
 	 */
+	/**
+	 * The history as a section of the Payment Management box.
+	 */
+	public static function render_history_section(\WP_Post $post): void
+	{
+		echo '<div class="mhm-payment-history-section">';
+		echo '<h4>' . esc_html__('Booking History', 'mhm-rentiva') . '</h4>';
+		self::render_booking_history_box($post);
+		echo '</div>';
+	}
+
 	public static function render_booking_history_box(\WP_Post $post): void
 	{
-		$history = get_post_meta($post->ID, '_mhmrentiva_booking_history', true);
-		if (! is_array($history)) {
-			$history = array();
-		}
+		// Newest first, by when each entry happened -- not by its array key.
+		$history = array_reverse(self::history_sorted( (int) $post->ID));
 
 		echo '<div class="mhm-booking-history-box">';
 
-		// Yeni not ekleme formu
-		echo '<div class="mhm-add-history-note">';
-		echo '<h4>' . esc_html__('Add Note', 'mhm-rentiva') . '</h4>';
-
+		// Add-note controls. Not a form of their own: the box sits inside the
+		// post form, so nothing here may be `required` (that blocked Update);
+		// "Add note" refuses an empty note on its own (JS and server).
 		echo '<div class="mhm-add-history-note" data-booking-id="' . (int) $post->ID . '">';
+		echo '<h4>' . esc_html__('Add Note', 'mhm-rentiva') . '</h4>';
 
 		wp_nonce_field('mhmrentiva_add_history_note', 'mhmrentiva_history_nonce');
 
 		echo '<p>';
 		echo '<label for="note_content">' . esc_html__('Note:', 'mhm-rentiva') . '</label><br/>';
-		echo '<textarea id="note_content" name="note_content" rows="3" class="widefat" placeholder="' . esc_attr__('Add a note about this booking...', 'mhm-rentiva') . '" required></textarea>';
+		echo '<textarea id="note_content" name="note_content" rows="3" class="widefat" placeholder="' . esc_attr__('Add a note about this booking...', 'mhm-rentiva') . '"></textarea>';
 		echo '</p>';
 
 		echo '<p>';
 		echo '<label for="note_type">' . esc_html__('Type:', 'mhm-rentiva') . '</label><br/>';
 		echo '<select id="note_type" name="note_type" class="widefat" style="margin-bottom: 10px;">';
+		// Status, payment and system rows are Rentiva's own.
 		echo '<option value="note">' . esc_html__('Note', 'mhm-rentiva') . '</option>';
-		echo '<option value="status_change">' . esc_html__('Status Change', 'mhm-rentiva') . '</option>';
-		echo '<option value="payment_update">' . esc_html__('Payment Update', 'mhm-rentiva') . '</option>';
 		echo '<option value="customer_contact">' . esc_html__('Customer Contact', 'mhm-rentiva') . '</option>';
-		echo '<option value="system">' . esc_html__('System', 'mhm-rentiva') . '</option>';
 		echo '</select>';
+		echo '<span class="description">' . esc_html__('Rentiva writes the status, payment and system rows itself.', 'mhm-rentiva') . '</span>';
 		echo '</p>';
 
 		echo '<p>';
 		echo '<button type="button" class="button button-primary mhm-add-history-btn">' . esc_html__('Add Note', 'mhm-rentiva') . '</button>';
 		echo '</p>';
 
-		echo '</div>';
 		echo '</div>';
 
 		// JavaScript for AJAX forms
@@ -962,21 +911,21 @@ final class BookingMeta extends AbstractMetaBox {
 		if ( empty( $history ) ) {
 			echo '<p class="description">' . esc_html__( 'No history found.', 'mhm-rentiva' ) . '</p>';
 		} else {
-			krsort( $history );
-
 			$threshold = 5;
 			$total     = count( $history );
 			$index     = 0;
 
-			foreach ( $history as $timestamp => $note ) {
-				$timestamp = (int) $timestamp;
+			foreach ( $history as $note ) {
+				// `timestamp` is the site-local clock reading the writer stored.
+				$timestamp = (int) ( $note['timestamp'] ?? 0 );
 				$date      = date_i18n( get_option( 'date_format' ), $timestamp );
 				$time      = date_i18n( get_option( 'time_format' ), $timestamp );
-				$user      = get_userdata( $note['user_id'] );
+				$user      = get_userdata( (int) ( $note['user_id'] ?? 0 ) );
 				$user_name = $user ? $user->display_name : esc_html__( 'System', 'mhm-rentiva' );
 
-				$type_class   = 'mhm-history-' . $note['type'];
-				$type_label   = self::get_history_type_label( $note['type'] );
+				$note_type    = (string) ( $note['type'] ?? 'note' );
+				$type_class   = 'mhm-history-' . $note_type;
+				$type_label   = self::get_history_type_label( $note_type );
 				$hidden_class = ( $index >= $threshold ) ? ' mhm-history-item--hidden' : '';
 
 				echo '<div class="mhm-history-item ' . esc_attr( $type_class ) . esc_attr($hidden_class) . '">';
@@ -985,7 +934,15 @@ final class BookingMeta extends AbstractMetaBox {
 				echo '<span class="mhm-history-date">' . esc_html( $date . ' ' . $time ) . '</span>';
 				echo '</div>';
 				echo '<div class="mhm-history-content">';
-				echo '<p>' . esc_html( $note['note'] ) . '</p>';
+				// An anonymised booking keeps payment changes with the note
+				// emptied (personal data erasure); name the change instead.
+				$note_text = (string) ( $note['note'] ?? '' );
+				if ( '' === $note_text && isset( $note['payment_from'], $note['payment_to'] ) ) {
+					$note_text = \MHMRentiva\Admin\Booking\Core\PaymentView::label( (string) $note['payment_from'] ) . ' → ' . \MHMRentiva\Admin\Booking\Core\PaymentView::label( (string) $note['payment_to'] );
+				}
+				if ( '' !== $note_text ) {
+					echo '<p>' . esc_html( $note_text ) . '</p>';
+				}
 				echo '<div class="mhm-history-meta">';
 				/* translators: %s: user display name */
 				echo '<span class="mhm-history-user">' . esc_html( sprintf( esc_html__( 'By %s', 'mhm-rentiva' ), $user_name ) ) . '</span>';
@@ -1005,13 +962,18 @@ final class BookingMeta extends AbstractMetaBox {
 		}
 
 		echo '</div>';
+
+		// The notes are not private to the staff.
+		echo '<p class="description mhm-history-privacy">' . esc_html__("These notes are included in the customer's personal data export.", 'mhm-rentiva') . '</p>';
 		echo '</div>';
 	}
 
 	/**
 	 * Gets history type label
+	 *
+	 * Public so the personal data exporter labels entries the way this box does.
 	 */
-	private static function get_history_type_label(string $type): string
+	public static function get_history_type_label(string $type): string
 	{
 		$labels = array(
 			'note'             => __('Note', 'mhm-rentiva'),
@@ -1025,76 +987,17 @@ final class BookingMeta extends AbstractMetaBox {
 	}
 
 	/**
-	 * History note adding handler
+	 * Add history note (programmatically) -- the only writer of
+	 * `_mhmrentiva_booking_history`.
+	 *
+	 * The key is unique per entry: it used to be the second alone, so two
+	 * writes in the same second (a status change and its note) kept only the
+	 * last. `timestamp` stays the site-local clock reading it always was;
+	 * readers order entries by history_sorted(), never by key.
+	 *
+	 * @param array{status_from?: string, status_to?: string, at?: int} $fields Structured fields (status changes, 6.4.0).
 	 */
-	public static function handle_add_booking_history_note(): void
-	{
-		// Nonce check
-		$nonce = sanitize_text_field(wp_unslash($_POST['mhmrentiva_history_nonce'] ?? ''));
-		if (! wp_verify_nonce($nonce, 'mhmrentiva_add_history_note')) {
-			wp_die(esc_html__('Security check failed.', 'mhm-rentiva'));
-		}
-
-		$req = VerifiedRequest::from($_POST);
-
-		$booking_id = $req->int('booking_id');
-
-		// edit_post on the booking the request actually names, not the blanket
-		// edit_posts: this handler acts on whichever booking_id arrives, so a
-		// generic "can edit something" check was not a check on this object.
-		if (! $booking_id || ! current_user_can('edit_post', $booking_id)) {
-			wp_die(esc_html__('You do not have permission to add notes.', 'mhm-rentiva'));
-		}
-
-		// edit_post answers "may this user edit that post", never "is that post a
-		// booking". map_meta_cap grants it for any post the caller owns, so without a
-		// type check this handler acts on whatever id arrives.
-		if ('mhmrentiva_booking' !== get_post_type($booking_id)) {
-			wp_die(esc_html__('Booking not found.', 'mhm-rentiva'));
-		}
-
-		$note = $req->textarea('history_note');
-		$type = $req->text('history_type', 'note');
-
-		if (! $note) {
-			wp_die(esc_html__('Invalid booking ID or empty note.', 'mhm-rentiva'));
-		}
-
-		// Get existing history
-		$history = get_post_meta($booking_id, '_mhmrentiva_booking_history', true);
-		if (! is_array($history)) {
-			$history = array();
-		}
-
-		// Yeni not ekle
-		$timestamp             = time() + current_datetime()->getOffset();
-		$history[ $timestamp ] = array(
-			'note'      => $note,
-			'type'      => $type,
-			'user_id'   => get_current_user_id(),
-			'timestamp' => $timestamp,
-		);
-
-		// Save history
-		update_post_meta($booking_id, '_mhmrentiva_booking_history', $history);
-
-		self::queue_admin_notice('note_added');
-		$redirect_url = add_query_arg(
-			array(
-				'post'   => $booking_id,
-				'action' => 'edit',
-			),
-			admin_url('post.php')
-		);
-
-		wp_safe_redirect( $redirect_url );
-		exit;
-	}
-
-	/**
-	 * Add history note (programmatically)
-	 */
-	public static function add_history_note(int $booking_id, string $note, string $type = 'note', ?int $user_id = null): bool
+	public static function add_history_note(int $booking_id, string $note, string $type = 'note', ?int $user_id = null, array $fields = array()): bool
 	{
 		if (! $user_id) {
 			$user_id = get_current_user_id();
@@ -1106,20 +1009,78 @@ final class BookingMeta extends AbstractMetaBox {
 		}
 		$timestamp = time() + current_datetime()->getOffset();
 
-		$history[ $timestamp ] = array(
+		$entry = array(
 			'note'      => $note,
 			'type'      => $type,
 			'user_id'   => $user_id,
 			'timestamp' => $timestamp,
 		);
+		// payment_from/payment_to: PaymentView's rows. Not status_*: the
+		// customer timeline reads status_to and must not see payments.
+		foreach (array( 'status_from', 'status_to', 'payment_from', 'payment_to' ) as $field) {
+			if (isset($fields[ $field ])) {
+				$entry[ $field ] = (string) $fields[ $field ];
+			}
+		}
+		// Always a UTC instant: `timestamp` is a wall clock an hour of the year cannot place.
+		$entry['at'] = isset($fields['at']) ? (int) $fields['at'] : time();
 
-		return update_post_meta($booking_id, '_mhmrentiva_booking_history', $history) !== false;
+		$history[ $timestamp . '-' . wp_generate_password(6, false) ] = $entry;
+
+		// The meta API unslashes; a note's backslash must survive.
+		return update_post_meta($booking_id, '_mhmrentiva_booking_history', wp_slash($history)) !== false;
+	}
+
+	/**
+	 * A booking's history, oldest first, each entry with `sort_ts` (UTC).
+	 *
+	 * The single reader order (admin history box, customer progress). New
+	 * entries carry `at` (UTC); older ones only the site-local `timestamp`, a
+	 * wall clock stored as if it were UTC, so it is read back as that wall clock
+	 * in the site's timezone. In the repeated autumn hour two instants share a
+	 * reading; the earlier one is taken (PHP alone picks the later), so an older
+	 * entry never sorts after a newer one. Entries of the same instant keep their
+	 * write order.
+	 *
+	 * @return list<array<string, mixed>>
+	 */
+	public static function history_sorted(int $booking_id): array
+	{
+		$history = get_post_meta($booking_id, '_mhmrentiva_booking_history', true);
+		if (! is_array($history)) {
+			return array();
+		}
+
+		$timezone = wp_timezone();
+		$entries  = array();
+		foreach ($history as $entry) {
+			if (! is_array($entry)) {
+				continue;
+			}
+			if (isset($entry['at']) && is_numeric($entry['at'])) {
+				$sort_ts = (int) $entry['at'];
+			} else {
+				$wall    = gmdate('Y-m-d H:i:s', (int) ( $entry['timestamp'] ?? 0 ));
+				$local   = new \DateTimeImmutable($wall, $timezone);
+				$sort_ts = $local->getTimestamp();
+				if ($local->setTimestamp($sort_ts - HOUR_IN_SECONDS)->format('Y-m-d H:i:s') === $wall) {
+					$sort_ts -= HOUR_IN_SECONDS;
+				}
+			}
+			$entry['sort_ts'] = $sort_ts;
+			$entries[]        = $entry;
+		}
+
+		// usort is stable (PHP 8): equal instants keep their write order.
+		usort($entries, static fn(array $a, array $b): int => $a['sort_ts'] <=> $b['sort_ts']);
+
+		return $entries;
 	}
 
 	/**
 	 * Is this booking a transfer rather than a rental? Same detection the mailer uses.
 	 */
-	private static function is_transfer_booking(int $booking_id): bool
+	public static function is_transfer_booking(int $booking_id): bool
 	{
 		$is_transfer_flag = (string) get_post_meta($booking_id, '_mhmrentiva_is_transfer', true);
 
@@ -1140,9 +1101,17 @@ final class BookingMeta extends AbstractMetaBox {
 	 *
 	 * Limits: prices are read as they are today (a vehicle or add-on price changed
 	 * since the booking re-prices it), and per-passenger add-ons are counted once,
-	 * as the calculator counts them at checkout. A deposit booking keeps the deposit
-	 * it carries (what its order charged) and only the remaining amount follows the
-	 * new total; payments received beyond the deposit are not looked at.
+	 * as the calculator counts them at checkout.
+	 *
+	 * Money already collected is kept (user decisions
+	 * 2026-11-08/09): the offline channel's paid amount is DERIVED (PaymentState:
+	 * total − remaining), so writing a higher total with remaining 0 made the
+	 * whole new total read as paid. While anything has been collected, the
+	 * difference between the new total and the collected amount is what remains
+	 * owed; a full-payment booking that now owes something becomes a deposit
+	 * booking (deposit = collected), so the existing remaining-amount surfaces
+	 * show and collect it. A new total BELOW the collected amount never reaches
+	 * this method from the edit screen (BookingEditPriceFloor refuses it).
 	 */
 	public static function recalculate_booking_costs(int $booking_id, string $pickup_date, string $dropoff_date): void
 	{
@@ -1151,50 +1120,128 @@ final class BookingMeta extends AbstractMetaBox {
 			return;
 		}
 
-		$vehicle_id = (int) get_post_meta($booking_id, '_mhmrentiva_vehicle_id', true);
-		if ($vehicle_id <= 0) {
-			return;
-		}
+		$vehicle_id   = (int) get_post_meta($booking_id, '_mhmrentiva_vehicle_id', true);
+		$payment_type = (string) get_post_meta($booking_id, '_mhmrentiva_payment_type', true);
 
-		$datetimes = \MHMRentiva\Admin\Booking\Helpers\Util::parse_datetimes(
+		// Read before anything is written: the offline channel derives what was
+		// paid from the total and the remaining amount this method rewrites.
+		$state     = \MHMRentiva\Admin\Payment\Core\PaymentState::forBooking($booking_id);
+		// Mixed or foreign currencies, and an order shared with other bookings or
+		// products, leave this booking's own share unknown. BookingEditPriceFloor refuses a
+		// total change for both; the payment fields are left as they are below,
+		// since rebuilding them from a deposit would reopen money already paid.
+		$unknown   = BookingEditPriceFloor::collected_is_unknown($booking_id, $state);
+		$collected = $unknown ? 0 : $state->paid();
+
+		// While money has been collected the total is computed in the
+		// calculator's full mode: its deposit mode rounds to two decimals, so a
+		// full -> deposit conversion would move the total on the next call.
+		$quote = self::quote_total(
+			$booking_id,
+			$vehicle_id,
 			$pickup_date,
 			(string) get_post_meta($booking_id, '_mhmrentiva_start_time', true),
 			$dropoff_date,
-			(string) get_post_meta($booking_id, '_mhmrentiva_end_time', true)
+			(string) get_post_meta($booking_id, '_mhmrentiva_end_time', true),
+			\MHMRentiva\Admin\Addons\AddonSelection::for_booking($booking_id),
+			$collected > 0 || 'full' === $payment_type ? 'full' : 'deposit'
 		);
-		if (is_wp_error($datetimes)) {
+		if (null === $quote) {
 			return;
 		}
 
-		$days         = \MHMRentiva\Admin\Booking\Helpers\Util::rental_days($datetimes['start_ts'], $datetimes['end_ts']);
-		$addon_ids    = array_map('intval', (array) ( get_post_meta($booking_id, '_mhmrentiva_selected_addons', true) ?: array() ));
-		$payment_type = (string) get_post_meta($booking_id, '_mhmrentiva_payment_type', true);
+		$days      = $quote['days'];
+		$selection = $quote['selection'];
+		$result    = $quote['result'];
 
-		$result = \MHMRentiva\Admin\Vehicle\Deposit\DepositCalculator::calculate_booking_deposit(
-			$vehicle_id,
-			$days,
-			'full' === $payment_type ? 'full' : 'deposit',
-			$addon_ids,
-			$datetimes['start_ts']
+		// The detail rows follow the new total, so the order, the account page
+		// and the report do not keep the lines of the window before the edit.
+		// Add-on titles from the database; slashed for the unslashing meta API
+		// (backslash class).
+		update_post_meta(
+			$booking_id,
+			'_mhmrentiva_addon_details',
+			wp_slash(
+				\MHMRentiva\Admin\Addons\AddonManager::build_addon_details(
+					$selection->ids(),
+					array(
+						'rental_days'      => $days,
+						'addon_quantities' => $selection->quantities(),
+					)
+				)
+			)
 		);
-		if (empty($result['success'])) {
-			return;
-		}
 
-		$total_price = $result['total_amount'];
+		$total_price  = $quote['total'];
+		$stored_total = (float) get_post_meta($booking_id, '_mhmrentiva_total_price', true);
 
 		update_post_meta($booking_id, '_mhmrentiva_rental_days', $days);
 		update_post_meta($booking_id, '_mhmrentiva_addon_total', $result['addon_total']);
 		update_post_meta($booking_id, '_mhmrentiva_total_price', $total_price);
 
 		$stored_deposit = (float) get_post_meta($booking_id, '_mhmrentiva_deposit_amount', true);
-		if ('deposit' === $payment_type && ( $stored_deposit > 0 || 'full' === ( $result['payment_type'] ?? '' ) )) {
+		if ($unknown) {
+			if (\MHMRentiva\Admin\Payment\Core\Money::toMinor($total_price) !== \MHMRentiva\Admin\Payment\Core\Money::toMinor($stored_total)) {
+				// Only a path that skipped BookingEditPriceFloor gets here.
+				\MHMRentiva\Admin\PostTypes\Logs\AdvancedLogger::warning(
+					'Booking re-priced while the amount collected for it is unknown; deposit and remaining amount left as they were.',
+					array(
+						'booking_id' => $booking_id,
+						'total'      => \MHMRentiva\Admin\Payment\Core\Money::toMinor($total_price),
+					),
+					\MHMRentiva\Admin\PostTypes\Logs\AdvancedLogger::CATEGORY_PAYMENT
+				);
+			}
+		} elseif ($collected > 0) {
+			// What was collected stays collected; the rest of the new total is
+			// owed. Minor units at the store's precision (Money), not "/100".
+			$owed = \MHMRentiva\Admin\Payment\Core\Money::toMinor($total_price) - $collected;
+			if ($owed > 0 && 'deposit' !== $payment_type) {
+				update_post_meta($booking_id, '_mhmrentiva_payment_type', 'deposit');
+				update_post_meta($booking_id, '_mhmrentiva_deposit_amount', \MHMRentiva\Admin\Payment\Core\Money::toMajor($collected));
+			}
+			if ($owed < 0) {
+				// Only a path that skipped BookingEditPriceFloor gets here; the
+				// collected money is not given back by writing a negative debt.
+				\MHMRentiva\Admin\PostTypes\Logs\AdvancedLogger::warning(
+					'Booking re-priced below the amount collected; nothing is owed and the excess is not recorded.',
+					array(
+						'booking_id' => $booking_id,
+						'collected'  => $collected,
+						'total'      => \MHMRentiva\Admin\Payment\Core\Money::toMinor($total_price),
+					),
+					\MHMRentiva\Admin\PostTypes\Logs\AdvancedLogger::CATEGORY_PAYMENT
+				);
+			}
+			update_post_meta($booking_id, '_mhmrentiva_remaining_amount', \MHMRentiva\Admin\Payment\Core\Money::toMajor(max(0, $owed)));
+		} elseif ('deposit' === $payment_type && $stored_deposit > 0 && \MHMRentiva\Admin\Payment\Core\Money::toMinor($stored_total) > 0
+			&& 'percentage' === (string) get_post_meta($booking_id, '_mhmrentiva_deposit_type', true)
+			&& 0 === \MHMRentiva\Admin\Core\Utilities\BookingQueryHelper::resolve_wc_order_id($booking_id)
+			&& 0 === (int) get_post_meta($booking_id, '_mhmrentiva_remaining_order_id', true)
+			&& self::payment_status_is_unpaid($booking_id)
+		) {
+			// Nothing collected, no order asking for the deposit or the
+			// balance, and the stored payment status says unpaid too
+			// (PaymentState's offline gate does not read the legacy key or
+			// legacy values, so a booking the old writers marked paid can show
+			// nothing collected): the deposit is a quote, not money taken. It follows the new total at
+			// the rate the booking was made with (stored deposit / stored
+			// total) -- not today's site rate, which a routine save must not
+			// apply. Integer minor units, one division.
+			$total_minor   = \MHMRentiva\Admin\Payment\Core\Money::toMinor($total_price);
+			$deposit_minor = min(
+				$total_minor,
+				(int) round($total_minor * \MHMRentiva\Admin\Payment\Core\Money::toMinor($stored_deposit) / \MHMRentiva\Admin\Payment\Core\Money::toMinor($stored_total))
+			);
+			update_post_meta($booking_id, '_mhmrentiva_deposit_amount', \MHMRentiva\Admin\Payment\Core\Money::toMajor($deposit_minor));
+			update_post_meta($booking_id, '_mhmrentiva_remaining_amount', \MHMRentiva\Admin\Payment\Core\Money::toMajor($total_minor - $deposit_minor));
+		} elseif ('deposit' === $payment_type && ( $stored_deposit > 0 || 'full' === ( $result['payment_type'] ?? '' ) )) {
 			// The deposit is what the order charged. Today's rate may differ (the
 			// site or the vehicle changed since, or it now resolves to full
 			// payment, which would call the whole total paid): keep the deposit
 			// the booking carries -- none, if none was stored -- and leave the
 			// rest of the new total owed.
-			update_post_meta($booking_id, '_mhmrentiva_remaining_amount', max(0.0, round($total_price - $stored_deposit, 2)));
+			update_post_meta($booking_id, '_mhmrentiva_remaining_amount', max(0.0, round( (float) $total_price - $stored_deposit, 2)));
 		} elseif ('deposit' === $payment_type || 'full' === $payment_type) {
 			update_post_meta($booking_id, '_mhmrentiva_deposit_amount', $result['deposit_amount']);
 			update_post_meta($booking_id, '_mhmrentiva_remaining_amount', $result['remaining_amount']);
@@ -1206,8 +1253,71 @@ final class BookingMeta extends AbstractMetaBox {
 	}
 
 	/**
-	 * Statuses that hold a vehicle. Mirrors the status filter of
-	 * Util::has_overlap_locked().
+	 * Whether the stored payment status says nothing was paid: the current
+	 * key is 'pending', or neither the current nor the legacy key holds a
+	 * value. Raw values on purpose -- PaymentView reads the legacy
+	 * 'processing' / 'on-hold' as pending, and WooCommerce's 'processing'
+	 * means the money was taken.
+	 */
+	private static function payment_status_is_unpaid(int $booking_id): bool
+	{
+		$current = (string) get_post_meta($booking_id, '_mhmrentiva_payment_status', true);
+		if ('' !== $current) {
+			return 'pending' === $current;
+		}
+
+		return '' === (string) get_post_meta($booking_id, '_mhmrentiva_booking_payment_status', true);
+	}
+
+	/**
+	 * What a rental would cost with these inputs, written nowhere.
+	 *
+	 * The total comes back at the store's precision (Money); in full mode it is
+	 * the calculator's total as it is, in deposit mode the calculator rounds.
+	 * Null when the inputs cannot be priced (no vehicle, unreadable dates, the
+	 * calculator refused).
+	 *
+	 * @param string $mode 'full' or 'deposit'.
+	 * @return array{days: int, total: string, selection: \MHMRentiva\Admin\Addons\AddonSelection, result: array<string, mixed>}|null
+	 */
+	public static function quote_total(int $booking_id, int $vehicle_id, string $pickup_date, string $pickup_time, string $dropoff_date, string $dropoff_time, \MHMRentiva\Admin\Addons\AddonSelection $selection, string $mode): ?array
+	{
+		unset($booking_id);
+		if ($vehicle_id <= 0) {
+			return null;
+		}
+
+		$datetimes = \MHMRentiva\Admin\Booking\Helpers\Util::parse_datetimes($pickup_date, $pickup_time, $dropoff_date, $dropoff_time);
+		if (is_wp_error($datetimes)) {
+			return null;
+		}
+
+		$days   = \MHMRentiva\Admin\Booking\Helpers\Util::rental_days($datetimes['start_ts'], $datetimes['end_ts']);
+		$result = \MHMRentiva\Admin\Vehicle\Deposit\DepositCalculator::calculate_booking_deposit(
+			$vehicle_id,
+			$days,
+			'full' === $mode ? 'full' : 'deposit',
+			$selection->ids(),
+			$datetimes['start_ts'],
+			$selection->quantities()
+		);
+		if (empty($result['success'])) {
+			return null;
+		}
+
+		return array(
+			'days'      => $days,
+			'total'     => \MHMRentiva\Admin\Payment\Core\Money::toMajor(\MHMRentiva\Admin\Payment\Core\Money::toMinor( (float) $result['total_amount'])),
+			'selection' => $selection,
+			'result'    => $result,
+		);
+	}
+
+	/**
+	 * Statuses that hold a vehicle: the live statuses of the booking rule in
+	 * BookingConflicts (STATUS_SQL). That rule also counts a completed booking
+	 * whose return is still ahead; an edit into `completed` is not a move onto
+	 * new dates, so it is not checked here.
 	 */
 	private const BLOCKING_STATUSES = array( 'pending_payment', 'pending', 'confirmed', 'in_progress' );
 
@@ -1219,6 +1329,13 @@ final class BookingMeta extends AbstractMetaBox {
 	 * @var array<int, bool>
 	 */
 	private static array $edit_availability_verdicts = array();
+
+	/**
+	 * Closed days an allowed edit reaches, held until the edit is written.
+	 *
+	 * @var array<int, list<string>>
+	 */
+	private static array $pending_blocked_days = array();
 
 	/**
 	 * May this admin edit be saved without putting the booking on dates its
@@ -1279,6 +1396,22 @@ final class BookingMeta extends AbstractMetaBox {
 	public static function reset_edit_availability_verdicts(): void
 	{
 		self::$edit_availability_verdicts = array();
+		self::$pending_blocked_days       = array();
+	}
+
+	/**
+	 * Queue the closed-days notice of an edit that has just been written.
+	 * Called by each handler that writes an admin edit, after its writes; the
+	 * first one queues it, the rest find nothing left.
+	 */
+	public static function blocked_day_notice_after_write(int $booking_id): void
+	{
+		if (! isset(self::$pending_blocked_days[ $booking_id ])) {
+			return;
+		}
+
+		self::queue_blocked_day_notice($booking_id, self::$pending_blocked_days[ $booking_id ]);
+		unset(self::$pending_blocked_days[ $booking_id ]);
 	}
 
 	/**
@@ -1342,10 +1475,13 @@ final class BookingMeta extends AbstractMetaBox {
 			\MHMRentiva\Admin\Booking\Helpers\Cache::invalidateVehicle($vehicle_id);
 		}
 
+		// Bookings only: an operator may put a booking on a blocked day (or keep
+		// one that a day was closed under later) -- it is saved and the days are
+		// named in a notice, never refused.
 		$outcome = \MHMRentiva\Admin\Booking\Helpers\Locker::withLock(
 			$vehicle_id,
 			static function () use ($vehicle_id, $new_range, $booking_id): ?int {
-				return \MHMRentiva\Admin\Booking\Helpers\Util::count_overlaps_locked($vehicle_id, $new_range['start_ts'], $new_range['end_ts'], $booking_id);
+				return \MHMRentiva\Admin\Booking\Helpers\BookingConflicts::count_booking_overlaps_locked($vehicle_id, $new_range['start_ts'], $new_range['end_ts'], $booking_id);
 			}
 		);
 
@@ -1353,13 +1489,95 @@ final class BookingMeta extends AbstractMetaBox {
 			return 'unverified';
 		}
 
-		return $outcome > 0 ? 'conflict' : 'free';
+		if ($outcome > 0) {
+			return 'conflict';
+		}
+
+		// The notice says "saved anyway": it is queued by the write that
+		// follows (blocked_day_notice_after_write()), not here.
+		wp_cache_delete($vehicle_id, 'post_meta');
+		self::$pending_blocked_days[ $booking_id ] = \MHMRentiva\Admin\Booking\Helpers\BookingConflicts::blocked_days_in($vehicle_id, $new_range['start_ts'], $new_range['end_ts']);
+
+		return 'free';
+	}
+
+	/**
+	 * Transient key holding the closed days of the operator's last booking save.
+	 */
+	private static function blocked_day_notice_key(): string
+	{
+		return 'mhmrentiva_admin_blocked_day_notice_' . get_current_user_id();
+	}
+
+	/**
+	 * Leave a one-shot notice naming the closed days a booking the operator
+	 * just saved reaches (manual booking, booking edit). Nothing when there
+	 * are none. It is shown on that booking's edit screen only.
+	 *
+	 * @param list<string> $days `Y-m-d`, site-local.
+	 */
+	public static function queue_blocked_day_notice(int $booking_id, array $days): void
+	{
+		if (array() === $days || $booking_id <= 0) {
+			return;
+		}
+
+		set_transient(
+			self::blocked_day_notice_key(),
+			array(
+				'booking_id' => $booking_id,
+				'days'       => array_values($days),
+			),
+			300
+		);
+	}
+
+	/**
+	 * Show the closed-days notice once, on the edit screen of the booking it
+	 * is about, then forget it. Any other screen leaves it waiting: "the
+	 * booking was saved anyway" next to an unrelated list would read as being
+	 * about something else.
+	 */
+	public static function show_blocked_day_notice(): void
+	{
+		global $pagenow, $post;
+
+		$notice = get_transient(self::blocked_day_notice_key());
+		if (! is_array($notice) || ! isset($notice['booking_id'], $notice['days'])) {
+			return;
+		}
+
+		if ('post.php' !== $pagenow || ! $post instanceof \WP_Post || (int) $post->ID !== (int) $notice['booking_id']) {
+			return;
+		}
+
+		delete_transient(self::blocked_day_notice_key());
+		$days = $notice['days'];
+
+		$labels = array();
+		foreach ( (array) $days as $day) {
+			$noon = \MHMRentiva\Admin\Booking\Helpers\SiteTime::instant( (string) $day, '12:00');
+			if (null !== $noon) {
+				$labels[] = wp_date( (string) get_option('date_format'), $noon);
+			}
+		}
+		if (array() === $labels) {
+			return;
+		}
+
+		echo '<div class="notice notice-warning is-dismissible"><p>' . esc_html(
+			sprintf(
+				/* translators: %s: list of the vehicle's closed days, joined by the site's list format ("1 June, 2 June and 3 June"). */
+				__('This vehicle has closed days in this period: %s. The booking was saved anyway.', 'mhm-rentiva'),
+				wp_sprintf('%l', $labels)
+			)
+		) . '</p></div>';
 	}
 
 	/**
 	 * Does a booking in this status hold its vehicle right now?
 	 *
-	 * Mirrors Util::has_overlap_locked(): a pending booking whose payment
+	 * Mirrors the booking rule (BookingConflicts::PAYMENT_SQL): a pending booking whose payment
 	 * deadline has passed is not counted there, so its dates may already have
 	 * been sold. Re-confirming it is a change, not a no-op.
 	 */
@@ -1404,11 +1622,11 @@ final class BookingMeta extends AbstractMetaBox {
 	 * dates were edited without these kept occupying its OLD dates and left
 	 * the new ones open for sale.
 	 *
-	 * Timestamps are derived in the site timezone (Util::parse_datetimes()), as
-	 * the booking form and the overlap query's date fallback read them. The
-	 * WooCommerce checkout path derives them with strtotime() under WordPress's
-	 * UTC PHP timezone, so on a site with a non-zero offset any admin save of
-	 * such a booking moves its stored timestamps to the site-local reading.
+	 * Timestamps are the real instants of the local date and time in the site
+	 * timezone (Util::parse_datetimes() -> SiteTime::instant()), the same
+	 * reading as the booking form, the WooCommerce checkout and the overlap
+	 * query's date fallback. Rows the checkout stored before 4.8.0 (wall time
+	 * read as UTC) are rebuilt by DatabaseMigrator::normalise_booking_timestamps_480().
 	 */
 	public static function sync_booking_timestamps(int $booking_id, string $pickup_date, string $pickup_time, string $dropoff_date, string $dropoff_time): void
 	{
@@ -1426,34 +1644,9 @@ final class BookingMeta extends AbstractMetaBox {
 	 */
 	public static function on_booking_meta_updated(int $post_id, string $pickup_date, string $dropoff_date): void
 	{
-		self::recalculate_booking_costs($post_id, $pickup_date, $dropoff_date);
-	}
-
-	/**
-	 * Auto add booking notes
-	 */
-	public static function auto_add_booking_notes(int $post_id, \WP_Post $post): void
-	{
-		// Only for booking post type
-		if ($post->post_type !== 'mhmrentiva_booking') {
-			return;
-		}
-
-		// Autosave and revision check
-		if (wp_is_post_autosave($post_id) || wp_is_post_revision($post_id)) {
-			return;
-		}
-
-		$already_created = get_post_meta($post_id, '_mhmrentiva_booking_created', true);
-
-		// When new booking is created
-		if ($post->post_status === 'publish' && $already_created !== '1') {
-			self::add_history_note(
-				$post_id,
-				__('Booking created', 'mhm-rentiva'),
-				'system'
-			);
-			update_post_meta($post_id, '_mhmrentiva_booking_created', '1');
+		// Same rule as save_booking_fields(): no re-pricing without a moved input.
+		if (\MHMRentiva\Admin\Booking\Core\BookingPricingInputs::changed($post_id)) {
+			self::recalculate_booking_costs($post_id, $pickup_date, $dropoff_date);
 		}
 	}
 
@@ -1480,33 +1673,19 @@ final class BookingMeta extends AbstractMetaBox {
 			$new_label
 		);
 
-		self::add_history_note($booking_id, $note, 'status_change');
-	}
-
-	/**
-	 * Add payment status change note
-	 */
-	public static function auto_add_payment_note(int $booking_id, string $old_status, string $new_status): void
-	{
-		$status_labels = array(
-			'unpaid'               => __('Unpaid', 'mhm-rentiva'),
-			'pending_verification' => __('Pending Verification', 'mhm-rentiva'),
-			'paid'                 => __('Paid', 'mhm-rentiva'),
-			'partially_paid'       => __('Partially Paid', 'mhm-rentiva'),
-			'refunded'             => __('Refunded', 'mhm-rentiva'),
+		// The sentence is for staff; the customer's progress reads the
+		// structured fields, never the sentence.
+		self::add_history_note(
+			$booking_id,
+			$note,
+			'status_change',
+			null,
+			array(
+				'status_from' => $old_status,
+				'status_to'   => $new_status,
+				'at'          => time(),
+			)
 		);
-
-		$old_label = $status_labels[ $old_status ] ?? $old_status;
-		$new_label = $status_labels[ $new_status ] ?? $new_status;
-
-		$note = sprintf(
-			/* translators: 1: old payment status, 2: new payment status */
-			__('Payment status changed from %1$s to %2$s', 'mhm-rentiva'),
-			$old_label,
-			$new_label
-		);
-
-		self::add_history_note($booking_id, $note, 'payment_update');
 	}
 
 	/**
@@ -1562,12 +1741,6 @@ final class BookingMeta extends AbstractMetaBox {
 		$message = self::take_admin_notice();
 
 		switch ($message) {
-			case 'email_sent':
-				echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__('Email sent successfully!', 'mhm-rentiva') . '</p></div>';
-				break;
-			case 'note_added':
-				echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__('Note added successfully!', 'mhm-rentiva') . '</p></div>';
-				break;
 			case 'availability_conflict':
 				echo '<div class="notice notice-error"><p>' . esc_html__('The vehicle is already booked for these dates. The booking details were not saved.', 'mhm-rentiva') . '</p></div>';
 				break;
@@ -1623,21 +1796,30 @@ final class BookingMeta extends AbstractMetaBox {
 
 		$email_type = $req->text('email_type');
 
-		if (! $booking_id || ! $email_type) {
+		if (! $booking_id || ! self::is_customer_email_type($email_type)) {
 			wp_send_json_error(__('Missing required fields.', 'mhm-rentiva'));
 			return;
 		}
 
-		// Get template content (empty subject and message to get defaults)
-		// The defaults the operator edits are the ones the customer will read.
-		$template = SiteLocaleString::in_site_locale(static fn(): array => self::prepare_email_content($booking_id, $email_type, '', ''));
-
-		wp_send_json_success(
-			array(
-				'subject' => $template['subject'],
-				'message' => $template['message'],
-			)
+		// The Settings template with the context the automatic e-mail uses, in
+		// the site language; a custom message starts empty.
+		$template = SiteLocaleString::in_site_locale(
+			static function () use ($booking_id, $email_type): array {
+				if ('custom' === $email_type) {
+					return array(
+						'subject' => '',
+						'message' => '',
+					);
+				}
+				$context = self::customer_email_context($booking_id, $email_type);
+				return array(
+					'subject' => Templates::compile_subject($email_type, $context),
+					'message' => Templates::editable_body($email_type, $context),
+				);
+			}
 		);
+
+		wp_send_json_success($template);
 	}
 
 	public static function ajax_send_customer_email()
@@ -1676,49 +1858,88 @@ final class BookingMeta extends AbstractMetaBox {
 		// rich-text field and its HTML formatting has to survive into the email.
 		$message = wp_kses_post( (string) ( $req->raw('email_message') ?? '' ) );
 
-		if (! $email_type) {
+		if (! self::is_customer_email_type($email_type)) {
 			wp_send_json_error(__('Missing required fields.', 'mhm-rentiva'));
 			return;
 		}
 
-		// Prepare email content (if subject/message empty, defaults will be used)
-		$email_content = self::compose_customer_email($booking_id, $email_type, $subject, $message);
+		if ('custom' === $email_type && ( '' === trim($subject) || '' === trim(wp_strip_all_tags($message)) )) {
+			wp_send_json_error(__('Please enter a subject and a message.', 'mhm-rentiva'));
+		}
 
-		// Get customer information
-		$customer_email = get_post_meta($booking_id, '_mhmrentiva_customer_email', true);
+		// Rendered in the site language, from the context the automatic e-mail
+		// uses; an empty subject or message takes the template's.
+		$email                            = SiteLocaleString::in_site_locale(
+			static function () use ($booking_id, $email_type, $subject, $message): array {
+				$context = self::customer_email_context($booking_id, $email_type);
+				if ('custom' === $email_type) {
+					return array( $context, $subject, Templates::wrapWithLayout($context, $subject, $message) );
+				}
+				$edited_subject = '' !== trim($subject) ? $subject : null;
+				$subject        = $edited_subject ?? Templates::compile_subject($email_type, $context);
+				$message        = '' !== trim(wp_strip_all_tags($message)) ? $message : Templates::editable_body($email_type, $context);
+				// The heading is the operator's subject when they wrote one; else
+				// render_body()'s own (the file branch compiles it from the
+				// filtered context).
+				return array( $context, $subject, Templates::send_body($email_type, $context, $message, $edited_subject) );
+			}
+		);
+		list( $context, $subject, $html ) = $email;
 
-		if (! $customer_email) {
+		$to = (string) ( $context['customer']['email'] ?? '' );
+		if ('' === $to) {
 			wp_send_json_error(__('Customer email not found.', 'mhm-rentiva'));
 			return;
 		}
 
-		$html_body = $email_content['html'];
+		$opted_out = Mailer::customer_turned_off_notifications($to);
+		$result    = Mailer::send_operator_message('custom' === $email_type ? self::CUSTOMER_EMAIL_CUSTOM_LOG_KEY : $email_type, $to, $subject, $html, $context);
 
-		// Get sender settings
-		$from_name    = \MHMRentiva\Admin\Settings\Groups\EmailSettings::get_from_name();
-		$from_address = \MHMRentiva\Admin\Settings\Groups\EmailSettings::get_from_address();
-
-		// Handle test mode
-		if (\MHMRentiva\Admin\Settings\Groups\EmailSettings::is_test_mode()) {
-			$customer_email = \MHMRentiva\Admin\Settings\Groups\EmailSettings::get_test_address();
-		}
-
-		// Send email
-		$sent = wp_mail(
-			$customer_email,
-			$email_content['subject'],
-			$html_body,
-			array(
-				'Content-Type: text/html; charset=UTF-8',
-				'From: ' . $from_name . ' <' . $from_address . '>',
-			)
-		);
-
-		if ($sent) {
-			wp_send_json_success(__('Email sent successfully!', 'mhm-rentiva'));
-		} else {
+		if (! $result['sent']) {
 			wp_send_json_error(__('Failed to send email. Please check your WordPress email configuration.', 'mhm-rentiva'));
 		}
+
+		// In the booking history: which e-mail went out, to
+		// the test address in test mode, and whether the customer had turned
+		// automatic notifications off.
+		/* translators: %s: e-mail subject */
+		$note = sprintf(__('E-mail sent to the customer: %s', 'mhm-rentiva'), $subject);
+		if ($result['to'] !== $to) {
+			/* translators: %s: the test address the e-mail went to instead. */
+			$note .= ' ' . sprintf(__('(test mode: sent to %s)', 'mhm-rentiva'), $result['to']);
+		}
+		if ($opted_out) {
+			$note .= ' ' . __('(the customer turned off automatic notifications)', 'mhm-rentiva');
+		}
+		self::add_history_note($booking_id, $note, 'customer_contact');
+
+		wp_send_json_success(__('Email sent successfully!', 'mhm-rentiva'));
+	}
+
+	private static function is_customer_email_type(string $type): bool
+	{
+		return 'custom' === $type || in_array($type, self::CUSTOMER_EMAIL_TEMPLATES, true);
+	}
+
+	/**
+	 * The context the automatic e-mail of this type is built from: the
+	 * booking's, plus the status change and cancellation reason a cancellation
+	 * e-mail carries (BookingNotifications::status_change_context()).
+	 *
+	 * @return array<string, mixed>
+	 */
+	private static function customer_email_context(int $booking_id, string $email_type): array
+	{
+		$context = Mailer::getBookingContext($booking_id) ?? array();
+		if ('booking_cancelled' === $email_type) {
+			// A cancellation e-mail announces the change TO cancelled, whatever
+			// the booking's status is now (on a confirmed booking
+			// the reason was left out).
+			$status  = (string) get_post_meta($booking_id, '_mhmrentiva_status', true);
+			$context = array_merge($context, \MHMRentiva\Admin\Emails\Notifications\BookingNotifications::status_change_context($booking_id, $status, Status::CANCELLED));
+		}
+
+		return $context;
 	}
 
 	/**
@@ -1756,6 +1977,12 @@ final class BookingMeta extends AbstractMetaBox {
 
 		$note_type    = $req->text('note_type', 'manual');
 		$note_content = $req->textarea('note_content');
+
+		// A hand-made status/payment/system row would read as Rentiva's own.
+		if (! in_array($note_type, self::NOTE_TYPES, true)) {
+			// wp_send_json_error() ends the request (wp_die()); no return after it.
+			wp_send_json_error(__('Missing required fields.', 'mhm-rentiva'));
+		}
 
 		if (! $note_content) {
 			wp_send_json_error(__('Missing required fields.', 'mhm-rentiva'));

@@ -142,6 +142,12 @@ final class Plugin {
 		// Asset Manager - Central CSS and JS file management
 		if ($this->is_class_available('MHMRentiva\Admin\Core\AssetManager')) {
 			\MHMRentiva\Admin\Core\AssetManager::init();
+			\MHMRentiva\Admin\Core\AssetManager::register_compat();
+		}
+
+		// Site accent colour: one inline rule on the rvs token stylesheet.
+		if ($this->is_class_available('MHMRentiva\Core\Color\RvsColorTokens')) {
+			\MHMRentiva\Core\Color\RvsColorTokens::register();
 		}
 
 		// WordPress optimizer
@@ -304,6 +310,7 @@ final class Plugin {
 		// Meta boxes
 		if (class_exists('\MHMRentiva\Admin\Vehicle\Meta\VehicleMeta')) {
 			\MHMRentiva\Admin\Vehicle\Meta\VehicleMeta::register();
+			\MHMRentiva\Admin\Vehicle\Meta\VehicleEditLayout::register();
 		}
 
 		if (class_exists('\MHMRentiva\Admin\Vehicle\Meta\VehicleGallery')) {
@@ -324,6 +331,12 @@ final class Plugin {
 		// Register booking edit meta box
 		if ($this->is_class_available('\MHMRentiva\Admin\Booking\Meta\BookingEditMetaBox')) {
 			\MHMRentiva\Admin\Booking\Meta\BookingEditMetaBox::register();
+		}
+		if ($this->is_class_available('\MHMRentiva\Admin\Booking\Meta\BookingStatusBox')) {
+			\MHMRentiva\Admin\Booking\Meta\BookingStatusBox::register();
+		}
+		if ($this->is_class_available('\MHMRentiva\Admin\Booking\Meta\BookingEditNotice')) {
+			\MHMRentiva\Admin\Booking\Meta\BookingEditNotice::register();
 		}
 		if ($this->is_class_available('\MHMRentiva\Admin\Booking\Meta\BookingDepositMetaBox')) {
 			\MHMRentiva\Admin\Booking\Meta\BookingDepositMetaBox::register();
@@ -348,6 +361,11 @@ final class Plugin {
 			\MHMRentiva\Admin\Vehicle\ListTable\VehicleColumns::register();
 		}
 
+		// Warn when a vehicle with upcoming bookings goes to the Trash (#15).
+		if ($this->is_class_available('MHMRentiva\Admin\Vehicle\Hooks\VehicleTrashWarning')) {
+			\MHMRentiva\Admin\Vehicle\Hooks\VehicleTrashWarning::register();
+		}
+
 		if ($this->is_class_available('MHMRentiva\Admin\Booking\ListTable\BookingColumns')) {
 			\MHMRentiva\Admin\Booking\ListTable\BookingColumns::register();
 		}
@@ -359,8 +377,8 @@ final class Plugin {
 		if ($this->is_class_available('\MHMRentiva\Admin\Booking\Meta\BookingRefundMetaBox')) {
 			\MHMRentiva\Admin\Booking\Meta\BookingRefundMetaBox::register();
 		}
-		// Utilities\Actions\Actions::register() was deleted whole (Task 9, slice
-		// 5): its only registrations were the dead admin_post refund endpoint
+		// Utilities\Actions\Actions::register() was deleted whole:
+		// its only registrations were the dead admin_post refund endpoint
 		// (amount_kurus taken straight off the request, unreachable since
 		// a5c35a61 deleted its nonce producer) and the admin_notices callback
 		// that existed only to report that endpoint's result -- nothing was
@@ -499,6 +517,12 @@ final class Plugin {
 		if ($this->is_class_available('\MHMRentiva\Admin\Frontend\Shortcodes\ContactMessagePostType')) {
 			\MHMRentiva\Admin\Frontend\Shortcodes\ContactMessagePostType::register();
 		}
+
+		// Personal data: Tools → Export / Erase Personal Data, and the
+		// suggested privacy policy text (WP.org privacy guideline).
+		if ($this->is_class_available('\MHMRentiva\Admin\Privacy\PrivacyRegistry')) {
+			\MHMRentiva\Admin\Privacy\PrivacyRegistry::register();
+		}
 	}
 
 	/**
@@ -599,9 +623,6 @@ final class Plugin {
 		}
 		if ($is_admin && class_exists(Admin\Addons\AddonSettings::class)) {
 			Admin\Addons\AddonSettings::register();
-		}
-		if (class_exists(Admin\Booking\Addons\AddonBooking::class)) {
-			Admin\Booking\Addons\AddonBooking::register();
 		}
 	}
 
@@ -834,6 +855,70 @@ final class Plugin {
 	}
 
 	/**
+	 * Query args the CPT request was routed by: the vehicle page names the
+	 * vehicle by its own path, so these must not travel along.
+	 */
+	private const VEHICLE_ROUTING_ARGS = array( 'mhmrentiva_vehicle', 'mhmrentiva_vehicle_slug', 'p', 'post_type', 'name', 'page_id', 'pagename', 'preview', 'preview_id', 'preview_nonce' );
+
+	/**
+	 * Where the vehicle CPT permalink redirects: the vehicle page, with the
+	 * request's query args carried across.
+	 *
+	 * The rental window (the "look from that date" link of a booked search card,
+	 * the booking form's "Change") must survive the hop, and so must campaign
+	 * args (utm_*, gclid, fbclid) on a link someone shared. Dropped:
+	 * - the args the CPT request was routed by (VEHICLE_ROUTING_ARGS);
+	 * - WordPress's public query vars ($wp->public_query_vars, so it follows
+	 *   what core and other plugins register) other than this plugin's own
+	 *   search and booking-window vars (vehicle_redirect_carried_vars()): on the
+	 *   details page `s`, `feed`, `cat`, `paged` ... would re-route the request
+	 *   (a search, a feed) instead of showing the car, and so would a taxonomy
+	 *   var such as `mhmrentiva_vehicle_category` (a category archive), even
+	 *   though it carries this plugin's prefix.
+	 * Only scalar values travel; each is URL-encoded onto a URL this site
+	 * builds, so the target host never comes from the request.
+	 *
+	 * @param array<string, mixed> $query_args The request's unslashed query args.
+	 */
+	public static function vehicle_redirect_url(\WP_Post $vehicle, array $query_args): string
+	{
+		$url = \MHMRentiva\Admin\Core\ShortcodeUrlManager::vehicle_page_url( (int) $vehicle->ID);
+
+		$wp_vars = isset($GLOBALS['wp']) && $GLOBALS['wp'] instanceof \WP ? (array) $GLOBALS['wp']->public_query_vars : array();
+		$own     = self::vehicle_redirect_carried_vars();
+
+		$carry = array();
+		foreach ($query_args as $key => $value) {
+			$key = (string) $key;
+			if (in_array($key, self::VEHICLE_ROUTING_ARGS, true) || ! is_scalar($value)) {
+				continue;
+			}
+			if (in_array($key, $wp_vars, true) && ! in_array($key, $own, true)) {
+				continue;
+			}
+			$carry[ rawurlencode($key) ] = rawurlencode( (string) $value);
+		}
+
+		return array() === $carry ? $url : add_query_arg($carry, $url);
+	}
+
+	/**
+	 * The public query vars the vehicle redirect keeps: the ones the search
+	 * strip and the booking window read -- the same set the front-page routing
+	 * of a search accepts (SearchResults::route_front_page()). Taxonomy and
+	 * post-type vars are not in it.
+	 *
+	 * @return array<int, string>
+	 */
+	private static function vehicle_redirect_carried_vars(): array
+	{
+		return array_merge(
+			\MHMRentiva\Admin\Frontend\Shortcodes\SearchResults::PUBLIC_QUERY_VARS,
+			\MHMRentiva\Admin\Frontend\Shortcodes\BookingForm::PUBLIC_QUERY_VARS
+		);
+	}
+
+	/**
 	 * Load vehicle templates
 	 */
 	public function load_vehicle_templates(): void
@@ -848,11 +933,16 @@ final class Plugin {
 		// header, navigation, and footer — which template_redirect+include cannot
 		// provide for FSE block themes whose navigation lives in block templates.
 		$details_page_id = \MHMRentiva\Admin\Core\ShortcodeUrlManager::get_page_id('rentiva_vehicle_details');
-		if ($details_page_id) {
-			$vehicle_post = get_queried_object();
-			$details_base = untrailingslashit( (string) get_permalink($details_page_id));
-			$clean_url    = $details_base . '/' . $vehicle_post->post_name . '/';
-			wp_safe_redirect($clean_url, 301);
+		$vehicle_post    = get_queried_object();
+		// A vehicle the details page cannot show (not published) has no other page:
+		// vehicle_page_url() is then its own permalink, and redirecting there would loop.
+		if ($details_page_id && $vehicle_post instanceof \WP_Post
+			&& \MHMRentiva\Admin\Core\ShortcodeUrlManager::vehicle_page_url( (int) $vehicle_post->ID) !== get_permalink($vehicle_post)) {
+			// The request's own query string (add_query_arg() with no URL is the
+			// current request URI), parsed the way WordPress parses one.
+			$query_args = array();
+			wp_parse_str( (string) wp_parse_url(add_query_arg(array()), PHP_URL_QUERY), $query_args);
+			wp_safe_redirect(self::vehicle_redirect_url($vehicle_post, $query_args), 301);
 			exit;
 		}
 
@@ -884,7 +974,7 @@ final class Plugin {
 			\MHMRentiva\Admin\Booking\Actions\DepositManagementAjax::register();
 		}
 
-		// Bookings list "Approve" row action (Faz 2 Task 7) -- not a deposit
+		// Bookings list "Approve" row action -- not a deposit
 		// flow, but registered alongside it: same domain (Booking\Actions),
 		// same guard, same lifecycle point.
 		if ($this->is_class_available('MHMRentiva\Admin\Booking\Actions\BookingApproveAjax')) {
@@ -940,9 +1030,9 @@ final class Plugin {
 				)
 			);
 			// Invalidate Search Filters Cache
-			delete_transient('mhmrentiva_search_filters_v2');
+			delete_transient(\MHMRentiva\Admin\Frontend\Shortcodes\SearchResults::FILTERS_CACHE_KEY);
 			// Invalidate Search Filters Cache
-			delete_transient('mhmrentiva_search_filters_v2');
+			delete_transient(\MHMRentiva\Admin\Frontend\Shortcodes\SearchResults::FILTERS_CACHE_KEY);
 		} elseif ($post_type === 'mhmrentiva_booking') {
 			// Clear booking caches
 			\MHMRentiva\Admin\Core\PerformanceHelper::cache_invalidate_tags(
@@ -971,9 +1061,9 @@ final class Plugin {
 				)
 			);
 			// Invalidate Search Filters Cache
-			delete_transient('mhmrentiva_search_filters_v2');
+			delete_transient(\MHMRentiva\Admin\Frontend\Shortcodes\SearchResults::FILTERS_CACHE_KEY);
 			// Invalidate Search Filters Cache
-			delete_transient('mhmrentiva_search_filters_v2');
+			delete_transient(\MHMRentiva\Admin\Frontend\Shortcodes\SearchResults::FILTERS_CACHE_KEY);
 		} elseif ($post_type === 'mhmrentiva_booking') {
 			// Clear booking caches
 			\MHMRentiva\Admin\Core\PerformanceHelper::cache_invalidate_tags(
@@ -1004,11 +1094,11 @@ final class Plugin {
 				)
 			);
 			// Invalidate Search Filters Cache
-			delete_transient('mhmrentiva_search_filters_v2');
+			delete_transient(\MHMRentiva\Admin\Frontend\Shortcodes\SearchResults::FILTERS_CACHE_KEY);
 			// Invalidate Search Filters Cache
-			delete_transient('mhmrentiva_search_filters_v2');
+			delete_transient(\MHMRentiva\Admin\Frontend\Shortcodes\SearchResults::FILTERS_CACHE_KEY);
 			// Invalidate Search Filters Cache
-			delete_transient('mhmrentiva_search_filters_v2');
+			delete_transient(\MHMRentiva\Admin\Frontend\Shortcodes\SearchResults::FILTERS_CACHE_KEY);
 		}
 
 		// Booking meta changes
@@ -1089,7 +1179,7 @@ final class Plugin {
 
 		// Optional: Log if role creation failed (shouldn't happen if check above works)
 		//
-		// Task 14b item 3: promoted from warning() to error(). The guard
+		// Promoted from warning() to error(). The guard
 		// already re-checked get_role('customer') immediately above, so
 		// this branch means add_role() genuinely failed to create it, not
 		// merely that it already existed -- the parenthetical in the old

@@ -79,6 +79,24 @@ class Html {
 			'aria-expanded' => true,
 		);
 
+		// The testimonials page keeps the card "Load more" clones in a hidden, inert
+		// `div`: nothing in it takes focus or is read out. core's 'post' list has
+		// `hidden` on a div but not `inert`.
+		$allowed['div'] = ( $allowed['div'] ?? array() ) + array( 'inert' => true );
+
+		// The comparison table's horizontal scroll region is a focusable
+		// `div role="region" tabindex="0"` (templates/shortcodes/vehicle-comparison.php),
+		// so a keyboard can scroll it. Core's 'post' list allows `tabindex` on a
+		// div only from WordPress 7.1; up to 7.0 this kses pass removed it and the
+		// region could not be reached (measured by the WP 7.0.8 CI row, 2026-11-04).
+		$allowed['div']['tabindex'] = true;
+
+		// wc_price() wraps every amount in <bdi>, which core's 'post' list lacks:
+		// the front-end standard's card prints prices as WooCommerce writes them
+		// (PriceDisplay), and without this every card price lost its bidi
+		// isolation at this late kses pass (KsesGateTest caught it).
+		$allowed['bdi'] = array( 'dir' => true ) + $common;
+
 		// Same gap, a different core default: wp_kses_allowed_html('post') gives
 		// `img` no `srcset`/`sizes` at all, even though WP has shipped responsive
 		// images since 4.4. templates/partials/vehicle-card.php:51-57 relies on
@@ -91,11 +109,12 @@ class Html {
 		);
 
 		$allowed['form']     = $common + array(
-			'action'  => true,
-			'method'  => true,
-			'enctype' => true,
-			'name'    => true,
-			'target'  => true,
+			'action'     => true,
+			'method'     => true,
+			'enctype'    => true,
+			'name'       => true,
+			'target'     => true,
+			'novalidate' => true,
 		);
 		$allowed['input']    = $common + array(
 			'type'         => true,
@@ -116,6 +135,8 @@ class Html {
 			'autocomplete' => true,
 			'accept'       => true,
 			'multiple'     => true,
+			// The results page's number fields ask phones for the numeric keypad.
+			'inputmode'    => true,
 		);
 		$allowed['select']   = $common + array(
 			'name'     => true,
@@ -164,6 +185,12 @@ class Html {
 		$allowed['progress'] = $common + array(
 			'value' => true,
 			'max'   => true,
+		);
+		// The quantity stepper's live count (templates/shortcodes/booking-form.php,
+		// rvs-stepper.js); core's 'post' list has no `output`.
+		$allowed['output'] = $common + array(
+			'for'  => true,
+			'name' => true,
 		);
 
 		// Inline SVG is used for the plugin's own icons and sparklines. Icons::get()
@@ -248,16 +275,23 @@ class Html {
 	 */
 	private static function aria_attributes(): array {
 		return array(
-			'aria-controls'   => true,
-			'aria-current'    => true,
-			'aria-disabled'   => true,
-			'aria-expanded'   => true,
-			'aria-hidden'     => true,
-			'aria-label'      => true,
-			'aria-labelledby' => true,
-			'aria-modal'      => true,
-			'aria-pressed'    => true,
-			'aria-selected'   => true,
+			'aria-controls'    => true,
+			'aria-current'     => true,
+			'aria-describedby' => true,
+			'aria-disabled'    => true,
+			'aria-expanded'    => true,
+			'aria-hidden'      => true,
+			'aria-label'       => true,
+			'aria-labelledby'  => true,
+			'aria-live'        => true,
+			'aria-modal'       => true,
+			'aria-pressed'     => true,
+			'aria-selected'    => true,
+			// The journey's progress bar (templates/partials/rvs/steps.php).
+			'aria-valuemax'    => true,
+			'aria-valuemin'    => true,
+			'aria-valuenow'    => true,
+			'aria-valuetext'   => true,
 		);
 	}
 

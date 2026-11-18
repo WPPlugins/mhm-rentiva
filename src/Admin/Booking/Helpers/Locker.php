@@ -16,13 +16,30 @@ final class Locker {
 
 
 	/**
-	 * Executes callback with database lock for vehicle
+	 * Executes callback with database lock for vehicle.
+	 *
+	 * A transaction that could not be opened, or a lock read that failed, is not
+	 * a lock: the callback does not run, the transaction is rolled back, null is
+	 * returned and $locked says false. Every caller reads
+	 * null as "could not decide", never as "free".
+	 *
+	 * @param bool $locked Set to whether the lock was held for the callback.
+	 * @return mixed The callback's result; null when the lock failed.
 	 */
-	public static function withLock( int $vehicle_id, callable $callback ) {
+	public static function withLock( int $vehicle_id, callable $callback, bool &$locked = false ) {
 		global $wpdb;
 
+		$locked = false;
+
+		if ( ! self::may_open() ) {
+			return null;
+		}
+
 		// Start transaction
-		$wpdb->query( 'START TRANSACTION' );
+		if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
+			return null;
+		}
+		self::$open = true;
 
 		try {
 			// prefix-rename:ignore-start
@@ -47,6 +64,10 @@ final class Locker {
 				)
 			);
 			// prefix-rename:ignore-end
+			if ( self::last_query_failed() ) {
+				$wpdb->query( 'ROLLBACK' );
+				return null;
+			}
 
 			// The postmeta lock above is not sufficient on its own: if the vehicle
 			// happens to have no '_mhm%' row, that statement matches nothing and
@@ -54,18 +75,27 @@ final class Locker {
 			// other, so two transactions would both sail through the guard. Lock
 			// the post row as well, which is guaranteed to exist for a real
 			// vehicle, so exclusion never depends on the meta set being non-empty.
-			$wpdb->get_results(
+			$row = $wpdb->get_results(
 				$wpdb->prepare(
 					"SELECT ID FROM {$wpdb->posts} WHERE ID = %d FOR UPDATE",
 					$vehicle_id
 				)
 			);
+			if ( self::last_query_failed() || ! is_array( $row ) || array() === $row ) {
+				$wpdb->query( 'ROLLBACK' );
+				return null;
+			}
 
 			// Execute callback
+			$locked = true;
 			$result = $callback();
 
-			// Commit transaction
-			$wpdb->query( 'COMMIT' );
+			// Commit transaction. A commit that fails kept nothing the callback wrote.
+			if ( false === $wpdb->query( 'COMMIT' ) ) {
+				$locked = false;
+				$wpdb->query( 'ROLLBACK' );
+				return null;
+			}
 
 			return $result;
 		} catch ( \Throwable $e ) {
@@ -75,7 +105,45 @@ final class Locker {
 			// a transaction that would never be committed.
 			$wpdb->query( 'ROLLBACK' );
 			throw $e;
+		} finally {
+			self::$open = false;
 		}
+	}
+
+	/**
+	 * Is a transaction this class opened still open on this request?
+	 *
+	 * MySQL has no nested transactions: a START TRANSACTION while one is open
+	 * commits the open one implicitly and drops its row locks, with no error
+	 * (WooCommerceBridge.php:1822-1827 relies on knowing this). Both lock
+	 * methods therefore refuse to open a second one, in either order (PR-2 A5).
+	 * A transaction opened by other code is not seen here.
+	 */
+	private static bool $open = false;
+
+	private static function may_open(): bool {
+		if ( ! self::$open ) {
+			return true;
+		}
+
+		_doing_it_wrong(
+			__METHOD__,
+			esc_html__( 'A booking or vehicle lock was requested while another one is held on this request. MySQL would commit the held lock implicitly, so the request is refused.', 'mhm-rentiva' ),
+			'6.4.0'
+		);
+
+		return false;
+	}
+
+	/**
+	 * Did the statement just run fail? wpdb clears last_error before each query.
+	 *
+	 * @phpstan-impure It reads the state the latest query left.
+	 */
+	private static function last_query_failed(): bool {
+		global $wpdb;
+
+		return '' !== (string) $wpdb->last_error;
 	}
 
 	/**
@@ -84,7 +152,19 @@ final class Locker {
 	public static function withBookingLock( int $booking_id, callable $callback ) {
 		global $wpdb;
 
-		$wpdb->query( 'START TRANSACTION' );
+		// Same contract as withLock() (PR-2 A5): a transaction that could not be
+		// opened, a lock read that failed, or a booking row that is not there is
+		// not a lock. Until PR-2 none of the three was checked and the callback
+		// ran unlocked; its one caller already reads null as "could not create
+		// the order" (RemainingPaymentHandler::get_or_create_remaining_order()).
+		if ( ! self::may_open() ) {
+			return null;
+		}
+
+		if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
+			return null;
+		}
+		self::$open = true;
 
 		try {
 			// prefix-rename:ignore-start
@@ -102,24 +182,39 @@ final class Locker {
 				)
 			);
 			// prefix-rename:ignore-end
+			if ( self::last_query_failed() ) {
+				$wpdb->query( 'ROLLBACK' );
+				return null;
+			}
 
 			// Same reason as withLock(): a booking with no matching meta rows would
 			// otherwise be "locked" by a gap lock that excludes nobody.
-			$wpdb->get_results(
+			$row = $wpdb->get_results(
 				$wpdb->prepare(
 					"SELECT ID FROM {$wpdb->posts} WHERE ID = %d FOR UPDATE",
 					$booking_id
 				)
 			);
+			if ( self::last_query_failed() || ! is_array( $row ) || array() === $row ) {
+				$wpdb->query( 'ROLLBACK' );
+				return null;
+			}
 
 			$result = $callback();
-			$wpdb->query( 'COMMIT' );
+
+			// A commit that fails kept nothing the callback wrote.
+			if ( false === $wpdb->query( 'COMMIT' ) ) {
+				$wpdb->query( 'ROLLBACK' );
+				return null;
+			}
 
 			return $result;
 		} catch ( \Throwable $e ) {
 			// See withLock(): \Exception alone let \Error escape without rollback.
 			$wpdb->query( 'ROLLBACK' );
 			throw $e;
+		} finally {
+			self::$open = false;
 		}
 	}
 

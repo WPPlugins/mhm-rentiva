@@ -7,6 +7,8 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
+use MHMRentiva\Admin\Frontend\Shortcodes\Contact\RenderStamp;
+use MHMRentiva\Admin\Frontend\Shortcodes\Contact\SpamCheck;
 use MHMRentiva\Admin\Vehicle\Helpers\VehicleFeatureHelper;
 use MHMRentiva\Admin\Vehicle\Settings\VehiclePricingSettings;
 
@@ -187,6 +189,34 @@ final class SettingsSanitizer {
 	}
 
 	/**
+	 * Keys a tab stores with sanitize_textarea_field().
+	 *
+	 * The programmatic branch below sees the whole settings array on every
+	 * write (the setup wizard saves it in full), so without this list those
+	 * texts lost their line breaks the next time any such writer ran.
+	 *
+	 * @return string[]
+	 */
+	private static function textarea_keys(): array {
+		$keys = array(
+			'mhmrentiva_booking_security_deposit_note',
+			'mhmrentiva_booking_fuel_policy_note',
+			'mhmrentiva_rental_agreement_text',
+			'mhmrentiva_text_login_required',
+			'mhmrentiva_transfer_custom_types',
+		);
+
+		/**
+		 * Filters the settings keys a programmatic write treats as multi-line text.
+		 *
+		 * @param string[] $keys Keys sanitized with sanitize_textarea_field().
+		 */
+		$filtered = apply_filters( 'mhmrentiva_settings_textarea_keys', $keys );
+
+		return is_array( $filtered ) ? array_values( array_filter( $filtered, 'is_string' ) ) : $keys;
+	}
+
+	/**
 	 * A write that did not come from a settings form.
 	 *
 	 * Only keys the plugin already knows are accepted -- anything the caller
@@ -205,7 +235,8 @@ final class SettingsSanitizer {
 			array_keys( array_merge( SettingsCore::get_defaults(), $current ) ),
 			self::programmatic_keys()
 		);
-		$out   = array();
+		$textarea = self::textarea_keys();
+		$out      = array();
 
 		foreach ( $input as $key => $value ) {
 			if ( ! in_array( $key, $known, true ) ) {
@@ -217,7 +248,14 @@ final class SettingsSanitizer {
 				continue;
 			}
 
-			$out[ $key ] = is_scalar( $value ) ? \sanitize_text_field( (string) $value ) : '';
+			if ( ! is_scalar( $value ) ) {
+				$out[ $key ] = '';
+				continue;
+			}
+
+			$out[ $key ] = in_array( $key, $textarea, true )
+				? \sanitize_textarea_field( (string) $value )
+				: \sanitize_text_field( (string) $value );
 		}
 
 		return $out;
@@ -352,6 +390,14 @@ final class SettingsSanitizer {
 	}
 
 	/**
+	 * As get_int(), except that text is the default and not 0: for these two a stray
+	 * word must not switch a protection off.
+	 */
+	private static function numeric_or_default( array $input, string $key, int $default, int $min, int $max ): int {
+		return isset( $input[ $key ] ) && is_numeric( $input[ $key ] ) ? self::clamp_value( (int) $input[ $key ], $min, $max ) : $default;
+	}
+
+	/**
 	 * Validate value against allowed list
 	 */
 	private static function validate_enum( string $value, array $allowed, string $default ): string {
@@ -405,8 +451,6 @@ final class SettingsSanitizer {
 			// and a zero multiplier makes every rental free.
 			'mhmrentiva_vehicle_base_price'           => self::clamp_value( floatval( $input['mhmrentiva_vehicle_base_price'] ?? ( $defaults['mhmrentiva_vehicle_base_price'] ?? 1.0 ) ), 0.1, 100.0 ),
 			'mhmrentiva_vehicle_weekend_multiplier'   => self::clamp_value( floatval( $input['mhmrentiva_vehicle_weekend_multiplier'] ?? ( $defaults['mhmrentiva_vehicle_weekend_multiplier'] ?? 1.0 ) ), 0.1, 100.0 ),
-			'mhmrentiva_vehicle_tax_inclusive'        => self::get_bool( $input, 'mhmrentiva_vehicle_tax_inclusive' ),
-			'mhmrentiva_vehicle_tax_rate'             => self::clamp_value( floatval( $input['mhmrentiva_vehicle_tax_rate'] ?? 0 ), 0, 100 ),
 			// Master switch gating whether
 			// BookingForm.php's price calculation ever consults the
 			// seasonal multipliers (rendered here, sanitized separately
@@ -582,6 +626,12 @@ final class SettingsSanitizer {
 			'mhmrentiva_booking_admin_notifications'      => self::get_bool( $input, 'mhmrentiva_booking_admin_notifications' ),
 			'mhmrentiva_send_auto_cancel_email'           => self::get_bool( $input, 'mhmrentiva_send_auto_cancel_email' ),
 			'mhmrentiva_default_rental_days'              => self::get_int( $input, 'mhmrentiva_default_rental_days', 1, 1, 365 ),
+			// Shown on the vehicle page's rental conditions.
+			'mhmrentiva_booking_security_deposit_note'    => sanitize_textarea_field( (string) ( $input['mhmrentiva_booking_security_deposit_note'] ?? '' ) ),
+			'mhmrentiva_booking_fuel_policy_note'         => sanitize_textarea_field( (string) ( $input['mhmrentiva_booking_fuel_policy_note'] ?? '' ) ),
+			// Rental agreement on the booking form; an empty text uses the template.
+			'mhmrentiva_rental_agreement_enabled'         => self::get_bool( $input, 'mhmrentiva_rental_agreement_enabled' ),
+			'mhmrentiva_rental_agreement_text'            => sanitize_textarea_field( (string) ( $input['mhmrentiva_rental_agreement_text'] ?? '' ) ),
 		);
 	}
 
@@ -636,6 +686,7 @@ final class SettingsSanitizer {
 		return array(
 			'mhmrentiva_rental_deposit_type' => self::validate_enum( (string) ( $input['mhmrentiva_rental_deposit_type'] ?? '' ), array( 'full_payment', 'percentage' ), 'percentage' ),
 			'mhmrentiva_rental_deposit_rate' => self::get_int( $input, 'mhmrentiva_rental_deposit_rate', 10, 1, 100 ),
+			'mhmrentiva_classic_cart'        => '1' === (string) ( $input['mhmrentiva_classic_cart'] ?? '' ) ? '1' : '0',
 		);
 	}
 
@@ -692,7 +743,39 @@ final class SettingsSanitizer {
 
 		$out['mhmrentiva_text_login_required'] = \sanitize_textarea_field( $input['mhmrentiva_text_login_required'] ?? '' );
 
-		return $out;
+		return array_merge( $out, self::sanitize_accent_settings( $input ) );
+	}
+
+	/**
+	 * Accent colour (Frontend tab): mode auto|custom; colour '' or a
+	 * lower-case 6-digit '#rrggbb' (never null). Custom with no colour falls
+	 * back to Automatic and says so.
+	 *
+	 * @param array<string, mixed> $input Input data.
+	 * @return array{mhmrentiva_accent_mode: string, mhmrentiva_accent_color: string}
+	 */
+	public static function sanitize_accent_settings( array $input ): array {
+		$raw_mode = $input['mhmrentiva_accent_mode'] ?? '';
+		$mode     = self::validate_enum( \is_string( $raw_mode ) ? $raw_mode : '', array( 'auto', 'custom' ), 'auto' );
+
+		$raw_color = $input['mhmrentiva_accent_color'] ?? '';
+		$color     = \is_string( $raw_color ) ? \sanitize_hex_color( trim( $raw_color ) ) : null;
+		$color     = \MHMRentiva\Core\Color\ColorMath::normalize( $color ) ?? '';
+
+		if ( 'custom' === $mode && '' === $color ) {
+			$mode = 'auto';
+			\add_settings_error(
+				'mhmrentiva_settings',
+				'mhmrentiva_accent_color_empty',
+				\__( 'No custom color was chosen, so the accent color stays Automatic.', 'mhm-rentiva' ),
+				'warning'
+			);
+		}
+
+		return array(
+			'mhmrentiva_accent_mode'  => $mode,
+			'mhmrentiva_accent_color' => $color,
+		);
 	}
 
 	private static function sanitize_comments_settings( array $input, array $current ): array {
@@ -812,15 +895,21 @@ final class SettingsSanitizer {
 
 	private static function sanitize_site_info_settings( array $input, array $defaults ): array {
 		return array(
-			'mhmrentiva_brand_name'    => self::safe_text( $input['mhmrentiva_brand_name'] ?? \get_bloginfo( 'name' ) ),
-			'mhmrentiva_site_url'      => \esc_url_raw( $input['mhmrentiva_site_url'] ?? \get_option( 'siteurl' ) ),
-			'mhmrentiva_home_url'      => \esc_url_raw( $input['mhmrentiva_home_url'] ?? \get_option( 'home' ) ),
-			'mhmrentiva_admin_email'   => SettingsHelper::sanitize_field( $input['mhmrentiva_admin_email'] ?? \get_option( 'admin_email' ), 'email' ),
-			'mhmrentiva_site_language' => self::safe_text( $input['mhmrentiva_site_language'] ?? \get_locale() ),
-			'mhmrentiva_timezone'      => self::safe_text( $input['mhmrentiva_timezone'] ?? \wp_timezone_string() ),
-			'mhmrentiva_support_email' => SettingsHelper::sanitize_field( $input['mhmrentiva_support_email'] ?? '', 'email' ),
-			'mhmrentiva_contact_phone' => self::safe_text( $input['mhmrentiva_contact_phone'] ?? '' ),
-			'mhmrentiva_contact_hours' => self::safe_text( $input['mhmrentiva_contact_hours'] ?? '' ),
+			'mhmrentiva_brand_name'              => self::safe_text( $input['mhmrentiva_brand_name'] ?? \get_bloginfo( 'name' ) ),
+			'mhmrentiva_site_url'                => \esc_url_raw( $input['mhmrentiva_site_url'] ?? \get_option( 'siteurl' ) ),
+			'mhmrentiva_home_url'                => \esc_url_raw( $input['mhmrentiva_home_url'] ?? \get_option( 'home' ) ),
+			'mhmrentiva_admin_email'             => SettingsHelper::sanitize_field( $input['mhmrentiva_admin_email'] ?? \get_option( 'admin_email' ), 'email' ),
+			'mhmrentiva_site_language'           => self::safe_text( $input['mhmrentiva_site_language'] ?? \get_locale() ),
+			'mhmrentiva_timezone'                => self::safe_text( $input['mhmrentiva_timezone'] ?? \wp_timezone_string() ),
+			'mhmrentiva_support_email'           => SettingsHelper::sanitize_field( $input['mhmrentiva_support_email'] ?? '', 'email' ),
+			'mhmrentiva_contact_phone'           => self::safe_text( $input['mhmrentiva_contact_phone'] ?? '' ),
+			'mhmrentiva_contact_hours'           => self::safe_text( $input['mhmrentiva_contact_hours'] ?? '' ),
+			'mhmrentiva_contact_address'         => self::safe_text( $input['mhmrentiva_contact_address'] ?? '' ),
+			'mhmrentiva_contact_phone_note'      => self::safe_text( $input['mhmrentiva_contact_phone_note'] ?? '' ),
+			'mhmrentiva_contact_response_note'   => self::safe_text( $input['mhmrentiva_contact_response_note'] ?? '' ),
+			'mhmrentiva_contact_consent_enabled' => self::validate_enum( (string) ( $input['mhmrentiva_contact_consent_enabled'] ?? '0' ), array( '0', '1' ), '0' ),
+			'mhmrentiva_contact_min_seconds'     => self::numeric_or_default( $input, 'mhmrentiva_contact_min_seconds', RenderStamp::DEFAULT_MIN_SECONDS, 0, 300 ),
+			'mhmrentiva_contact_max_links'       => self::numeric_or_default( $input, 'mhmrentiva_contact_max_links', SpamCheck::DEFAULT_MAX_LINKS, 0, 100 ),
 		);
 	}
 

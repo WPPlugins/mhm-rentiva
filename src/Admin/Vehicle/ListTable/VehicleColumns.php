@@ -63,7 +63,7 @@ final class VehicleColumns {
 		'mhmrentiva_lifecycle_filter',
 		'mhmrentiva_month',
 		'mhmrentiva_year',
-		// View engine (Faz 2): which face of the screen is active. Same
+		// View engine: which face of the screen is active. Same
 		// bookmarkable-display-parameter reasoning as the params above.
 		'mhmrentiva_view',
 	);
@@ -155,7 +155,7 @@ final class VehicleColumns {
 		// which is exactly the layout jump this seam removes. Priority alone
 		// decides the visual order now; there is no relocation script left.
 
-		// View-switch toggle (Faz 2): new block, no existing toolbar on this
+		// View-switch toggle: new block, no existing toolbar on this
 		// screen to share with. Priority puts it ahead of the KPI band.
 		add_action(ListScreenLayout::HEADER_ACTION, array( self::class, 'render_view_toggle' ), 8);
 
@@ -165,14 +165,14 @@ final class VehicleColumns {
 		// Category chip strip below the KPI band.
 		add_action(ListScreenLayout::HEADER_ACTION, array( self::class, 'category_chips' ), 15);
 
-		// Calendar face (Faz 2 view engine) — replaces the old
+		// Calendar face — replaces the old
 		// add_monthly_calendar(). Still runs after the KPI band, exactly as it
 		// did when both sat in the `admin_notices` stream, so the AutoCancel
 		// fallback it carries keeps its old position relative to the stats.
 		add_action(ListScreenLayout::FACE_ACTION, array( self::class, 'render_calendar_view' ), 20);
 
-		// Cards face (Faz 2 view engine, Task 6) — same slot as the calendar
-		// face; the two are mutually exclusive via get_current_view(), and
+		// Cards face — same slot as the calendar face;
+		// the two are mutually exclusive via get_current_view(), and
 		// render_calendar_view() already runs the AutoCancel fallback on
 		// every face load, so this method doesn't need to repeat it.
 		add_action(ListScreenLayout::FACE_ACTION, array( self::class, 'render_cards_view' ), 20);
@@ -291,7 +291,7 @@ final class VehicleColumns {
 				// column set. Without it, native Quick Edit opens with EMPTY
 				// title/date/status fields (saving would blank the title) and
 				// Bulk Edit lists "(no title)". Print it here; the function
-				// does its own capability check. (Fable review finding.)
+				// does its own capability check.
 				$vehicle_post = get_post($post_id);
 				if ($vehicle_post instanceof \WP_Post && function_exists('get_inline_data')) {
 					get_inline_data($vehicle_post);
@@ -656,7 +656,7 @@ final class VehicleColumns {
 				\MHMRentiva\Admin\Core\AssetManager::get_file_version('assets/css/admin/booking-calendar.css')
 			);
 
-			// Faz 2 Task 8 skin: toggle + occupancy matrix + cards face.
+			// Toggle + occupancy matrix + cards face.
 			// Declared as a dependency of vehicle-list.css below so it loads
 			// after the base calendar files but before the screen skin.
 			wp_enqueue_style(
@@ -677,7 +677,7 @@ final class VehicleColumns {
 			);
 
 			// The wp_add_inline_style() popup/blocked-day patch that used to
-			// sit here is gone (Faz 2 Task 8): booking-calendar.css already
+			// sit here is gone: booking-calendar.css already
 			// carries the full popup redesign (.mhm-popup-modal etc.), making
 			// the inline copy redundant, and the blocked-day/available cursor
 			// override now lives in occupancy-matrix.css, scoped to
@@ -811,8 +811,8 @@ final class VehicleColumns {
 	 * Render the 7-day strip markup for a strip produced by get_week_strip().
 	 *
 	 * Shared by the list face's `mhmrentiva_week` column and the cards face
-	 * (Task 6) — same `rv-vhl-week`/`rv-vhl-day` classes either way, so
-	 * Task 8's CSS only has to style one shape.
+	 * — same `rv-vhl-week`/`rv-vhl-day` classes either way, so
+	 * the CSS only has to style one shape.
 	 *
 	 * @param array<int, array{class: string, label: string, title: string}> $strip
 	 */
@@ -831,7 +831,7 @@ final class VehicleColumns {
 	/**
 	 * Status-pill CSS class for a vehicle status value. Shared by the list
 	 * face's `mhmrentiva_available` column and the cards face's badge
-	 * (Task 6) so both faces paint the identical class for the identical
+	 * so both faces paint the identical class for the identical
 	 * status — the mapping VehicleDataHelper::get_status() feeds is the
 	 * single source of truth, this is only the display-class lookup.
 	 */
@@ -847,7 +847,7 @@ final class VehicleColumns {
 	}
 
 	/**
-	 * Cards face (Faz 2 view engine, Task 6). Renders a card grid from the
+	 * Cards face. Renders a card grid from the
 	 * MAIN query's current page — `$wp_query->posts` already reflects
 	 * category chip / search / pagination, so this adds no query of its
 	 * own beyond the ONE `update_post_thumbnail_cache()` priming call
@@ -982,7 +982,7 @@ final class VehicleColumns {
 	{
 		$classes .= ' mhm-vehicle-list';
 
-		// Faz 2 view engine: face-scoped visibility CSS keys off this class
+		// View engine: face-scoped visibility CSS keys off this class
 		// (vehicle-list.css); 'list' carries no face class at all.
 		$view = self::get_current_view();
 		if ('cards' === $view) {
@@ -995,9 +995,8 @@ final class VehicleColumns {
 	}
 
 	/**
-	 * Segmented view-switch control (List | Cards | Calendar) — Faz 2 view
-	 * engine. Markup only (`rv-view-toggle` / `rv-view-toggle__btn` /
-	 * `is-active`); styling lands in Task 8. No existing toolbar block on
+	 * Segmented view-switch control (List | Cards | Calendar). Markup only (`rv-view-toggle` / `rv-view-toggle__btn` /
+	 * `is-active`); styling lives in the stylesheet. No existing toolbar block on
 	 * this screen (unlike Bookings), so this is a plain standalone block —
 	 * ListScreenLayout's header slot prints it directly under the page title.
 	 */
@@ -1161,7 +1160,7 @@ final class VehicleColumns {
 				),
 			),
 			array(
-				'label' => __( 'This Month Revenue', 'mhm-rentiva' ),
+				'label' => __( 'Bookings Value This Month', 'mhm-rentiva' ),
 				'value' => self::format_currency( (float) ( $stats['monthly_avg_revenue'] ?? 0 ) ),
 				'icon'  => 'revenue',
 				'delta' => array(
@@ -1200,7 +1199,7 @@ final class VehicleColumns {
 		// so the save/delete hooks that survived the cache's removal work
 		// again. (A dead debug query that fetched every vehicle on every
 		// list load and used nothing lived here — gone.)
-		$cache_key = 'mhmrentiva_vehicle_stats_shared';
+		$cache_key = 'mhmrentiva_vehicle_stats_shared_' . \MHMRentiva\Admin\Core\Utilities\OccupancyMapService::generation();
 		$stats     = get_transient($cache_key);
 
 		if ($stats !== false && is_array($stats)) {
@@ -1246,8 +1245,11 @@ final class VehicleColumns {
 		$maintenance_this_month = (int) ( $vehicle_stats->maintenance_this_month ?? 0 );
 
 		// Calculate reserved vehicles for current month (similar to dashboard logic)
-		$current_month_start = gmdate('Y-m-01 00:00:00');
-		$current_month_end   = gmdate('Y-m-t 23:59:59');
+		// The site's month, so it agrees with the site's "today" used for
+		// occupancy below.
+		$local_month         = new \DateTimeImmutable(\MHMRentiva\Admin\Booking\Helpers\SiteTime::month_start());
+		$current_month_start = $local_month->format('Y-m-01 00:00:00');
+		$current_month_end   = $local_month->format('Y-m-t 23:59:59');
 		$month_start_ts      = strtotime($current_month_start);
 		$month_end_ts        = strtotime($current_month_end);
 
@@ -1308,38 +1310,20 @@ final class VehicleColumns {
 		// Debug: Log vehicle stats in detail
 		// Debug log removed
 
-		// Monthly revenue: CANONICAL value from DashboardService (same number
-		// the dashboard and the bookings-list band show — this used to be a
-		// third, publish-only copy of the SQL). The trend needs last month's
-		// revenue, which has no canonical method, so that one query stays
-		// local but uses the canonical post_status scope.
+		// Monthly booking value: the CANONICAL figure from DashboardService,
+		// this month and last (same number the dashboard and the bookings-list
+		// band show).
 		$monthly_avg_revenue = 0;
 		$revenue_trend       = 0;
 
 		if ($total_vehicles > 0) {
-			$metrics               = \MHMRentiva\Admin\Utilities\Dashboard\DashboardService::get_dashboard_metrics();
-			$current_month_revenue = (float) ( $metrics['monthly_revenue'] ?? 0 );
+			$current_month_revenue = \MHMRentiva\Admin\Utilities\Dashboard\DashboardService::booking_value_between(gmdate('Y-m-01 00:00:00'), gmdate('Y-m-t 23:59:59'));
 
-			// Last month's revenue (for trend calculation)
-			$last_month_start = gmdate('Y-m-01', strtotime('-1 month'));
-			$last_month_end   = gmdate('Y-m-t', strtotime('-1 month'));
-
-			$last_month_revenue = (float) $wpdb->get_var(
-				$wpdb->prepare(
-					"SELECT SUM(CAST(pm.meta_value AS DECIMAL(10,2)))
-                 FROM {$wpdb->posts} p
-                 INNER JOIN {$wpdb->postmeta} pm ON p.ID = pm.post_id
-                 INNER JOIN {$wpdb->postmeta} pm_status ON p.ID = pm_status.post_id
-                 WHERE p.post_type = %s AND p.post_status IN ('publish', 'private', 'pending')
-                 AND pm.meta_key = %s
-                 AND pm_status.meta_key = '_mhmrentiva_status'
-                 AND pm_status.meta_value IN ('completed', 'confirmed')
-                 AND p.post_date >= %s AND p.post_date <= %s",
-					'mhmrentiva_booking',
-					'_mhmrentiva_total_price',
-					$last_month_start,
-					$last_month_end . ' 23:59:59'
-				)
+			// Last month (for the trend). 'first day of last month', not
+			// '-1 month': on the 31st the latter lands in this month.
+			$last_month_revenue = \MHMRentiva\Admin\Utilities\Dashboard\DashboardService::booking_value_between(
+				gmdate('Y-m-01 00:00:00', strtotime('first day of last month')),
+				gmdate('Y-m-t 23:59:59', strtotime('last day of last month'))
 			);
 
 			$monthly_avg_revenue = $current_month_revenue;
@@ -1352,9 +1336,11 @@ final class VehicleColumns {
 			}
 		}
 		// Occupancy rate: booked vehicle-days / (total_vehicles x elapsed days this month)
-		$today             = gmdate('Y-m-d');
+		// The site's today; its date string is then handled as a calendar
+		// date, like the booking date strings it is compared with.
+		$today             = \MHMRentiva\Admin\Booking\Helpers\SiteTime::today();
 		$today_ts          = strtotime($today);
-		$elapsed_days      = (int) gmdate('j');
+		$elapsed_days      = (int) substr($today, 8, 2);
 		$booked_days_total = 0;
 
 		if ($bookings && $total_vehicles > 0) {
@@ -1408,12 +1394,12 @@ final class VehicleColumns {
 	}
 
 	/**
-	 * Calendar face (Faz 2 view engine). Replaces the old
+	 * Calendar face. Replaces the old
 	 * add_monthly_calendar()/get_monthly_bookings()/get_calendar_vehicles()
 	 * trio: rows come straight from the main query's current page (category
 	 * chip + search + native pagination already applied by WordPress), and
 	 * painting is delegated to the shared FleetOccupancyMatrix renderer
-	 * both this screen and the Bookings Calendar face (Task 5) use.
+	 * both this screen and the Bookings Calendar face use.
 	 *
 	 * Prints from ListScreenLayout's face slot
 	 * (`manage_posts_extra_tablenav`, bottom), the one core extension point
@@ -1444,13 +1430,15 @@ final class VehicleColumns {
 		// BookingColumns::add_booking_calendar() used (both Calendar faces
 		// converged on it) — the vehicles-only hardcoded 2020-2030 rule dies
 		// with the old renderer.
-		$current_month = self::get_query_int('mhmrentiva_month', (int) gmdate('n'));
-		$current_year  = self::get_query_int('mhmrentiva_year', (int) gmdate('Y'));
+		$today         = \MHMRentiva\Admin\Booking\Helpers\SiteTime::today();
+		$this_month    = (int) substr($today, 5, 2);
+		$this_year     = (int) substr($today, 0, 4);
+		$current_month = self::get_query_int('mhmrentiva_month', $this_month);
+		$current_year  = self::get_query_int('mhmrentiva_year', $this_year);
 
 		if ($current_month < 1 || $current_month > 12) {
-			$current_month = (int) gmdate('n');
+			$current_month = $this_month;
 		}
-		$this_year = (int) gmdate('Y');
 		if ($current_year < ( $this_year - 10 ) || $current_year > ( $this_year + 10 )) {
 			$current_year = $this_year;
 		}
@@ -1727,7 +1715,8 @@ final class VehicleColumns {
 			}
 
 			if ($sanitized_value !== '' && $sanitized_value !== null) {
-				update_post_meta($post_id, $config['key'], $sanitized_value);
+				// Unslashed on input; the meta API unslashes again (backslash class).
+				update_post_meta($post_id, $config['key'], wp_slash($sanitized_value));
 			}
 		}
 
@@ -1851,8 +1840,8 @@ final class VehicleColumns {
 	/**
 	 * Clear all vehicle statistics caches.
 	 *
-	 * Pairs with the transient writer in get_vehicle_stats() (re-enabled in
-	 * the Faz 1b round). Delegates to OccupancyMapService::invalidate() —
+	 * Pairs with the transient writer in get_vehicle_stats() (re-enabled).
+	 * Delegates to OccupancyMapService::invalidate() —
 	 * the body moved there so the occupancy map service can invalidate
 	 * itself without depending on this class; kept here because other code
 	 * still calls this method directly.

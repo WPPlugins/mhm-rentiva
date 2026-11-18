@@ -7,10 +7,21 @@ if (! defined('ABSPATH')) {
 	exit;
 }
 
+use MHMRentiva\Admin\Booking\Helpers\SiteTime;
 use MHMRentiva\Admin\ContactMessages\ContactAttachmentStore;
+use MHMRentiva\Admin\ContactMessages\ContactAttachmentValidator;
+use MHMRentiva\Admin\ContactMessages\ContactStatus;
+use MHMRentiva\Admin\ContactMessages\REST\ContactMessagesRestController;
+use MHMRentiva\Admin\Core\AssetManager;
+use MHMRentiva\Admin\Core\Assets\DatepickerAssets;
+use MHMRentiva\Admin\Core\MetaKeys;
 use MHMRentiva\Admin\Customers\CustomerIdentity;
+use MHMRentiva\Admin\Frontend\Account\AccountBookingsQuery;
 use MHMRentiva\Admin\Frontend\Shortcodes\Contact\RecipientToken;
+use MHMRentiva\Admin\Frontend\Shortcodes\Contact\RenderStamp;
+use MHMRentiva\Admin\Frontend\Shortcodes\Contact\SpamCheck;
 use MHMRentiva\Admin\Frontend\Shortcodes\Core\AbstractShortcode;
+use MHMRentiva\Admin\Settings\Core\SettingsCore;
 use MHMRentiva\Frontend\RenderContext;
 use Exception;
 
@@ -26,8 +37,7 @@ use Exception;
  */
 final class ContactForm extends AbstractShortcode {
 
-
-
+	protected static bool $rvs_shell = true;
 
 	/**
 	 * Safe sanitize text field that handles null values
@@ -53,10 +63,29 @@ final class ContactForm extends AbstractShortcode {
 		return 'shortcodes/contact-form';
 	}
 
+	/**
+	 * The form carries a nonce and a sealed token: it stays out of the HTML cache
+	 * (as the booking form). Standalone only: inside a cached parent such
+	 * as the vehicle page the parent's cache decides.
+	 */
+	protected static function is_caching_enabled(): bool
+	{
+		return false;
+	}
+
+	/**
+	 * No cache key either: building one writes the cache version transient.
+	 */
+	protected static function get_cache_key(array $atts): string
+	{
+		return '';
+	}
+
 	protected static function get_default_attributes(): array
 	{
 		return array(
 			'type'                  => 'general',     // Form type (general, booking, support, feedback)
+			'show_topic_selector'   => '1',           // The visitor chooses the topic; off keeps `type` fixed. Not given with a booking/feedback type: off (render())
 			'title'                 => '',            // Custom title
 			'description'           => '',            // Custom description
 			'show_phone'            => '1',           // Show phone field
@@ -86,18 +115,13 @@ final class ContactForm extends AbstractShortcode {
 	protected static function enqueue_assets(array $atts = array()): void
 	{
 		// CSS
-		wp_enqueue_style(
-			'mhm-rentiva-contact-form',
-			MHMRENTIVA_PLUGIN_URL . 'assets/css/frontend/contact-form.css',
-			array( 'mhm-rentiva-css-variables' ),
-			MHMRENTIVA_VERSION
-		);
+		AssetManager::enqueue_rvs_contact_styles();
 
 		// JavaScript
 		wp_enqueue_script(
 			'mhm-rentiva-contact-form',
 			MHMRENTIVA_PLUGIN_URL . 'assets/js/frontend/contact-form.js',
-			array( 'jquery' ),
+			array(),
 			MHMRENTIVA_VERSION,
 			true
 		);
@@ -120,6 +144,37 @@ final class ContactForm extends AbstractShortcode {
 	}
 
 	/**
+	 * A form given the booking or feedback type and no topic-selector setting
+	 * stays that form, with its own field (preferred date, rating) and no topic
+	 * selector, as before the selector existed. Decided on the attributes as
+	 * given -- the defaults and the attribute mapper make "not given" and "off"
+	 * the same later on.
+	 *
+	 * @param array<string, mixed> $atts Shortcode attributes or a block's payload.
+	 * @return array<string, mixed>
+	 */
+	public static function with_topic_selector_default(array $atts): array
+	{
+		foreach (array( 'show_topic_selector', 'showtopicselector', 'showTopicSelector' ) as $key) {
+			if (array_key_exists($key, $atts)) {
+				return $atts;
+			}
+		}
+
+		$type = $atts['type'] ?? $atts['formType'] ?? $atts['formtype'] ?? 'general';
+		if (is_scalar($type) && in_array(strtolower(trim( (string) $type)), array( 'booking', 'feedback' ), true)) {
+			$atts['show_topic_selector'] = '0';
+		}
+
+		return $atts;
+	}
+
+	public static function render(array $atts = array(), ?string $content = null): string
+	{
+		return parent::render(self::with_topic_selector_default($atts), $content);
+	}
+
+	/**
 	 * Legacy prepare_template_data method
 	 *
 	 * @param array $atts Attributes
@@ -134,9 +189,6 @@ final class ContactForm extends AbstractShortcode {
 		// A field the type requires is always rendered: its show_* toggle only applies
 		// where the field is optional, so no setting yields a form the server refuses.
 		$required = self::get_required_fields($type);
-		if (in_array('phone', $required, true)) {
-			$atts['show_phone'] = '1';
-		}
 		if (in_array('priority', $required, true)) {
 			$atts['show_priority'] = '1';
 		}
@@ -154,11 +206,14 @@ final class ContactForm extends AbstractShortcode {
 		}
 
 		// The custom recipient never reaches the page as an address: it travels as an
-		// encrypted payload bound to the source post and is re-checked on submit.
+		// encrypted payload bound to the source post and is re-checked on submit. The
+		// auto reply setting rides in the same payload, so the request cannot switch it on.
 		// A preview prints no token and issues none (RecipientToken::issue() has side effects).
 		$email_to        = trim( (string) ( $atts['email_to'] ?? '' ));
-		$recipient_token = ( '' !== $email_to && ! RenderContext::current()->is_preview() )
-			? RecipientToken::issue($email_to, self::resolve_source_post_id(), $type)
+		$auto_reply      = '1' === (string) ( $atts['auto_reply'] ?? '1' );
+		$selector        = '1' === (string) ( $atts['show_topic_selector'] ?? '1' );
+		$recipient_token = ( ( '' !== $email_to || $auto_reply ) && ! RenderContext::current()->is_preview() )
+			? RecipientToken::issue($email_to, self::resolve_source_post_id(), ContactFormView::topic_types($type, $selector), $auto_reply)
 			: '';
 
 		// Same site only; anything else means "no redirect" (not admin_url()).
@@ -170,12 +225,108 @@ final class ContactForm extends AbstractShortcode {
 			'vehicles'        => $vehicles,
 			'priorities'      => $priorities,
 			'recipient_token' => $recipient_token,
+			// A preview prints no stamp: nothing can be sent from it.
+			'render_stamp'    => RenderContext::current()->is_preview() ? '' : RenderStamp::issue(RenderStamp::FORM_CONTACT),
 			'redirect_url'    => $redirect_url,
 			'current_user'    => wp_get_current_user(),
-			'support_phone'   => (string) \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_contact_phone', '+90 555 555 55 55'),
-			'support_hours'   => (string) \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_contact_hours', __('7/24 Support', 'mhm-rentiva')),
-			'support_email'   => self::support_email(),
+			'view'            => ContactFormView::build(
+				$atts,
+				array(
+					// Never cached (is_caching_enabled()), so the counter cannot freeze.
+					'uid'              => wp_unique_id('rvs-contact-'),
+					'logged_in'        => is_user_logged_in(),
+					// Only when a list could be drawn: a guest, or a fixed form
+					// without the field, runs no query.
+					'own_bookings'     => ( $selector || '1' === (string) ( $atts['show_booking_id_field'] ?? '0' ) ) ? self::own_booking_rows() : array(),
+					'has_vehicles'     => array() !== $vehicles,
+					'required'         => self::required_by_type(),
+					'address'          => (string) SettingsCore::get('mhmrentiva_contact_address', ''),
+					'phone'            => (string) SettingsCore::get('mhmrentiva_contact_phone', ''),
+					'phone_note'       => (string) SettingsCore::get('mhmrentiva_contact_phone_note', ''),
+					'hours'            => (string) SettingsCore::get('mhmrentiva_contact_hours', ''),
+					'email'            => self::support_email(),
+					'response_note'    => (string) SettingsCore::get('mhmrentiva_contact_response_note', ''),
+					'consent_enabled'  => self::consent_enabled(),
+					'privacy_url'      => (string) get_privacy_policy_url(),
+					'attachment_types' => array_keys(ContactAttachmentValidator::TYPES),
+					'max_bytes'        => self::max_attachment_bytes(),
+				)
+			),
 		);
+	}
+
+	private static function consent_enabled(): bool
+	{
+		return '1' === (string) SettingsCore::get('mhmrentiva_contact_consent_enabled', '0');
+	}
+
+	/**
+	 * @return array<string,string[]>
+	 */
+	private static function required_by_type(): array
+	{
+		$required = array();
+		foreach (ContactMessagePostType::TYPES as $type) {
+			$required[ $type ] = self::get_required_fields($type);
+		}
+		return $required;
+	}
+
+	/**
+	 * The signed-in visitor's own newest bookings for the booking list:
+	 * by user ID, newest created first, cancelled ones included. A booking owned
+	 * only through the account e-mail is not listed; own_booking_id() still takes
+	 * its number when typed.
+	 *
+	 * @return list<array{id:int,number:string,vehicle:string,dates:string}>
+	 */
+	private static function own_booking_rows(): array
+	{
+		$user_id = get_current_user_id();
+		if ($user_id <= 0) {
+			return array();
+		}
+
+		$query = AccountBookingsQuery::query(
+			$user_id,
+			array(
+				'limit'   => self::OWN_BOOKINGS_LIMIT,
+				'orderby' => 'date',
+				'order'   => 'DESC',
+			)
+		);
+
+		$rows = array();
+		foreach ($query->posts as $post) {
+			$id         = $post instanceof \WP_Post ? $post->ID : (int) $post;
+			$vehicle_id = (int) get_post_meta($id, MetaKeys::BOOKING_VEHICLE_ID, true);
+			$rows[]     = array(
+				'id'      => $id,
+				'number'  => (string) mhmrentiva_get_display_id($id),
+				// get_the_title( 0 ) would answer with the displayed page's title.
+				'vehicle' => $vehicle_id > 0 ? get_the_title($vehicle_id) : '',
+				'dates'   => self::booking_dates($id),
+			);
+		}
+
+		return $rows;
+	}
+
+	/**
+	 * The rental's days in the site's format, '' when none is recorded.
+	 */
+	public static function booking_dates(int $booking_id): string
+	{
+		$pickup_ts = AccountBookingsQuery::pickup_ts($booking_id);
+		$from      = $pickup_ts > 0 ? DatepickerAssets::display_date(SiteTime::local_date($pickup_ts)) : '';
+		$to        = DatepickerAssets::display_date(AccountBookingsQuery::return_day($booking_id));
+
+		if ('' === $from || '' === $to) {
+			return '' !== $from ? $from : $to;
+		}
+
+		/* translators: 1: start date, 2: end date */
+		return sprintf(__('%1$s – %2$s', 'mhm-rentiva'), $from, $to);
 	}
 
 	/**
@@ -212,7 +363,7 @@ final class ContactForm extends AbstractShortcode {
 	{
 		$configs = array(
 			'general'  => array(
-				'title'           => __('General Contact', 'mhm-rentiva'),
+				'title'           => ContactMessagePostType::type_label('general'),
 				'description'     => __('Contact us. We are happy to answer your questions.', 'mhm-rentiva'),
 				'icon'            => 'dashicons-email-alt',
 				'required_fields' => array( 'name', 'email', 'message' ),
@@ -220,15 +371,15 @@ final class ContactForm extends AbstractShortcode {
 				'email_template'  => 'contact-general',
 			),
 			'booking'  => array(
-				'title'           => __('Booking Inquiry', 'mhm-rentiva'),
+				'title'           => ContactMessagePostType::type_label('booking'),
 				'description'     => __('Write to us to make a booking or get information about your existing booking.', 'mhm-rentiva'),
 				'icon'            => 'dashicons-calendar-alt',
-				'required_fields' => array( 'name', 'email', 'phone', 'message' ),
-				'optional_fields' => array( 'vehicle_id', 'preferred_date', 'company' ),
+				'required_fields' => array( 'name', 'email', 'message' ),
+				'optional_fields' => array( 'phone', 'vehicle_id', 'preferred_date', 'company' ),
 				'email_template'  => 'contact-booking',
 			),
 			'support'  => array(
-				'title'           => __('Technical Support', 'mhm-rentiva'),
+				'title'           => ContactMessagePostType::type_label('support'),
 				'description'     => __('Our support team will help you with your technical issues.', 'mhm-rentiva'),
 				'icon'            => 'dashicons-sos',
 				'required_fields' => array( 'name', 'email', 'priority', 'message' ),
@@ -236,11 +387,11 @@ final class ContactForm extends AbstractShortcode {
 				'email_template'  => 'contact-support',
 			),
 			'feedback' => array(
-				'title'           => __('Feedback', 'mhm-rentiva'),
+				'title'           => ContactMessagePostType::type_label('feedback'),
 				'description'     => __('Share your experience with us. Your feedback is valuable to us.', 'mhm-rentiva'),
 				'icon'            => 'dashicons-star-filled',
-				'required_fields' => array( 'name', 'email', 'rating', 'message' ),
-				'optional_fields' => array( 'phone', 'company' ),
+				'required_fields' => array( 'name', 'email', 'message' ),
+				'optional_fields' => array( 'phone', 'company', 'rating' ),
 				'email_template'  => 'contact-feedback',
 			),
 		);
@@ -371,25 +522,31 @@ final class ContactForm extends AbstractShortcode {
 			// this is deliberate double-sanitization-at-the-boundary, not a
 			// change to the real business-logic sanitizers/validators.
 			$post_data = array(
-				'type'            => isset($_POST['type']) ? sanitize_text_field(wp_unslash( (string) $_POST['type'])) : 'general',
-				'name'            => isset($_POST['name']) ? sanitize_text_field(wp_unslash( (string) $_POST['name'])) : '',
-				'email'           => isset($_POST['email']) ? sanitize_email(wp_unslash( (string) $_POST['email'])) : '',
-				'phone'           => isset($_POST['phone']) ? sanitize_text_field(wp_unslash( (string) $_POST['phone'])) : '',
-				'company'         => isset($_POST['company']) ? sanitize_text_field(wp_unslash( (string) $_POST['company'])) : '',
-				'vehicle_id'      => isset($_POST['vehicle_id']) ? absint(wp_unslash($_POST['vehicle_id'])) : 0,
-				'preferred_date'  => isset($_POST['preferred_date']) ? sanitize_text_field(wp_unslash( (string) $_POST['preferred_date'])) : '',
-				'priority'        => isset($_POST['priority']) ? sanitize_text_field(wp_unslash( (string) $_POST['priority'])) : '',
-				'rating'          => isset($_POST['rating']) ? absint(wp_unslash($_POST['rating'])) : 0,
-				'message'         => isset($_POST['message']) ? sanitize_textarea_field(wp_unslash( (string) $_POST['message'])) : '',
+				'type'                          => isset($_POST['type']) ? sanitize_text_field(wp_unslash( (string) $_POST['type'])) : 'general',
+				'name'                          => isset($_POST['name']) ? sanitize_text_field(wp_unslash( (string) $_POST['name'])) : '',
+				'email'                         => isset($_POST['email']) ? sanitize_email(wp_unslash( (string) $_POST['email'])) : '',
+				'phone'                         => isset($_POST['phone']) ? sanitize_text_field(wp_unslash( (string) $_POST['phone'])) : '',
+				'company'                       => isset($_POST['company']) ? sanitize_text_field(wp_unslash( (string) $_POST['company'])) : '',
+				'vehicle_id'                    => isset($_POST['vehicle_id']) ? absint(wp_unslash($_POST['vehicle_id'])) : 0,
+				'preferred_date'                => isset($_POST['preferred_date']) ? sanitize_text_field(wp_unslash( (string) $_POST['preferred_date'])) : '',
+				'priority'                      => isset($_POST['priority']) ? sanitize_text_field(wp_unslash( (string) $_POST['priority'])) : '',
+				'rating'                        => isset($_POST['rating']) ? absint(wp_unslash($_POST['rating'])) : 0,
+				'message'                       => isset($_POST['message']) ? sanitize_textarea_field(wp_unslash( (string) $_POST['message'])) : '',
 				// Never from the request: before 4.4.0 a typed URL landed here
 				// and became a link in the admin screen and a path fed to the
 				// admin e-mail. Only handle_file_upload() below sets it.
-				'attachment'      => '',
-				'auto_reply'      => isset($_POST['auto_reply']) ? sanitize_text_field(wp_unslash( (string) $_POST['auto_reply'])) : '1',
-				'booking_id'      => isset($_POST['booking_id']) ? absint(wp_unslash($_POST['booking_id'])) : 0,
+				'attachment'                    => '',
+				// The auto reply is not read from here: RecipientToken::allows_auto_reply() decides.
+				'booking_id'                    => isset($_POST['booking_id']) ? absint(wp_unslash($_POST['booking_id'])) : 0,
 				// Opaque: only RecipientToken::resolve() gives it meaning. A plain
 				// address posted here (or as email_to) is never used as a recipient.
-				'recipient_token' => isset($_POST['recipient_token']) ? sanitize_text_field(wp_unslash( (string) $_POST['recipient_token'])) : '',
+				'recipient_token'               => isset($_POST['recipient_token']) ? sanitize_text_field(wp_unslash( (string) $_POST['recipient_token'])) : '',
+				'consent'                       => isset($_POST['consent']) ? sanitize_text_field(wp_unslash( (string) $_POST['consent'])) : '',
+				// The trap field: never stored, only tested for a value.
+				ContactFormView::HONEYPOT_FIELD => isset($_POST[ ContactFormView::HONEYPOT_FIELD ]) ? sanitize_text_field(wp_unslash( (string) $_POST[ ContactFormView::HONEYPOT_FIELD ])) : '',
+				// Opaque: only RenderStamp gives it meaning.
+				// Null, not '': no field at all is a stale cached form, not a forged stamp.
+				RenderStamp::FIELD              => isset($_POST[ RenderStamp::FIELD ]) ? sanitize_text_field(wp_unslash( (string) $_POST[ RenderStamp::FIELD ])) : null,
 			);
 
 			$attachment_file = null;
@@ -431,7 +588,7 @@ final class ContactForm extends AbstractShortcode {
 	}
 
 	/**
-	 * Validate, store the file, save, mail -- in that order (R-4). The file is
+	 * Validate, store the file, save, mail -- in that order. The file is
 	 * written only after the form itself passed, and removed again if the
 	 * record cannot be saved, so a refused submission never leaves a file.
 	 *
@@ -442,9 +599,19 @@ final class ContactForm extends AbstractShortcode {
 	 */
 	private static function process_submission(array $post_data, ?array $file, ?callable $handler = null): array
 	{
+		$honeypot   = (string) ( $post_data[ ContactFormView::HONEYPOT_FIELD ] ?? '' );
 		$form_data  = self::sanitize_contact_form_data($post_data);
 		$validation = self::validate_form_data($form_data);
 		if (! $validation['valid']) {
+			// A filled trap field: answer as if it worked, so the bot learns nothing.
+			// Nothing to keep either: such a record could not be read.
+			if ('' !== $honeypot) {
+				return array(
+					'ok'         => true,
+					'message_id' => 0,
+					'email_sent' => true,
+				);
+			}
 			return array(
 				'ok'      => false,
 				'message' => $validation['message'],
@@ -452,22 +619,56 @@ final class ContactForm extends AbstractShortcode {
 			);
 		}
 
+		// Linked only to the signed-in renter's own booking. The answer to the
+		// visitor is the same either way, so the field reveals nothing.
+		$form_data['linked_booking_id'] = self::own_booking_id($form_data['booking_id']);
+
 		// After sanitization, so the payload is checked against the normalized type.
 		$form_data['recipient'] = '' !== $form_data['recipient_token']
 			? (string) RecipientToken::resolve($form_data['recipient_token'], $form_data['type'])
 			: '';
 
-		// Linked only to the signed-in renter's own booking. The answer to the
-		// visitor is the same either way, so the field reveals nothing.
-		$form_data['linked_booking_id'] = self::own_booking_id($form_data['booking_id']);
+		$verdict = SpamCheck::verdict(
+			array(
+				'honeypot'   => $honeypot,
+				'stamp'      => $post_data[ RenderStamp::FIELD ] ?? null,
+				'name'       => $form_data['name'],
+				'email'      => $form_data['email'],
+				'message'    => $form_data['message'],
+				'ip'         => $form_data['ip_address'],
+				'user_agent' => $form_data['user_agent'],
+				'context'    => array(
+					$form_data['type'],
+					$form_data['vehicle_id'],
+					$form_data['preferred_date'],
+					$form_data['booking_id'],
+					$form_data['recipient'],
+					null !== $file,
+				),
+			)
+		);
+
+		$form_data['spam_reason'] = $verdict['reason'];
+
+		// Spam is kept for the owner to check, without its file and without any mail.
+		// The answer is the normal one, down to the record number: no hint to a bot.
+		if ('' !== $form_data['spam_reason']) {
+			return array(
+				'ok'         => true,
+				'message_id' => self::save_contact_message($form_data),
+				'email_sent' => true,
+			);
+		}
 
 		$record = null;
 		if (null !== $file) {
 			$upload = self::handle_file_upload($file, $handler);
 			if (! $upload['success']) {
+				SpamCheck::release($verdict['claim']);
 				return array(
 					'ok'      => false,
 					'message' => $upload['message'],
+					'errors'  => array( 'attachment' => $upload['message'] ),
 				);
 			}
 			$record                  = $upload['record'];
@@ -477,6 +678,7 @@ final class ContactForm extends AbstractShortcode {
 		try {
 			$message_id = self::save_contact_message($form_data);
 		} catch (Exception $e) {
+			SpamCheck::release($verdict['claim']);
 			if (null !== $record) {
 				ContactAttachmentStore::discard($record);
 			}
@@ -484,7 +686,7 @@ final class ContactForm extends AbstractShortcode {
 		}
 
 		$email_sent = self::send_contact_email($form_data, $message_id);
-		if ('1' === $form_data['auto_reply']) {
+		if (RecipientToken::allows_auto_reply($form_data['recipient_token'], $form_data['type']) && self::claim_auto_reply_slot($form_data['email'])) {
 			self::send_auto_reply($form_data);
 		}
 
@@ -509,42 +711,49 @@ final class ContactForm extends AbstractShortcode {
 	 */
 	protected static function get_localized_data(): array
 	{
+		$types = array_keys(ContactAttachmentValidator::TYPES);
+
 		return array(
 			'ajaxUrl'          => admin_url('admin-ajax.php'),
 			'nonce'            => \MHMRentiva\Frontend\RenderContext::script_nonce('mhmrentiva_contact_form_nonce'),
 			'maxFileSize'      => self::max_attachment_bytes(),
-			'allowedFileTypes' => array( 'jpg', 'jpeg', 'png', 'gif', 'pdf', 'doc', 'docx' ),
+			'allowedFileTypes' => $types,
 			'messages'         => array(
-				'submitting'      => __('Sending...', 'mhm-rentiva'),
-				'success'         => __('Your message has been sent successfully.', 'mhm-rentiva'),
-				'error'           => __('An error occurred while sending message.', 'mhm-rentiva'),
-				'required_fields' => __('Please fill in all required fields.', 'mhm-rentiva'),
-				'confirm_reset'   => __('Are you sure you want to reset the form?', 'mhm-rentiva'),
+				'submitting'          => __('Sending...', 'mhm-rentiva'),
+				'error'               => __('An error occurred while sending message.', 'mhm-rentiva'),
+				/* translators: %s: request number. */
+				'success_title'       => __('Your message was received · request #%s', 'mhm-rentiva'),
+				'success_title_plain' => __('Your message was received', 'mhm-rentiva'),
+				'success_body'        => __('We will send the reply to your email address.', 'mhm-rentiva'),
+				'required_fields'     => __('Please fill in all required fields.', 'mhm-rentiva'),
+				'invalid_email'       => __('Please enter a valid email address.', 'mhm-rentiva'),
+				'file_type'           => sprintf(
+					/* translators: %s: accepted file types. */
+					__('This file type is not accepted. Accepted types: %s.', 'mhm-rentiva'),
+					implode(', ', $types)
+				),
+				'file_size'           => sprintf(
+					/* translators: %s: largest file size. */
+					__('This file is too large. The limit is %s.', 'mhm-rentiva'),
+					(string) size_format(self::max_attachment_bytes())
+				),
+				'required'            => array(
+					'name'     => __('Write your name.', 'mhm-rentiva'),
+					'email'    => __('Write your email address.', 'mhm-rentiva'),
+					'priority' => __('Choose a priority.', 'mhm-rentiva'),
+					'message'  => __('Write your message.', 'mhm-rentiva'),
+					'consent'  => __('Please confirm that you have read the privacy notice.', 'mhm-rentiva'),
+				),
 			),
 			'icons'            => array(
-				'success' => \MHMRentiva\Helpers\Icons::get('success', array( 'class' => 'rv-icon-success' )),
-				'warning' => \MHMRentiva\Helpers\Icons::get('warning', array( 'class' => 'rv-icon-warning' )),
+				'warning' => \MHMRentiva\Helpers\Icons::get(
+					'warning',
+					array(
+						'width'  => '16px',
+						'height' => '16px',
+					)
+				),
 			),
-			'strings'          => self::get_localized_strings(),
-		);
-	}
-
-	/**
-	 * Localized strings override
-	 */
-	protected static function get_localized_strings(): array
-	{
-		return array(
-			'submitting'        => __('Sending...', 'mhm-rentiva'),
-			'sending'           => __('Sending...', 'mhm-rentiva'),
-			'success'           => __('Your message has been sent successfully!', 'mhm-rentiva'),
-			'error'             => __('An error occurred while sending message.', 'mhm-rentiva'),
-			'validation_error'  => __('Please fill in all required fields.', 'mhm-rentiva'),
-			'required_fields'   => __('Please fill in all required fields.', 'mhm-rentiva'),
-			'file_too_large'    => __('File size is too large.', 'mhm-rentiva'),
-			'invalid_file_type' => __('Invalid file type.', 'mhm-rentiva'),
-			'loading'           => __('Loading...', 'mhm-rentiva'),
-			'confirm_reset'     => __('Are you sure you want to reset the form?', 'mhm-rentiva'),
 		);
 	}
 
@@ -552,6 +761,15 @@ final class ContactForm extends AbstractShortcode {
 	 * Contact form specific sanitization
 	 */
 	public const MAX_ATTACHMENT_BYTES = 5242880; // 5 MB
+
+	/** How many of the visitor's own bookings the list offers. */
+	private const OWN_BOOKINGS_LIMIT = 20;
+
+	/** The visitor's name in the auto reply: a greeting, not room for a pitch. */
+	private const AUTO_REPLY_NAME_LENGTH = 60;
+
+	/** One auto reply per address in this many seconds; the typed address is not verified. */
+	private const AUTO_REPLY_INTERVAL = HOUR_IN_SECONDS;
 
 	private static function sanitize_contact_form_data(array $data): array
 	{
@@ -567,8 +785,8 @@ final class ContactForm extends AbstractShortcode {
 			'rating'          => max(0, min(5, (int) ( $data['rating'] ?? 0 ))),
 			'message'         => ( $data['message'] ?? '' ) !== null ? sanitize_textarea_field( (string) ( $data['message'] ?? '' )) : '',
 			'attachment'      => '',
-			'auto_reply'      => self::sanitize_text_field_safe($data['auto_reply'] ?? '1'),
 			'booking_id'      => absint($data['booking_id'] ?? 0),
+			'consent'         => '1' === (string) ( $data['consent'] ?? '' ),
 			'recipient_token' => self::sanitize_text_field_safe($data['recipient_token'] ?? ''),
 			'ip_address'      => sanitize_text_field(wp_unslash($_SERVER['REMOTE_ADDR'] ?? '')),
 			'user_agent'      => sanitize_text_field(wp_unslash($_SERVER['HTTP_USER_AGENT'] ?? '')),
@@ -606,10 +824,10 @@ final class ContactForm extends AbstractShortcode {
 	/**
 	 * The cap for an anonymous upload: 5 MB, filterable, never above PHP's
 	 * own limit -- and, on a multisite network with upload space checks on,
-	 * never above the network's own per-file quota either (Fable M2): core's
+	 * never above the network's own per-file quota either: core's
 	 * check_upload_size prefilter enforces that quota on this path too, so
 	 * a cap that ignores it would advertise a size the network will refuse.
-	 * Public: the template needs it to show the real cap (Fable M3).
+	 * Public: the template needs it to show the real cap.
 	 */
 	public static function max_attachment_bytes(): int
 	{
@@ -645,9 +863,8 @@ final class ContactForm extends AbstractShortcode {
 			$errors['phone'] = __('Please enter a valid phone number.', 'mhm-rentiva');
 		}
 
-		// Rating validation
-		if ($data['type'] === 'feedback' && ( $data['rating'] < 1 || $data['rating'] > 5 )) {
-			$errors['rating'] = __('Please rate between 1-5.', 'mhm-rentiva');
+		if (self::consent_enabled() && empty($data['consent'])) {
+			$errors['consent'] = __('Please confirm that you have read the privacy notice.', 'mhm-rentiva');
 		}
 
 		return array(
@@ -661,9 +878,9 @@ final class ContactForm extends AbstractShortcode {
 	{
 		$configs = array(
 			'general'  => array( 'name', 'email', 'message' ),
-			'booking'  => array( 'name', 'email', 'phone', 'message' ),
+			'booking'  => array( 'name', 'email', 'message' ),
 			'support'  => array( 'name', 'email', 'priority', 'message' ),
-			'feedback' => array( 'name', 'email', 'rating', 'message' ),
+			'feedback' => array( 'name', 'email', 'message' ),
 		);
 
 		return self::drop_priority_without_options($configs[ $type ] ?? $configs['general'], self::get_priority_options());
@@ -742,6 +959,16 @@ final class ContactForm extends AbstractShortcode {
 			$post_data['meta_input']['_mhmrentiva_contact_booking_id'] = (int) $data['linked_booking_id'];
 		}
 
+		if ('' !== (string) ( $data['spam_reason'] ?? '' )) {
+			$post_data['meta_input'][ ContactStatus::META_KEY ] = ContactStatus::STATUS_SPAM;
+			$post_data['meta_input'][ MetaKeys::CONTACT_SPAM_REASON ] = $data['spam_reason'];
+		}
+
+		// Only while the setting asks for it: with it off a posted field records nothing.
+		if (self::consent_enabled() && ! empty($data['consent'])) {
+			$post_data['meta_input'][ MetaKeys::CONTACT_CONSENT ] = $data['timestamp'];
+		}
+
 		if (is_array($data['attachment']) && array() !== $data['attachment']) {
 			$post_data['meta_input'][ ContactAttachmentStore::META_KEY ]  = $data['attachment'];
 			$post_data['meta_input'][ ContactAttachmentStore::FILE_META ] = $data['attachment']['file'];
@@ -752,7 +979,9 @@ final class ContactForm extends AbstractShortcode {
 		// through: the visitor was told "Your message has been sent
 		// successfully!", the notification mail went out with message id 0,
 		// and nothing was ever stored for the site owner to answer.
-		$message_id = wp_insert_post($post_data, true);
+		// The fields were unslashed on input; wp_insert_post() unslashes the post
+		// fields and update_post_meta() each meta_input value (backslash class).
+		$message_id = wp_insert_post(wp_slash($post_data), true);
 
 		if (is_wp_error($message_id) || (int) $message_id <= 0) {
 			throw new Exception(esc_html__('Unable to save the message.', 'mhm-rentiva'));
@@ -793,7 +1022,7 @@ final class ContactForm extends AbstractShortcode {
 		if (is_array($data['attachment'] ?? null) && array() !== $data['attachment']) {
 			$path = ContactAttachmentStore::path($data['attachment']);
 			if (null !== $path) {
-				// Keyed by the visitor's own file name; the stored name is random (spec §4).
+				// Keyed by the visitor's own file name; the stored name is random.
 				$attachments[ (string) $data['attachment']['name'] ] = $path;
 			}
 		}
@@ -827,6 +1056,12 @@ final class ContactForm extends AbstractShortcode {
 			$message .= '<p><strong>' . esc_html__('Booking ID:', 'mhm-rentiva') . '</strong> #' . (int) $data['booking_id'] . '</p>';
 		}
 
+		$linked = ContactMessagesRestController::booking( (int) ( $data['linked_booking_id'] ?? 0 ));
+		if (null !== $linked) {
+			$parts = array_filter(array( '#' . $linked['number'], $linked['vehicle_title'], $linked['dates'] ), static fn(string $part): bool => '' !== $part);
+			$message .= '<p><strong>' . esc_html__('Booking:', 'mhm-rentiva') . '</strong> ' . esc_html(implode(' · ', $parts)) . '</p>';
+		}
+
 		if (! empty($data['preferred_date'])) {
 			$message .= '<p><strong>' . __('Preferred Date:', 'mhm-rentiva') . '</strong> ' . esc_html($data['preferred_date']) . '</p>';
 		}
@@ -856,6 +1091,22 @@ final class ContactForm extends AbstractShortcode {
 		return $message;
 	}
 
+	/**
+	 * Whether this address may get an auto reply now. Anyone can type someone else's
+	 * address, and the IP limit does not protect that address from many IPs. Keyed by
+	 * a salted hash, so the options table holds no visitor address.
+	 */
+	private static function claim_auto_reply_slot(string $email): bool
+	{
+		$key = 'mhmrentiva_contact_reply_' . wp_hash(strtolower(trim($email)));
+		if (false !== get_transient($key)) {
+			return false;
+		}
+
+		set_transient($key, 1, self::AUTO_REPLY_INTERVAL);
+		return true;
+	}
+
 	private static function send_auto_reply(array $data): bool
 	{
 		/* translators: %s: site name. */
@@ -864,7 +1115,7 @@ final class ContactForm extends AbstractShortcode {
 		$message  = '<html><body>';
 		$message .= '<h2>' . esc_html__('Your Message Received', 'mhm-rentiva') . '</h2>';
 		/* translators: %s: customer name. */
-		$message .= '<p>' . sprintf(esc_html__('Hello %s,', 'mhm-rentiva'), esc_html($data['name'])) . '</p>';
+		$message .= '<p>' . sprintf(esc_html__('Hello %s,', 'mhm-rentiva'), esc_html(mb_substr( (string) $data['name'], 0, self::AUTO_REPLY_NAME_LENGTH))) . '</p>';
 		$message .= '<p>' . __('Your message has been successfully received. We will get back to you as soon as possible.', 'mhm-rentiva') . '</p>';
 		$message .= '<p>' . __('Thank you,', 'mhm-rentiva') . '<br>' . get_bloginfo('name') . '</p>';
 		$message .= '</body></html>';

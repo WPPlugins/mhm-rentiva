@@ -83,16 +83,16 @@ final class AccountController {
 	 * rather than a static front page. Inner pages -- including every URL these
 	 * two params actually appear on -- resolve unchanged.
 	 *
-	 * `mhmrentiva_page` is the account lists' page number (spec 2026-10-10 slice
-	 * 3A §2.5; read by AccountRenderer::current_page()). Core `paged` can not do
+	 * `mhmrentiva_page` is the account lists' page number (read
+	 * by AccountRenderer::current_page()). Core `paged` can not do
 	 * it: on a WooCommerce account endpoint redirect_canonical() rewrites
 	 * `?paged=2` to `/page/2/`, which the endpoint rule then takes as the
 	 * endpoint's value, so every "Next" landed on page 1. redirect_canonical()
 	 * leaves plugin vars alone. Pager links always point at the list's own page,
 	 * never the site root, so the side effect above does not reach them.
 	 *
-	 * `mhmrentiva_payments_page` is the payment history's own page number (3B-2a
-	 * U5-2): it used to share `mhmrentiva_page` with the bookings list, so paging
+	 * `mhmrentiva_payments_page` is the payment history's own page number: it used to
+	 * share `mhmrentiva_page` with the bookings list, so paging
 	 * one paged the other. `mhmrentiva_page` stays the bookings list's variable,
 	 * so existing links keep working.
 	 *
@@ -103,6 +103,10 @@ final class AccountController {
 		'mhmrentiva_search_booking',
 		'mhmrentiva_page',
 		'mhmrentiva_payments_page',
+		// The bookings list's section: upcoming, past or cancelled.
+		'mhmrentiva_view',
+		// The printable booking summary: BookingSummaryPage::QUERY_VAR.
+		'mhmrentiva_summary',
 	);
 
 	/**
@@ -184,6 +188,9 @@ final class AccountController {
 
 		// Communication preferences handler
 		add_action('init', array( self::class, 'handle_communication_preferences' ));
+
+		// Printable booking summary
+		BookingSummaryPage::register();
 
 		// Remaining payment AJAX handler
 		\MHMRentiva\Admin\Payment\WooCommerce\RemainingPaymentHandler::register();
@@ -272,21 +279,14 @@ final class AccountController {
 				array(
 					'ajaxUrl' => admin_url('admin-ajax.php'),
 					'nonce'   => \MHMRentiva\Frontend\RenderContext::script_nonce('mhmrentiva_gdpr_nonce'),
-					'homeUrl' => home_url(),
 					'i18n'    => array(
-						'confirmExport'       => __('Are you sure you want to export your data? This may take a few minutes.', 'mhm-rentiva'),
-						'exporting'           => __('Exporting...', 'mhm-rentiva'),
-						'exportSuccess'       => __('Data exported successfully!', 'mhm-rentiva'),
-						'exportError'         => __('An error occurred while exporting data', 'mhm-rentiva'),
+						'confirmExport'       => __('A request to export your personal data will be created. We will send you a confirmation e-mail.', 'mhm-rentiva'),
+						'exportDownloaded'    => __('Your data has been downloaded.', 'mhm-rentiva'),
 						'confirmWithdraw'     => __('Are you sure you want to withdraw your consent? This will disable data processing for your account.', 'mhm-rentiva'),
 						'processing'          => __('Processing...', 'mhm-rentiva'),
 						'withdrawSuccess'     => __('Consent withdrawn successfully!', 'mhm-rentiva'),
 						'withdrawError'       => __('An error occurred while withdrawing consent', 'mhm-rentiva'),
-						'confirmDeletePrompt' => __('This action cannot be undone. Type "DELETE" to confirm account deletion:', 'mhm-rentiva'),
-						'confirmDeleteFinal'  => __('Are you absolutely sure? This will permanently delete your account and all data.', 'mhm-rentiva'),
-						'deleting'            => __('Deleting...', 'mhm-rentiva'),
-						'deleteSuccess'       => __('Account deleted successfully. You will be redirected to the homepage.', 'mhm-rentiva'),
-						'deleteError'         => __('An error occurred while deleting account', 'mhm-rentiva'),
+						'confirmErasure'      => __('A request to erase your personal data will be created. We will send you a confirmation e-mail.', 'mhm-rentiva'),
 						'error'               => __('Error', 'mhm-rentiva'),
 						'unknownError'        => __('Unknown error', 'mhm-rentiva'),
 					),
@@ -297,10 +297,13 @@ final class AccountController {
 		// Enqueue Booking Cancellation JS on Booking Detail
 		$view_booking_slug = self::get_endpoint_slug('view_booking', 'view-rentiva-booking');
 		if ($endpoint === 'booking-detail' || get_query_var($view_booking_slug) !== '') {
+			// The cancel dialog is the shared rvs dialog (rvs-dialog.js); its
+			// handle is registered and enqueued here so the dependency resolves.
+			\MHMRentiva\Admin\Core\AssetManager::enqueue_rvs_dialog();
 			wp_enqueue_script(
 				'mhm-rentiva-booking-cancellation',
 				MHMRENTIVA_PLUGIN_URL . 'assets/js/frontend/booking-cancellation.js',
-				array( 'jquery' ),
+				array( 'mhm-rentiva-rvs-dialog' ),
 				MHMRENTIVA_VERSION,
 				true
 			);
@@ -314,6 +317,7 @@ final class AccountController {
 					'i18n'    => array(
 						'cancelling' => __('Cancelling...', 'mhm-rentiva'),
 						'error'      => __('An error occurred. Please try again.', 'mhm-rentiva'),
+						'cancelled'  => __('Your booking has been cancelled successfully.', 'mhm-rentiva'),
 					),
 				)
 			);
@@ -342,47 +346,93 @@ final class AccountController {
 			);
 		}
 
-		// Conditional Loading: Only load account assets on account pages or endpoints
-		// This prevents CSS leakage onto other pages (like Vehicles List).
-		// See M5 Audit (Step 4B).
+		// Account styles and my-account.js load on account pages and endpoints
+		// only: nothing leaks onto other pages, and the script's
+		// `wp_rest` nonce is no longer printed site-wide.
 		$is_account             = self::is_account_page();
 		$has_endpoint           = ! empty($endpoint);
 		$is_woocommerce_account = function_exists('is_account_page') && is_account_page();
 
-		if ($is_account || $has_endpoint || $is_woocommerce_account) {
-			// Load CSS file
-			wp_enqueue_style(
-				'mhm-rentiva-my-account',
-				MHMRENTIVA_PLUGIN_URL . 'assets/css/frontend/my-account.css',
-				array( 'mhm-rentiva-css-variables' ),
-				MHMRENTIVA_VERSION
-			);
-
-			// Kit stat cards (K4: iconless on the front end).
-			\MHMRentiva\Admin\Core\AssetManager::enqueue_kit( 'front' );
-
-			wp_enqueue_style(
-				'mhm-rentiva-booking-detail',
-				MHMRENTIVA_PLUGIN_URL . 'assets/css/frontend/booking-detail.css',
-				array( 'mhm-rentiva-css-variables' ),
-				MHMRENTIVA_VERSION
-			);
-
-			wp_enqueue_style(
-				'mhm-rentiva-bookings-page',
-				MHMRENTIVA_PLUGIN_URL . 'assets/css/frontend/bookings-page.css',
-				array( 'mhm-rentiva-css-variables' ),
-				MHMRENTIVA_VERSION
-			);
+		if (! ( $is_account || $has_endpoint || $is_woocommerce_account )) {
+			return;
 		}
 
+		self::enqueue_surface_styles(AccountSurface::classify(AccountSurface::current_endpoint_key()));
+		self::enqueue_account_script();
+	}
+
+	/**
+	 * Styles of one account asset class (AccountSurface).
+	 *
+	 * Class `rvs` loads the `rvs-` account layer only. Class `wc` loads the
+	 * page frame and navigation layer only; WooCommerce styles its own content.
+	 * Class `legacy` loads the navigation layer plus the old account
+	 * stylesheets the extension screens still use.
+	 */
+	public static function enqueue_surface_styles(string $surface_class): void
+	{
+		if (AccountSurface::RVS === $surface_class) {
+			\MHMRentiva\Admin\Core\AssetManager::enqueue_rvs_account();
+			return;
+		}
+
+		\MHMRentiva\Admin\Core\AssetManager::enqueue_rvs_account_nav();
+
+		if (AccountSurface::LEGACY !== $surface_class) {
+			return;
+		}
+
+		self::enqueue_legacy_account_styles();
+
+		// Kit stat cards (iconless on the front end).
+		\MHMRentiva\Admin\Core\AssetManager::enqueue_kit( 'front' );
+
+		wp_enqueue_style(
+			'mhm-rentiva-booking-detail',
+			MHMRENTIVA_PLUGIN_URL . 'assets/css/frontend/booking-detail.css',
+			array( 'mhm-rentiva-css-variables' ),
+			MHMRENTIVA_VERSION
+		);
+
+		wp_enqueue_style(
+			'mhm-rentiva-bookings-page',
+			MHMRENTIVA_PLUGIN_URL . 'assets/css/frontend/bookings-page.css',
+			array( 'mhm-rentiva-css-variables' ),
+			MHMRENTIVA_VERSION
+		);
+	}
+
+	/**
+	 * The old account stylesheet and the old vehicle card: what an extension's
+	 * account shortcode (AbstractAccountShortcode) has always loaded. The one
+	 * place my-account.css is enqueued, under one handle.
+	 */
+	public static function enqueue_legacy_account_styles(): void
+	{
+		wp_enqueue_style(
+			'mhm-rentiva-my-account',
+			MHMRENTIVA_PLUGIN_URL . 'assets/css/frontend/my-account.css',
+			array( 'mhm-rentiva-css-variables' ),
+			MHMRENTIVA_VERSION
+		);
+
+		// The canonical registration (idempotent), so the handle resolves even
+		// where its `init` run has not happened.
+		\MHMRentiva\Admin\Core\AssetManager::register_common_assets();
+		wp_enqueue_style('mhm-rentiva-vehicle-card-css');
+	}
+
+	/**
+	 * The my-account.js script and its `mhmRentivaAccount` payload. The single definition:
+	 * AbstractAccountShortcode::enqueue_assets() calls this too.
+	 */
+	public static function enqueue_account_script(): void
+	{
 		wp_enqueue_script(
 			'mhm-rentiva-my-account',
 			MHMRENTIVA_PLUGIN_URL . 'assets/js/frontend/my-account.js',
 			// my-account.js calls MHMRentivaToast.* -- toast.js is only
-			// ever auto-loaded where a consumer's own deps declares it. (Same handle is
-			// also enqueued from AbstractAccountShortcode::enqueue_assets(); both sites
-			// need this dependency since either can register the handle first.)
+			// ever auto-loaded where a consumer's own deps declares it.
 			array( 'jquery', 'mhm-rentiva-toast' ),
 			MHMRENTIVA_VERSION,
 			true
@@ -415,7 +465,6 @@ final class AccountController {
 					'cancel_changes_confirm' => __('Are you sure you want to cancel changes?', 'mhm-rentiva'),
 					'no_favorites'           => __('No favorite vehicles yet.', 'mhm-rentiva'),
 					'login_required'         => __('You can add vehicles to favorites using the heart icon.', 'mhm-rentiva'),
-					'cancel_booking'         => __('Cancel Booking', 'mhm-rentiva'),
 					'save_changes'           => __('Save Changes', 'mhm-rentiva'),
 					'favorites_count_single' => __('vehicle in your favorites', 'mhm-rentiva'),
 					'favorites_count_plural' => __('vehicles in your favorites', 'mhm-rentiva'),
@@ -662,6 +711,31 @@ final class AccountController {
 		);
 	}
 
+	/**
+	 * May a bank receipt be uploaded for this booking?
+	 *
+	 * Only while no money has arrived through any channel and the booking is
+	 * still waiting (`pending_payment` or `pending`). A paid order, an offline
+	 * payment, or a mixed-currency pair (paid() reads 0 there, the orders do
+	 * not) all close it: the balance is paid online ("Pay remaining") or at
+	 * pickup, never by a second transfer slip. The single rule for the detail
+	 * page, the payment history and the upload handler.
+	 */
+	public static function receipt_upload_allowed(int $booking_id, ?\MHMRentiva\Admin\Payment\Core\PaymentState $state = null): bool
+	{
+		if ($booking_id <= 0) {
+			return false;
+		}
+
+		$status = \MHMRentiva\Admin\Booking\Core\Status::get($booking_id);
+		if (! in_array($status, array( \MHMRentiva\Admin\Booking\Core\Status::PENDING_PAYMENT, \MHMRentiva\Admin\Booking\Core\Status::PENDING ), true)) {
+			return false;
+		}
+
+		$state = $state ?? \MHMRentiva\Admin\Payment\Core\PaymentState::forBooking($booking_id);
+
+		return ! ( $state->paid() > 0 || array() !== $state->orders() || $state->isMixedCurrency() );
+	}
 
 	/**
 	 * AJAX: Upload payment receipt (deposit slip)
@@ -690,6 +764,13 @@ final class AccountController {
 		// effective upload_files they do not hold) and wrote receipt meta onto it.
 		if (! self::can_access_receipt($booking_id, $user_id)) {
 			wp_send_json_error(array( 'message' => __('You are not allowed to upload for this booking.', 'mhm-rentiva') ), 403);
+		}
+
+		// The one dekont rule, enforced here and not only by hiding
+		// the button: once money has arrived, or the booking is no longer
+		// waiting, no slip is accepted.
+		if (! self::receipt_upload_allowed($booking_id)) {
+			wp_send_json_error(array( 'message' => __('A receipt cannot be uploaded for this booking.', 'mhm-rentiva') ), 400);
 		}
 
 		if (empty($_FILES['receipt'])) {
@@ -796,6 +877,32 @@ final class AccountController {
 	}
 
 	/**
+	 * What the customer is told when the receipt file is gone: the file is, the
+	 * booking is not.
+	 */
+	public static function missing_receipt_message(): string
+	{
+		return __('The receipt file for this booking is not available. Your booking is not affected. Contact us if you need a copy.', 'mhm-rentiva');
+	}
+
+	/**
+	 * The receipt link opens in a new tab and its handler is AJAX, outside the
+	 * theme. A themed answer is the booking's own page with a notice, so the
+	 * notice is queued and the page to go to is returned. Without WooCommerce's
+	 * notices there is nowhere to put it: '' sends the caller to a plain page.
+	 */
+	public static function report_missing_receipt(int $booking_id): string
+	{
+		if (! function_exists('wc_add_notice') || ! function_exists('WC') || ! \WC()->session) {
+			return '';
+		}
+
+		\wc_add_notice(self::missing_receipt_message(), 'error');
+
+		return self::get_booking_view_url($booking_id);
+	}
+
+	/**
 	 * Deliver a receipt to someone entitled to see it.
 	 *
 	 * Thin by design: every decision it makes is delegated to
@@ -821,7 +928,12 @@ final class AccountController {
 		$path          = $attachment_id > 0 ? get_attached_file($attachment_id) : '';
 
 		if (! $path || ! file_exists($path)) {
-			wp_die(esc_html__('Receipt not found.', 'mhm-rentiva'), '', array( 'response' => 404 ));
+			$back = self::report_missing_receipt($booking_id);
+			if ('' !== $back) {
+				wp_safe_redirect($back);
+				exit;
+			}
+			wp_die(esc_html(self::missing_receipt_message()), esc_html__('Receipt not found', 'mhm-rentiva'), array( 'response' => 404 ));
 		}
 
 		$mime = get_post_mime_type($attachment_id);
@@ -838,15 +950,15 @@ final class AccountController {
 		// Serving a binary file needs either readfile()/fpassthru() (which trip
 		// WordPress.WP.AlternativeFunctions) or reading it into memory and echoing
 		// it (which trips WordPress.Security.EscapeOutput -- escaping would corrupt
-		// the bytes). Both were measured against gate G-D: each produces exactly one
-		// ERROR, so there is no shape of this operation that the gate accepts and no
+		// the bytes). Both were measured against the stricter ruleset: each produces exactly one
+		// ERROR, so there is no shape of this operation that the ruleset accepts and no
 		// suppression-free version to write. The narrower cost is chosen here:
 		// streaming, so a large receipt is never held in memory.
 		//
 		// Scope note: WordPress.org's own Plugin Check, run with the plugin_repo
 		// category it actually reviews against, reports nothing here -- measured,
-		// not assumed. This finding exists only in our wider G-D ruleset.
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_readfile -- See the note above: both alternatives produce one G-D error each; this one does not buffer the file.
+		// not assumed. The warning exists only in a wider ruleset.
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_readfile -- See the note above: both alternatives produce one error each under that wider ruleset; this one does not buffer the file.
 		readfile($path);
 		exit;
 	}
@@ -964,6 +1076,13 @@ final class AccountController {
 			wp_send_json_error(array( 'message' => __('You are not allowed to remove receipt for this booking.', 'mhm-rentiva') ), 403);
 		}
 
+		// Same rule as the upload: once money arrived or the booking
+		// stopped waiting, the customer cannot delete the slip -- the button being
+		// hidden is not the gate. Staff keep their access.
+		if (! self::receipt_upload_allowed($booking_id) && ! ( 'mhmrentiva_booking' === get_post_type($booking_id) && current_user_can('edit_post', $booking_id) )) {
+			wp_send_json_error(array( 'message' => __('A receipt cannot be uploaded for this booking.', 'mhm-rentiva') ), 400);
+		}
+
 		$attachment_id = (int) get_post_meta($booking_id, '_mhmrentiva_receipt_attachment_id', true);
 		if (! $attachment_id) {
 			wp_send_json_error(array( 'message' => __('No receipt found to remove.', 'mhm-rentiva') ), 404);
@@ -1044,17 +1163,18 @@ final class AccountController {
 				$user_data['last_name'] = $last_name;
 			}
 
-			$result = wp_update_user($user_data);
+			// Unslashed once on input; wp_update_user() unslashes again.
+			$result = wp_update_user(wp_slash($user_data));
 
 			if (is_wp_error($result)) {
 				$error = (string) $result->get_error_message();
 			} else {
 				// Update meta information
 				if (! empty($phone)) {
-					update_user_meta($user_id, 'mhmrentiva_phone', $phone);
+					update_user_meta($user_id, 'mhmrentiva_phone', wp_slash($phone));
 				}
 				if (! empty($address)) {
-					update_user_meta($user_id, 'mhmrentiva_address', $address);
+					update_user_meta($user_id, 'mhmrentiva_address', wp_slash($address));
 				}
 			}
 		} catch (\Exception $e) {
@@ -1209,7 +1329,7 @@ final class AccountController {
 		wp_cache_delete($booking_id, 'post_meta');
 
 		if (! empty($result['problems']) || RefundStatus::FAILED === RefundStatus::get($booking_id)) {
-			// Task 14b item 9: "See the refund status on this screen" is an
+			// "See the refund status on this screen" is an
 			// admin-facing sentence -- DepositManagementAjax::cancel_booking()
 			// uses the identical string correctly, because that screen has a
 			// refund-status meta box to look at. My Account has no such

@@ -32,7 +32,6 @@ class BlockRegistry {
 
 
 
-
 	/**
 	 * Runtime cache for resolved asset versions.
 	 *
@@ -50,83 +49,89 @@ class BlockRegistry {
 		'unified-search'        => array(
 			'tag'   => 'rentiva_unified_search',
 			'title' => 'Unified Search Widget',
-			'css'   => array( 'unified-search.css', 'datepicker-custom.css' ),
+			'css'   => array( 'datepicker-custom.css' ), // The strip is the rvs standard (UnifiedSearch enqueues it).
 		),
 		'search-results'        => array(
 			'tag'   => 'rentiva_search_results',
 			'title' => 'Search Results',
-			'css'   => 'search-results.css',
-			'deps'  => array( 'mhm-rentiva-vehicle-card-css' ),
+			'css'   => array(), // The page is the rvs standard (SearchResults enqueues it).
+			'deps'  => array( 'mhm-rentiva-rvs-results' ),
 		),
 		'vehicle-comparison'    => array(
 			'tag'   => 'rentiva_vehicle_comparison',
 			'title' => 'Vehicle Comparison',
-			'css'   => 'vehicle-comparison.css',
-			'deps'  => array( 'mhm-rentiva-vehicle-card-css' ),
+			'css'   => array(), // The page is the rvs standard (VehicleComparison enqueues it).
+			'deps'  => array( 'mhm-rentiva-rvs-comparison' ),
 		),
 		'testimonials'          => array(
 			'tag'   => 'rentiva_testimonials',
 			'title' => 'Testimonials',
-			'css'   => 'testimonials.css',
+			'css'   => array(), // The rvs review component (Testimonials enqueues it).
+			'deps'  => array( 'mhm-rentiva-rvs-reviews' ),
 		),
 		'availability-calendar' => array(
 			'tag'   => 'rentiva_availability_calendar',
 			'title' => 'Availability Calendar',
-			'css'   => array( 'availability-calendar.css', 'datepicker-custom.css' ),
+			'css'   => array(), // The page is the rvs standard (AvailabilityCalendar enqueues it).
+			'deps'  => array( 'mhm-rentiva-rvs-availability' ),
 		),
 		'vehicle-details'       => array(
 			'tag'   => 'rentiva_vehicle_details',
 			'title' => 'Vehicle Details',
-			'css'   => 'vehicle-details.css',
+			'css'   => array(), // The page is the rvs standard (VehicleDetails enqueues it).
+			'deps'  => array( 'mhm-rentiva-rvs-vehicle' ),
 		),
 		'vehicles-grid'         => array(
 			'tag'   => 'rentiva_vehicles_grid',
 			'title' => 'Vehicles Grid',
 			'css'   => 'vehicles-grid.css',
-			'deps'  => array( 'mhm-rentiva-vehicle-card-css' ),
+			'deps'  => array( 'mhm-rentiva-rvs-card' ),
 		),
 		'vehicles-list'         => array(
 			'tag'   => 'rentiva_vehicles_list',
 			'title' => 'Vehicles List',
 			'css'   => 'vehicles-list.css',
-			'deps'  => array( 'mhm-rentiva-vehicle-card-css' ),
+			'deps'  => array( 'mhm-rentiva-rvs-card' ),
 		),
 		'featured-vehicles'     => array(
 			'tag'   => 'rentiva_featured_vehicles',
 			'title' => 'Featured Vehicles',
 			'css'   => 'featured-vehicles.css',
-			'deps'  => array( 'mhm-rentiva-vehicle-card-css' ),
+			'deps'  => array( 'mhm-rentiva-rvs-card' ),
 		),
 		'contact'               => array(
 			'tag'   => 'rentiva_contact',
 			'title' => 'Contact Form',
-			'css'   => 'contact-form.css',
+			'css'   => array(), // The form is the rvs standard (ContactForm enqueues it).
+			'deps'  => array( 'mhm-rentiva-rvs-contact' ),
 		),
 		'vehicle-rating-form'   => array(
 			'tag'   => 'rentiva_vehicle_rating_form',
 			'title' => 'Vehicle Rating Form',
-			'css'   => 'vehicle-rating-form.css',
+			'css'   => array(), // The rvs review component (VehicleRatingForm enqueues it).
+			'deps'  => array( 'mhm-rentiva-rvs-reviews' ),
 		),
 		'my-bookings'           => array(
 			'tag'   => 'rentiva_my_bookings',
 			'title' => 'My Bookings',
-			'css'   => 'my-account.css',
+			'css'   => array(), // An rvs account screen: its shortcode loads the styles (PR D); my-account.css here was a second handle.
 		),
 		'my-favorites'          => array(
 			'tag'   => 'rentiva_my_favorites',
 			'title' => 'My Favorites',
-			'css'   => 'my-account.css',
-			'deps'  => array( 'mhm-rentiva-vehicle-card-css' ),
+			'css'   => array(), // An rvs account screen: its shortcode loads the styles (PR D); my-account.css here was a second handle.
+			'deps'  => array( 'mhm-rentiva-rvs-card' ),
 		),
 		'payment-history'       => array(
 			'tag'   => 'rentiva_payment_history',
 			'title' => 'Payment History',
-			'css'   => 'my-account.css',
+			'css'   => array(), // An rvs account screen: its shortcode loads the styles (PR D); my-account.css here was a second handle.
 		),
 		'booking-form'          => array(
 			'tag'   => 'rentiva_booking_form',
 			'title' => 'Booking Form',
-			'css'   => array( 'booking-form.css', 'datepicker-custom.css' ),
+			'css'   => array(), // The form is the rvs standard (BookingForm enqueues it).
+			'deps'  => array( 'mhm-rentiva-rvs-booking' ),
 		),
 
 		'user-dashboard'        => array(
@@ -611,7 +616,7 @@ class BlockRegistry {
 
 		// minWidth/maxWidth used to be read here too; no block declared them (the
 		// unified-search attributes were lowercase and unexposed), and Elementor has
-		// its own width controls -- removed in spec 3A Task 5.
+		// its own width controls -- removed.
 		$tag    = $config['tag'];
 		$height = self::wrapper_height($attributes);
 
@@ -656,7 +661,7 @@ class BlockRegistry {
 		$wrapper_styles = array();
 
 		if ('' !== $height) {
-			$wrapper_styles[] = "height:$height";
+			$wrapper_styles[] = "min-height:$height";
 		}
 
 		if (! empty($wrapper_styles)) {
@@ -686,11 +691,11 @@ class BlockRegistry {
 
 
 	/**
-	 * The wrapper height: the calendar's `calendarHeight`, else a raw `height`.
+	 * The wrapper's minimum height: the calendar's `calendarHeight`, else a raw `height`.
 	 *
 	 * The editor writes `calendarHeight`; this used to read only `height`, so the
-	 * control never applied (spec 3A Task 6). A calendar saved before Gutenberg slice
-	 * 1 still carries "height":"500px" and keeps working (spec §2.2 exception 4). WP
+	 * control never applied. A calendar saved by an earlier
+	 * version still carries "height":"500px" and keeps working. WP
 	 * fills a missing calendarHeight with its block.json default (''), so "set" means
 	 * non-empty here, not isset. 'auto' (the old default) writes no style: it is a
 	 * div's own height.

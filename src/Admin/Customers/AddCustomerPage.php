@@ -94,14 +94,18 @@ final class AddCustomerPage {
 					// 'administrator' too.
 					$default_role = \MHMRentiva\Admin\Customers\CustomerIdentity::default_customer_role();
 
-					// Update user information
+					// Update user information. Unslashed once on input;
+					// wp_update_user() and update_user_meta() unslash again.
+					// The role is added after: wp_insert_user() hands it to
+					// set_role() as is.
 					wp_update_user(
-						array(
-							'ID'           => $user_id,
-							'display_name' => $customer_name,
-							'first_name'   => $customer_name,
-							'role'         => $default_role,
-						)
+						wp_slash(
+							array(
+								'ID'           => $user_id,
+								'display_name' => $customer_name,
+								'first_name'   => $customer_name,
+							)
+						) + array( 'role' => $default_role )
 					);
 
 					// Ensure role is set even if wp_update_user ignores role
@@ -111,15 +115,20 @@ final class AddCustomerPage {
 					}
 
 					// Add meta information
-					update_user_meta( $user_id, 'mhmrentiva_phone', $customer_phone );
-					update_user_meta( $user_id, 'mhmrentiva_address', $customer_address );
+					update_user_meta( $user_id, 'mhmrentiva_phone', wp_slash( $customer_phone ) );
+					update_user_meta( $user_id, 'mhmrentiva_address', wp_slash( $customer_address ) );
 
 					// Clear cache
 					\MHMRentiva\Admin\Customers\CustomersOptimizer::clear_cache();
 
+					// The account has a random password nobody knows:
+					// core's own set-password e-mail goes to the customer --
+					// 'user' sends that one only, no admin copy.
+					wp_new_user_notification( $user_id, null, 'user' );
+
 					$profile_url = admin_url( 'admin.php?page=mhm-rentiva-customers&action=view&customer_id=' . (int) $user_id );
 					$list_url    = admin_url( 'admin.php?page=mhm-rentiva-customers' );
-					echo '<div class="notice notice-success"><p>' . esc_html__( 'Customer added successfully!', 'mhm-rentiva' )
+					echo '<div class="notice notice-success"><p>' . esc_html__( 'Customer added successfully! The customer was sent an e-mail to set their password.', 'mhm-rentiva' )
 						. ' <a href="' . esc_url( $profile_url ) . '">' . esc_html__( 'Open Profile', 'mhm-rentiva' ) . '</a>'
 						. ' · <a href="' . esc_url( $list_url ) . '">' . esc_html__( '← Back to customers list', 'mhm-rentiva' ) . '</a></p></div>';
 				} else {

@@ -49,7 +49,7 @@ $is_switched_on = static function ($val): bool {
 // "4.5 (12)": the review count beside the average. Off unless asked for.
 $show_rating_count = $is_switched_on($atts['show_rating_count'] ?? false);
 // The availability text ("Available" / "Out of Order"). Only this key is read:
-// the lists' show_availability is not (spec 3A §2.2 -- its defaults are on and
+// the lists' show_availability is not -- its defaults are on and
 // would change every untouched card).
 $show_availability_status = $is_switched_on($atts['show_availability_status'] ?? false);
 // The instance's booking button label (see $booking_text below).
@@ -143,39 +143,22 @@ if (! $preview_neutral && class_exists('\MHMRentiva\Admin\Services\CompareServic
 // URL Logic
 $booking_base_url = $vehicle['booking_url'] ?? ( $atts['booking_url'] ?? '' );
 
-// Forward search context params to booking URL if present in current request.
-// Read via the query_vars whitelist, not raw $_GET -- these are
-// all registered public GET params: pickup_location/pickup_date/return_date by
-// SearchResults::PUBLIC_QUERY_VARS, pickup_time/return_time by
-// BookingForm::PUBLIC_QUERY_VARS.
-//
-// Both the read and the emitted link use SearchResults::query_var(), so the
-// name this reads is by construction the name the whitelist registered and the
-// name BookingForm reads back on the target page.
-$mhmrentiva_qv = static function ( string $logical ): string {
-	return \MHMRentiva\Admin\Frontend\Shortcodes\SearchResults::query_var( $logical );
-};
-
-$search_params = array( $mhmrentiva_qv( 'vehicle_id' ) => $vehicle_id );
-$forward_keys  = array( 'pickup_location', 'pickup_date', 'pickup_time', 'return_date', 'return_time' );
-foreach ( $forward_keys as $key ) {
-	$forwarded_value = get_query_var( $mhmrentiva_qv( $key ), null );
-	if ( null !== $forwarded_value && $forwarded_value !== '' ) {
-		$search_params[ $mhmrentiva_qv( $key ) ] = sanitize_text_field( wp_unslash( (string) $forwarded_value ) );
-	}
-}
-// If no pickup_location was forwarded from search, fall back to the vehicle's own location.
-if ( empty( $search_params[ $mhmrentiva_qv( 'pickup_location' ) ] ) ) {
-	$vehicle_loc_id = (int) ( $vehicle['location_id'] ?? 0 );
-	if ( $vehicle_loc_id > 0 ) {
-		$search_params[ $mhmrentiva_qv( 'pickup_location' ) ] = $vehicle_loc_id;
-	}
-}
-$booking_btn_url = add_query_arg( $search_params, $booking_base_url );
-
-if (! $is_available) {
-	$booking_btn_url = 'javascript:void(0);';
-}
+// One implementation with the front-end standard's card (VehicleCardLinks):
+// forwards the search context through the query_vars whitelist (never raw
+// $_GET; SearchResults/BookingForm PUBLIC_QUERY_VARS, names via
+// SearchResults::query_var()), falls back to the vehicle's own location, and
+// gives an unavailable vehicle no link.
+$booking_btn_url = \MHMRentiva\Admin\Frontend\Shortcodes\Card\VehicleCardLinks::booking_url(
+	array_merge(
+		$vehicle,
+		array(
+			'id'           => $vehicle_id,
+			'booking_url'  => $booking_base_url,
+			'availability' => array( 'is_available' => $is_available ),
+		)
+	),
+	$atts
+);
 
 // SVG Constraints
 $allowed_svg_tags = array(
@@ -257,7 +240,7 @@ $allowed_svg_tags = array(
 $allowed_svg = $allowed_svg_tags;
 $btn_url     = $booking_btn_url;
 
-// Booking button label (spec 3A §2.2 exception 3). An unavailable vehicle's
+// Booking button label. An unavailable vehicle's
 // button is disabled and always says so. Otherwise: the instance's button_text,
 // then booking_btn_text -- an internal carrier with no editor control, filled by
 // the grid/list shortcodes from the global mhmrentiva_text_book_now setting --

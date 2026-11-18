@@ -22,6 +22,16 @@ class VehicleComparisonWidget extends ElementorWidgetBase {
 		return 'rv-vehicle-comparison';
 	}
 
+	/**
+	 * Elementor loads a widget's dependencies into the editor preview too; a
+	 * render-time enqueue never reaches it.
+	 *
+	 * @return array<int, string>
+	 */
+	public function get_style_depends(): array {
+		return array( 'mhm-rentiva-elementor', 'mhm-rentiva-rvs-comparison' );
+	}
+
 	public function get_title(): string {
 		return __( 'Vehicle Comparison', 'mhm-rentiva' );
 	}
@@ -56,9 +66,9 @@ class VehicleComparisonWidget extends ElementorWidgetBase {
 			array(
 				'label'   => __( 'Max Vehicles', 'mhm-rentiva' ),
 				'type'    => Controls_Manager::NUMBER,
-				'default' => 4,
+				'default' => 3,
 				'min'     => 2,
-				'max'     => 6,
+				'max'     => 3,
 			)
 		);
 
@@ -151,7 +161,7 @@ class VehicleComparisonWidget extends ElementorWidgetBase {
 		}
 
 		if ( array_key_exists( 'max_vehicles', $settings ) ) {
-			$atts['max_vehicles'] = (string) max( 2, min( 6, (int) $settings['max_vehicles'] ) );
+			$atts['max_vehicles'] = (string) max( 2, min( 3, (int) $settings['max_vehicles'] ) );
 		}
 
 		foreach ( array( 'layout' ) as $key ) {

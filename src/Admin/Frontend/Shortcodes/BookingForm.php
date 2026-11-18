@@ -11,6 +11,7 @@ if (! defined('ABSPATH')) {
 use MHMRentiva\Admin\Core\Utilities\Templates;
 use MHMRentiva\Admin\Core\ShortcodeUrlManager;
 use MHMRentiva\Admin\Core\CurrencyHelper;
+use MHMRentiva\Admin\Core\LocationContext;
 use MHMRentiva\Admin\Vehicle\PostType\Vehicle as PT_Vehicle;
 use MHMRentiva\Admin\Frontend\Shortcodes\Core\AbstractShortcode;
 use MHMRentiva\Admin\Vehicle\Helpers\VehicleFeatureHelper;
@@ -74,7 +75,7 @@ final class BookingForm extends AbstractShortcode {
 	 *
 	 * @var array<int, string>
 	 */
-	private const PUBLIC_QUERY_VARS = array(
+	public const PUBLIC_QUERY_VARS = array(
 		'mhmrentiva_vehicle_id',
 		'mhmrentiva_start_date',
 		'mhmrentiva_end_date',
@@ -163,7 +164,7 @@ final class BookingForm extends AbstractShortcode {
 			'end_date'              => '',        // End date
 			'show_vehicle_selector' => '1',       // Show vehicle selector
 			// Return date prefill, N days after the chosen pickup (booking-form.js).
-			// Empty = no prefill, as before it was applied (spec 3A Task 6, Rule 1).
+			// Empty = no prefill, as before it was applied.
 			// The rental day limits are the Settings > Booking values (get_js_config()
 			// and the server validation), not per form.
 			'default_days'          => '',
@@ -177,18 +178,35 @@ final class BookingForm extends AbstractShortcode {
 		);
 	}
 
+	/**
+	 * The front-end standard: AbstractShortcode wraps the form in `.rvs-shell`
+	 * and loads the rvs chain; the template's root is `.rvs-booking`.
+	 */
+	protected static bool $rvs_shell = true;
+
+	/**
+	 * Unused: enqueue_assets() loads the rvs chain itself. Kept because the base
+	 * class declares it.
+	 */
 	protected static function get_css_filename(): string
 	{
-		return 'booking-form.css';
+		return '';
 	}
 
+	/**
+	 * No per-shortcode stylesheet: rvs-booking.css comes with the rvs chain
+	 * (AssetManager::enqueue_rvs_booking()). datepicker-custom.css is not loaded
+	 * either -- rvs-booking.css styles the popup while it carries the shell.
+	 */
 	protected static function get_css_files(array $atts = array()): array
 	{
-		// Explicitly define handles to match BlockRegistry and prevent double loading
-		return array(
-			'mhm-rentiva-rentiva-booking-form' => self::get_assets_path() . '/css/frontend/' . self::get_css_filename(),
-			'mhm-rentiva-datepicker-custom'    => self::get_assets_path() . '/css/frontend/datepicker-custom.css',
-		);
+		return array();
+	}
+
+	protected static function enqueue_assets(array $atts = array()): void
+	{
+		\MHMRentiva\Admin\Core\AssetManager::enqueue_rvs_booking();
+		parent::enqueue_assets($atts);
 	}
 
 	protected static function get_js_filename(): string
@@ -204,8 +222,27 @@ final class BookingForm extends AbstractShortcode {
 	protected static function get_js_dependencies(): array
 	{
 		// booking-form.js calls MHMRentivaToast.* -- toast.js is only ever
-		// auto-loaded where a consumer's own deps declares it.
-		return array( 'jquery', 'jquery-ui-datepicker', 'mhm-rentiva-toast' ); // jQuery UI DatePicker dependency added
+		// auto-loaded where a consumer's own deps declares it. The add-on
+		// quantity steppers are rvs-stepper.js's.
+		return array( 'jquery', 'jquery-ui-datepicker', 'mhm-rentiva-toast', 'mhm-rentiva-rvs-stepper' );
+	}
+
+	/**
+	 * Never cached: the form carries a nonce, the visitor's
+	 * window and the add-ons on sale right now, and the price behind it moves.
+	 * The `mhmrentiva_shortcode_html_cache_enabled` filter is not consulted.
+	 */
+	protected static function is_caching_enabled(): bool
+	{
+		return false;
+	}
+
+	/**
+	 * No cache key either: building one writes the cache version transient.
+	 */
+	protected static function get_cache_key(array $atts): string
+	{
+		return '';
 	}
 
 	protected static function get_localized_data(): array
@@ -218,6 +255,8 @@ final class BookingForm extends AbstractShortcode {
 			// quotes AND the booking submit, so the quotes are refused there too.
 			'nonce'              => \MHMRentiva\Frontend\RenderContext::script_nonce('mhmrentiva_booking_form_nonce'), // Correct nonce
 			'strings'            => self::get_localized_strings(),
+			// The site's current date (Y-m-d): client-side date limits start here, not at the browser's clock.
+			'siteToday'          => \MHMRentiva\Admin\Booking\Helpers\SiteTime::today(),
 			'config'             => self::get_js_config(),
 			'datepicker_options' => self::get_datepicker_options(),
 			// Alternative-vehicle cards fall back to this when a suggested
@@ -256,6 +295,9 @@ final class BookingForm extends AbstractShortcode {
 			'availability_check_failed'             => __('Availability check failed', 'mhm-rentiva'),
 			'select_this_vehicle'                   => __('Select This Vehicle', 'mhm-rentiva'),
 			'total'                                 => __('Total', 'mhm-rentiva'),
+			// The phone's summary band toggle (booking-form.js swaps the label).
+			'show_summary'                          => __('Show summary', 'mhm-rentiva'),
+			'hide_summary'                          => __('Hide summary', 'mhm-rentiva'),
 
 			// Payment messages
 			'redirecting_to_payment'                => __('Redirecting to payment page...', 'mhm-rentiva'),
@@ -272,6 +314,7 @@ final class BookingForm extends AbstractShortcode {
 			'add_to_favorites'                      => __('Add to favorites', 'mhm-rentiva'),
 			'remove_from_favorites'                 => __('Remove from favorites', 'mhm-rentiva'),
 			'terms_error'                           => __('You must accept the terms and conditions to complete your booking.', 'mhm-rentiva'),
+			'agreement_required'                    => __('To complete your booking, accept the rental agreement.', 'mhm-rentiva'),
 
 			// Booking messages
 			'booking_created'                       => __('Your booking has been successfully created!', 'mhm-rentiva'),
@@ -297,13 +340,13 @@ final class BookingForm extends AbstractShortcode {
 			'total_amount'                          => __('Total Amount', 'mhm-rentiva'),
 			'deposit_amount'                        => __('Deposit Amount', 'mhm-rentiva'),
 			'remaining_amount'                      => __('Remaining Amount', 'mhm-rentiva'),
-			'tax'                                   => __('Tax', 'mhm-rentiva'),
-			'tax_included'                          => __('Tax (included)', 'mhm-rentiva'),
 
 			// Loading and errors
 			'loading'                               => __('Loading...', 'mhm-rentiva'),
 			'calculating'                           => __('Calculating...', 'mhm-rentiva'),
 			'submitting'                            => __('Submitting...', 'mhm-rentiva'),
+			// The submit button's label while a booking is being sent.
+			'processing'                            => __('Processing...', 'mhm-rentiva'),
 			'error_occurred'                        => __('An error occurred', 'mhm-rentiva'),
 			'try_again'                             => __('Please try again', 'mhm-rentiva'),
 			'connection_error'                      => __('Connection error', 'mhm-rentiva'),
@@ -410,82 +453,60 @@ final class BookingForm extends AbstractShortcode {
 		$atts['pickup_time'] = self::get_text('pickup_time');
 		$atts['return_time'] = self::get_text('return_time');
 
-		// Read pickup location ID and resolve its name.
-		$pickup_location_id   = absint(self::get_text('pickup_location'));
-		$pickup_location_name = '';
-		// Locations come from an add-on via the filter. Without one the name stays
-		// empty and the form simply shows no pick-up location.
-		if ($pickup_location_id > 0) {
-			$locations = apply_filters('mhmrentiva_locations', array(), 'rental');
-			foreach ($locations as $loc) {
-				if ( (int) $loc->id === $pickup_location_id) {
-					$pickup_location_name = (string) $loc->name;
-					break;
-				}
-			}
-		}
-		$atts['pickup_location_id']   = $pickup_location_id;
-		$atts['pickup_location_name'] = $pickup_location_name;
+		// No pickup location from the URL: the car is picked up and returned at
+		// its own point, derived from the vehicle below.
 
-		// ⭐ Formatted dates for presentation (WP Global Format)
-		$wp_date_format = get_option('date_format', 'd/m/Y');
+		// The window as ISO dates (Y-m-d), before the fields get the site format:
+		// the summary and the "Change" link speak ISO.
+		$iso_start = self::iso_date( (string) ( $atts['start_date'] ?? '' ));
+		$iso_end   = self::iso_date( (string) ( $atts['end_date'] ?? '' ));
 
-		if (! empty($atts['start_date'])) {
-			// Handle ISO format (2026-01-28) from URL
-			if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $atts['start_date'])) {
-				$date_obj = \DateTime::createFromFormat('Y-m-d', $atts['start_date']);
-				if ($date_obj) {
-					$atts['start_date'] = $date_obj->format($wp_date_format);
-				}
-			} else {
-				// Fallback to strtotime for other potential formats
-				$time = strtotime($atts['start_date']);
-				if ($time) {
-					$atts['start_date'] = date_i18n($wp_date_format, $time);
-				}
+		// Formatted dates for the fields (the datepicker's format is the site's), as
+		// before: an ISO value is reformatted as is, any other one through date_i18n().
+		$wp_date_format = (string) get_option('date_format', 'd/m/Y');
+		foreach (array(
+			'start_date' => $iso_start,
+			'end_date'   => $iso_end,
+		) as $key => $iso) {
+			if ('' === $iso) {
+				continue;
 			}
+			$atts[ $key ] = 1 === preg_match('/^\d{4}-\d{2}-\d{2}$/', trim( (string) $atts[ $key ]))
+				? gmdate($wp_date_format, (int) strtotime($iso . ' 00:00:00 UTC'))
+				: date_i18n($wp_date_format, (int) strtotime($iso . ' 00:00:00 UTC'));
 		}
 
-		if (! empty($atts['end_date'])) {
-			// Handle ISO format (2026-01-29) from URL
-			if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $atts['end_date'])) {
-				$date_obj = \DateTime::createFromFormat('Y-m-d', $atts['end_date']);
-				if ($date_obj) {
-					$atts['end_date'] = $date_obj->format($wp_date_format);
-				}
-			} else {
-				// Fallback to strtotime for other potential formats
-				$time = strtotime($atts['end_date']);
-				if ($time) {
-					$atts['end_date'] = date_i18n($wp_date_format, $time);
-				}
-			}
-		}
-
-		// ⭐ Moved logic from template to controller
 		$user_data         = self::prepare_user_data();
 		$validation_result = self::validate_user_access();
+		$show_addons       = filter_var($atts['show_addons'] ?? '1', FILTER_VALIDATE_BOOLEAN);
+		$form_title        = trim( (string) ( $atts['form_title'] ?? '' ));
 
 		$data = array(
 			'atts'                  => $atts,
+			// Per-instance id prefix: two forms on one page share no id. The form is
+			// never cached (is_caching_enabled()), so the counter cannot freeze.
+			'uid'                   => wp_unique_id('rvs-bf-'),
 			'vehicles'              => array(),
 			'selected_vehicle'      => null,
 			'time_options'          => self::get_time_options(),
 			'addons'                => self::get_available_addons(),
 			'enable_deposit'        => filter_var($atts['enable_deposit'] ?? '1', FILTER_VALIDATE_BOOLEAN),
 			'show_vehicle_selector' => filter_var($atts['show_vehicle_selector'] ?? '1', FILTER_VALIDATE_BOOLEAN),
-			'show_addons'           => filter_var($atts['show_addons'] ?? '1', FILTER_VALIDATE_BOOLEAN),
+			'show_addons'           => $show_addons,
 			'show_vehicle_info'     => filter_var($atts['show_vehicle_info'] ?? '1', FILTER_VALIDATE_BOOLEAN),
 			'show_time_select'      => filter_var($atts['show_time_select'] ?? '1', FILTER_VALIDATE_BOOLEAN),
 			'default_days'          => max(0, min(365, (int) ( $atts['default_days'] ?? 0 ))),
-			'form_title'            => (string) ( $atts['form_title'] ?? '' ),
-			// ⭐ User data and validation (moved from template)
+			'form_title'            => $form_title,
+			// The heading: the form's own title, else the journey's.
+			'heading'               => '' !== $form_title ? $form_title : __('Complete your booking', 'mhm-rentiva'),
+			'steps'                 => \MHMRentiva\Admin\Frontend\Shortcodes\Rvs\RvsSteps::items(1),
 			'user_data'             => $user_data,
 			'validation_error'      => $validation_result['error'] ?? null,
 			'customer_settings'     => self::get_customer_settings(),
-			'pickup_location_id'    => $atts['pickup_location_id'] ?? 0,
-			'pickup_location_name'  => $atts['pickup_location_name'] ?? '',
-			'prefill_pickup_time'   => $atts['pickup_time'] ?? '',
+			'agreement'             => self::agreement_view(),
+			'pickup_location_id'    => 0,
+			'pickup_location_name'  => '',
+			'prefill_pickup_time'   => (string) ( $atts['pickup_time'] ?? '' ),
 		);
 
 		// Vehicle list
@@ -501,10 +522,188 @@ final class BookingForm extends AbstractShortcode {
 				$data['selected_vehicle'] = $vehicle;
 				// Hide vehicle selector when vehicle is selected
 				$data['show_vehicle_selector'] = false;
+
+				// The car's own pickup point (Case A). Case B learns it from the
+				// quote answer once a car is chosen.
+				$location = LocationContext::for_vehicle($vehicle_id);
+				if (null !== $location) {
+					$data['pickup_location_id']   = (int) $location->id;
+					$data['pickup_location_name'] = (string) $location->name;
+				}
 			}
 		}
 
+		// Without a time select the form posts 12:00 both ways (hidden fields), so
+		// the summary names that window, not the time the URL carried.
+		$window_time = $data['show_time_select'] ? $data['prefill_pickup_time'] : '12:00';
+
+		$data['addon_options'] = self::addon_options($data['addons'], $show_addons);
+		$data['summary']       = self::summary_view(
+			$data['selected_vehicle'],
+			$data['show_vehicle_info'],
+			array(
+				'pickup_location' => $data['pickup_location_id'] > 0 ? (string) $data['pickup_location_id'] : '',
+				'pickup_date'     => $iso_start,
+				'pickup_time'     => $window_time,
+				'return_date'     => $iso_end,
+				'return_time'     => $data['show_time_select'] ? (string) $atts['return_time'] : '12:00',
+			),
+			$data['pickup_location_name'],
+			// Case B on a site with rental locations: an empty, hidden line the
+			// quote answer fills for the chosen car.
+			null === $data['selected_vehicle'] && array() !== LocationContext::rental_locations()
+		);
+
 		return $data;
+	}
+
+	/**
+	 * A date from the URL or the attribute as Y-m-d, or '' when it is not one.
+	 */
+	private static function iso_date(string $value): string
+	{
+		$value = trim($value);
+		if ('' === $value) {
+			return '';
+		}
+		if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+			$date = \DateTime::createFromFormat('!Y-m-d', $value, new \DateTimeZone('UTC'));
+			return $date && $date->format('Y-m-d') === $value ? $value : '';
+		}
+		$time = strtotime($value . ' UTC');
+		return false !== $time ? gmdate('Y-m-d', $time) : '';
+	}
+
+	/**
+	 * The add-ons as the form lists them.
+	 *
+	 * A service the operator marked required is charged on every rental and the
+	 * server refuses a booking without it, so it is listed -- selected and
+	 * locked -- even on a form told to hide the optional ones (show_addons="0").
+	 * Kinds: `locked` (required, sold once: a ticked, disabled box), `locked_qty`
+	 * (required, sold more than once: a stepper from 1), `check` (optional, sold
+	 * once), `qty` (optional, sold more than once: a stepper from 0).
+	 *
+	 * @param array<int, array<string, mixed>> $addons get_available_addons().
+	 * @return list<array{id: int, title: string, desc: string, price_html: string, kind: string, min: int, max: int}>
+	 */
+	private static function addon_options(array $addons, bool $show_optional): array
+	{
+		$options = array();
+		foreach ($addons as $addon) {
+			$required = ! empty($addon['required']);
+			if (! $required && ! $show_optional) {
+				continue;
+			}
+			$max   = max(1, (int) ( $addon['max_quantity'] ?? 1 ));
+			$parts = array();
+			if ($required) {
+				$parts[] = __('Required · included in the rental', 'mhm-rentiva');
+			}
+			$excerpt = trim( (string) ( $addon['description'] ?? '' ));
+			if ('' !== $excerpt) {
+				$parts[] = $excerpt;
+			}
+			if ($max > 1) {
+				/* translators: %d: the most of this add-on one booking can take. */
+				$parts[] = sprintf(__('up to %d', 'mhm-rentiva'), $max);
+				$kind    = $required ? 'locked_qty' : 'qty';
+			} else {
+				$kind = $required ? 'locked' : 'check';
+			}
+
+			$options[] = array(
+				'id'         => (int) $addon['id'],
+				'title'      => (string) $addon['title'],
+				'desc'       => implode(' · ', $parts),
+				'price_html' => \MHMRentiva\Admin\Booking\Pricing\PriceDisplay::for_cart( (float) $addon['price'])['html'],
+				'kind'       => $kind,
+				'min'        => $required ? 1 : 0,
+				'max'        => $max,
+			);
+		}
+
+		return $options;
+	}
+
+	/**
+	 * The summary card's data (templates/partials/selected-vehicle-summary.php).
+	 *
+	 * Case A (a vehicle is known): the vehicle -- unless show_vehicle_info is
+	 * off --, the window, the "Change" link back to the vehicle page and the
+	 * daily price. Case B: an empty vehicle frame (`pick`) the script fills from
+	 * the chosen option; no link until then.
+	 *
+	 * The location line ("Pickup and return: X") names the car's own pickup
+	 * point; `location_slot` asks for it empty and hidden (Case B), for the
+	 * quote answer's location_name to fill.
+	 *
+	 * @param array<string, mixed>|null $vehicle       prepare_selected_vehicle().
+	 * @param array<string, string>     $window        Logical keys, ISO dates.
+	 * @param string                    $location_name The car's pickup point, '' without one.
+	 * @param bool                      $location_slot Render the line empty and hidden when there is no name.
+	 * @return array<string, mixed>
+	 */
+	private static function summary_view(?array $vehicle, bool $show_vehicle_info, array $window, string $location_name, bool $location_slot = false): array
+	{
+		$vehicle_id = (int) ( $vehicle['id'] ?? 0 );
+		$card       = null;
+		if (null !== $vehicle && $vehicle_id > 0 && $show_vehicle_info) {
+			$view = \MHMRentiva\Admin\Frontend\Shortcodes\Card\RvsCardView::from_vehicle($vehicle, array( 'image_size' => 'medium_large' ), $window);
+			$card = array(
+				'title' => (string) $view['title'],
+				'image' => (array) $view['image'],
+				'specs' => (string) $view['specs'],
+			);
+		}
+
+		// The raw meta the booking calculation reads: the card's price helper turns
+		// a missing price into a placeholder the calculation never uses.
+		$daily = $vehicle_id > 0 ? (float) get_post_meta($vehicle_id, '_mhmrentiva_price_per_day', true) : 0.0;
+
+		return array(
+			'vehicle'       => $card,
+			'pick'          => 0 === $vehicle_id && $show_vehicle_info,
+			'location'      => $location_name,
+			'location_slot' => $location_slot,
+			'dates'         => self::window_text($window),
+			'change_url'    => $vehicle_id > 0 ? \MHMRentiva\Admin\Frontend\Shortcodes\Card\VehicleCardLinks::details_url($vehicle_id, $window) : '',
+			'daily_html'    => $daily > 0 ? \MHMRentiva\Admin\Booking\Pricing\PriceDisplay::for_cart($daily)['html'] : '',
+		);
+	}
+
+	/**
+	 * "6 November 2026 10:00 → 9 November 2026 10:00 · 3 days", or '' without
+	 * both dates. Days are counted the way the booking counts them.
+	 *
+	 * @param array<string, string> $window Logical keys, ISO dates.
+	 */
+	private static function window_text(array $window): string
+	{
+		$start = (string) ( $window['pickup_date'] ?? '' );
+		$end   = (string) ( $window['return_date'] ?? '' );
+		if ('' === $start || '' === $end) {
+			return '';
+		}
+
+		$format = (string) get_option('date_format', 'Y-m-d');
+		$time   = (string) ( $window['pickup_time'] ?? '' );
+		$time   = 1 === preg_match('/^\d{2}:\d{2}$/', $time) ? $time : '';
+		$from   = date_i18n($format, (int) strtotime($start . ' 00:00:00 UTC')) . ( '' !== $time ? ' ' . $time : '' );
+		$to     = date_i18n($format, (int) strtotime($end . ' 00:00:00 UTC')) . ( '' !== $time ? ' ' . $time : '' );
+		$text   = $from . ' → ' . $to;
+
+		$at     = '' !== $time ? $time : '10:00';
+		$parsed = \MHMRentiva\Admin\Booking\Helpers\Util::parse_datetimes($start, $at, $end, $at);
+		if (! is_wp_error($parsed)) {
+			$days = \MHMRentiva\Admin\Booking\Helpers\Util::rental_days( (int) $parsed['start_ts'], (int) $parsed['end_ts']);
+			if ($days > 0) {
+				/* translators: %d: number of rental days. */
+				$text .= ' · ' . sprintf(_n('%d day', '%d days', $days, 'mhm-rentiva'), $days);
+			}
+		}
+
+		return $text;
 	}
 
 	/**
@@ -539,10 +738,7 @@ final class BookingForm extends AbstractShortcode {
 
 		// Check data consent requirement for logged-in users
 		if (is_user_logged_in() && $data_consent_required === '1') {
-			$user_id       = get_current_user_id();
-			$consent_given = get_user_meta($user_id, 'mhmrentiva_data_consent_given', true);
-
-			if ($consent_given !== '1') {
+			if (! \MHMRentiva\Admin\Privacy\ConsentState::is_given(get_current_user_id())) {
 				return array(
 					'error' => __('You must provide consent for data processing before making a booking. Please update your account settings.', 'mhm-rentiva'),
 				);
@@ -559,20 +755,70 @@ final class BookingForm extends AbstractShortcode {
 	 */
 	private static function get_customer_settings(): array
 	{
-		$terms_text = SettingsCore::get('mhmrentiva_customer_terms_text', __('I accept the terms of use and privacy policy.', 'mhm-rentiva'));
-
-		// ⭐ If the saved text is the default English text, use the translated version
-		if ($terms_text === 'I accept the terms of use and privacy policy.') {
-			$terms_text = __('I accept the terms of use and privacy policy.', 'mhm-rentiva');
-		}
-
+		// The terms keys that used to sit here were read by nothing: the rental
+		// agreement (agreement_view()) is the booking form's consent now.
 		return array(
 			'registration_required' => SettingsCore::get('mhmrentiva_customer_registration_required', '0'),
 			'phone_required'        => SettingsCore::get('mhmrentiva_customer_phone_required', '0'),
-			'terms_required'        => SettingsCore::get('mhmrentiva_customer_terms_required', '0'),
-			'terms_text'            => $terms_text,
 			'data_consent_required' => SettingsCore::get('mhmrentiva_customer_data_consent', '0'),
 		);
+	}
+
+	/**
+	 * The rental agreement as the form shows it: off, or its text as HTML and
+	 * the version (sha256) of that text, which the form posts back.
+	 *
+	 * @return array{enabled: bool, html: string, version: string}
+	 */
+	private static function agreement_view(): array
+	{
+		$agreement = self::site_language_agreement();
+
+		return array(
+			'enabled' => $agreement['enabled'],
+			'html'    => $agreement['enabled'] ? \MHMRentiva\Helpers\AgreementText::to_html($agreement['text']) : '',
+			'version' => $agreement['enabled'] ? hash('sha256', $agreement['text']) : '',
+		);
+	}
+
+	/**
+	 * The acceptance a submission carries into the booking: when, which text
+	 * (sha256) and the text itself, so the booking keeps what the customer
+	 * accepted after the setting changes. Empty while the agreement is off.
+	 *
+	 * @return array{terms_accepted_at?: string, terms_version?: string, terms_text?: string}
+	 */
+	private static function agreement_acceptance(): array
+	{
+		$agreement = self::site_language_agreement();
+		if (! $agreement['enabled']) {
+			return array();
+		}
+
+		return array(
+			'terms_accepted_at' => gmdate('Y-m-d H:i:s'),
+			'terms_version'     => hash('sha256', $agreement['text']),
+			'terms_text'        => $agreement['text'],
+		);
+	}
+
+	/**
+	 * The rental agreement in the site's language, on the page and in the
+	 * submission alike. The submission runs in admin-ajax, where WordPress
+	 * uses a logged-in customer's profile language; the built-in template
+	 * would then be another text than the one the page showed.
+	 *
+	 * @return array{enabled: bool, text: string}
+	 */
+	private static function site_language_agreement(): array
+	{
+		$switched  = switch_to_locale(get_locale());
+		$agreement = \MHMRentiva\Admin\Settings\Groups\BookingSettings::rental_agreement();
+		if ($switched) {
+			restore_previous_locale();
+		}
+
+		return $agreement;
 	}
 
 	/**
@@ -652,12 +898,13 @@ final class BookingForm extends AbstractShortcode {
 				continue;
 			}
 
-			$raw_features   = \MHMRentiva\Admin\Frontend\Shortcodes\VehiclesList::get_limited_features($vehicle->ID, 0);
-			$feature_labels = array_values( array_map( fn( $f ) => (string) ( $f['text'] ?? '' ), $raw_features ) );
+			$feature_labels = self::feature_labels( (int) $vehicle->ID);
 
 			$result[] = array(
 				'id'             => $vehicle->ID,
 				'title'          => $vehicle->post_title,
+				// The summary's "Change" link for this choice (booking-form.js adds the window).
+				'permalink'      => \MHMRentiva\Admin\Core\ShortcodeUrlManager::vehicle_page_url( (int) $vehicle->ID),
 				'price_per_day'  => (string) get_post_meta($vehicle->ID, '_mhmrentiva_price_per_day', true),
 				'category_name'  => \MHMRentiva\Admin\Frontend\Shortcodes\VehiclesList::get_vehicle_category($vehicle->ID),
 				'featured_image' => get_the_post_thumbnail_url($vehicle->ID, 'large'),
@@ -733,12 +980,14 @@ final class BookingForm extends AbstractShortcode {
 	 * that had since been switched off, and a hand-made request could attach any
 	 * post on the site as a "service" -- the offered list is markup, and nothing
 	 * obliges a request to have come from it. AddonManager::filter_sellable()
-	 * is the refusal.
+	 * (inside AddonSelection::from_input()) is the refusal.
+	 *
+	 * Each accepted id carries its quantity (`addon_qty[<id>]`),
+	 * clamped to its add-on's maximum; a missing one counts as 1.
 	 *
 	 * @param VerifiedRequest $req Verified request.
-	 * @return array<int, int> Ids that may be sold, de-duplicated.
 	 */
-	private static function accept_submitted_addons(VerifiedRequest $req): array
+	private static function accept_submitted_selection(VerifiedRequest $req): \MHMRentiva\Admin\Addons\AddonSelection
 	{
 		$submitted = array();
 
@@ -748,7 +997,7 @@ final class BookingForm extends AbstractShortcode {
 			$submitted = \MHMRentiva\Admin\Core\SecurityHelper::validate_numeric_array($req->intList('selected_addons'));
 		}
 
-		return \MHMRentiva\Admin\Addons\AddonManager::filter_sellable($submitted);
+		return \MHMRentiva\Admin\Addons\AddonSelection::from_input($submitted, $req->arr('addon_qty'));
 	}
 
 	/**
@@ -782,11 +1031,12 @@ final class BookingForm extends AbstractShortcode {
 			foreach ($addons as $addon) {
 				if ($addon instanceof \WP_Post && \MHMRentiva\Admin\Addons\AddonManager::is_sellable( (int) $addon->ID )) {
 					$result[] = array(
-						'id'          => $addon->ID,
-						'title'       => $addon->post_title,
-						'price'       => (string) get_post_meta($addon->ID, 'mhmrentiva_addon_price', true),
-						'description' => $addon->post_excerpt,
-						'required'    => (bool) get_post_meta($addon->ID, 'mhmrentiva_addon_required', true),
+						'id'           => $addon->ID,
+						'title'        => $addon->post_title,
+						'price'        => (string) get_post_meta($addon->ID, 'mhmrentiva_addon_price', true),
+						'description'  => $addon->post_excerpt,
+						'required'     => (bool) get_post_meta($addon->ID, 'mhmrentiva_addon_required', true),
+						'max_quantity' => \MHMRentiva\Admin\Addons\AddonSelection::max_quantity( (int) $addon->ID ),
 					);
 				}
 			}
@@ -954,25 +1204,10 @@ final class BookingForm extends AbstractShortcode {
 			// for a day it did not pay for. The posted value is not read.
 			$dropoff_time = self::return_time($pickup_time);
 
-			$guests             = max(1, $req->int('guests', 1));
-			$pickup_location_id = $req->int('pickup_location_id');
-			if ($pickup_location_id > 0) {
-				// Validate submitted location ID against active rental locations.
-				// Locations come from an add-on via the filter: without one there is
-				// nothing to validate against, so a submitted ID (only reachable by
-				// hand-crafting the request, since Lite renders no location picker)
-				// is rejected rather than trusted.
-				$valid_location = false;
-				foreach (apply_filters('mhmrentiva_locations', array(), 'rental') as $loc) {
-					if ( (int) $loc->id === $pickup_location_id) {
-						$valid_location = true;
-						break;
-					}
-				}
-				if (! $valid_location) {
-					$pickup_location_id = 0;
-				}
-			}
+			$guests = max(1, $req->int('guests', 1));
+			// The car's own pickup point; a posted pickup_location_id is not read:
+			// the customer picks up where the car is.
+			$pickup_location_id = self::vehicle_location_id($vehicle_id);
 
 			// ⭐ WooCommerce Integration: Customer information is optional
 			// WooCommerce checkout will collect customer information
@@ -1042,11 +1277,22 @@ final class BookingForm extends AbstractShortcode {
 			$payment_method  = 'woocommerce';
 			$payment_gateway = 'woocommerce';
 
-			// ⭐ Terms & Conditions validation removed - WooCommerce handles this on checkout page
-			// If WooCommerce is not active, terms validation would be handled here
-			// But since we're using WooCommerce, validation happens on checkout
+			// The rental agreement, when the site requires it, is accepted here,
+			// on the server: the browser's check is only a convenience.
+			$acceptance = self::agreement_acceptance();
+			if (array() !== $acceptance) {
+				if ('1' !== $req->text('terms_accepted')) {
+					return self::failed(__('To complete your booking, accept the rental agreement.', 'mhm-rentiva'));
+				}
+				// The version the page showed must be the one recorded: a page
+				// cached, or left open, while the text changed shows another.
+				if (! hash_equals($acceptance['terms_version'], $req->text('terms_version'))) {
+					return self::failed(__('The rental agreement has changed. Reload the page and review it before booking.', 'mhm-rentiva'));
+				}
+			}
 
-			$selected_addons = self::accept_submitted_addons($req);
+			$selection       = self::accept_submitted_selection($req);
+			$selected_addons = $selection->ids();
 
 			$required_refusal = \MHMRentiva\Admin\Addons\AddonManager::required_addon_refusal($selected_addons);
 			if (null !== $required_refusal) {
@@ -1165,7 +1411,8 @@ final class BookingForm extends AbstractShortcode {
 				$days,
 				$payment_type,
 				$selected_addons,
-				$start_ts // ⭐ Pass start timestamp for weekend multiplier
+				$start_ts, // ⭐ Pass start timestamp for weekend multiplier
+				$selection->quantities()
 			);
 
 			if (! $deposit_result['success']) {
@@ -1191,33 +1438,34 @@ final class BookingForm extends AbstractShortcode {
 				// Prepare booking data to store in payment system
 				// ⭐ Customer information is optional - Payment gateway checkout will collect it
 				$booking_data_for_payment = array(
-					'vehicle_id'            => $vehicle_id,
-					'pickup_date'           => $pickup_date,
-					'dropoff_date'          => $dropoff_date,
-					'pickup_time'           => $pickup_time,
-					'dropoff_time'          => $dropoff_time,
-					'guests'                => $guests,
-					'customer_user_id'      => $user_id, // 0 if not logged in, will be set by payment gateway
-					'customer_name'         => $customer_name ? $customer_name : '', // Optional - Payment gateway will collect
-					'customer_first_name'   => $customer_first_name ? $customer_first_name : '', // Optional - Payment gateway will collect
-					'customer_last_name'    => $customer_last_name ? $customer_last_name : '', // Optional - Payment gateway will collect
-					'customer_email'        => $customer_email ? $customer_email : '', // Optional - Payment gateway will collect
-					'customer_phone'        => $customer_phone ? $customer_phone : '', // Optional - Payment gateway will collect
-					'payment_type'          => $payment_type,
-					'payment_method'        => $payment_gateway->get_gateway_name(),
-					'payment_gateway'       => $payment_gateway->get_gateway_name(),
-					'deposit_amount'        => $deposit_result['deposit_amount'],
-					'remaining_amount'      => $deposit_result['remaining_amount'],
-					'deposit_type'          => $deposit_result['deposit_type'],
-					'payment_display'       => $deposit_result['payment_display'],
-					'total_price'           => $deposit_result['total_amount'],
-					'rental_days'           => $days,
-					'selected_addons'       => $selected_addons,
-					'pickup_location_id'    => $pickup_location_id,
-					'cancellation_policy'   => '24_hours',
-					'cancellation_deadline' => gmdate('Y-m-d H:i:s', strtotime('+24 hours')),
-					'payment_deadline'      => self::get_payment_deadline($payment_gateway->get_gateway_name()),
-				);
+					'vehicle_id'          => $vehicle_id,
+					'pickup_date'         => $pickup_date,
+					'dropoff_date'        => $dropoff_date,
+					'pickup_time'         => $pickup_time,
+					'dropoff_time'        => $dropoff_time,
+					'guests'              => $guests,
+					'customer_user_id'    => $user_id, // 0 for a guest; an account made at checkout fills it (WooCommerceBridge::with_order_contact())
+					'customer_name'       => $customer_name ? $customer_name : '', // Optional - Payment gateway will collect
+					'customer_first_name' => $customer_first_name ? $customer_first_name : '', // Optional - Payment gateway will collect
+					'customer_last_name'  => $customer_last_name ? $customer_last_name : '', // Optional - Payment gateway will collect
+					'customer_email'      => $customer_email ? $customer_email : '', // Optional - Payment gateway will collect
+					'customer_phone'      => $customer_phone ? $customer_phone : '', // Optional - Payment gateway will collect
+					'payment_type'        => $payment_type,
+					'payment_method'      => $payment_gateway->get_gateway_name(),
+					'payment_gateway'     => $payment_gateway->get_gateway_name(),
+					'deposit_amount'      => $deposit_result['deposit_amount'],
+					'remaining_amount'    => $deposit_result['remaining_amount'],
+					'deposit_type'        => $deposit_result['deposit_type'],
+					'deposit_percentage'  => $deposit_result['deposit_percentage'] ?? 0,
+					'payment_display'     => $deposit_result['payment_display'],
+					'total_price'         => $deposit_result['total_amount'],
+					'rental_days'         => $days,
+					'selected_addons'     => $selected_addons,
+					'addon_quantities'    => $selection->quantities(),
+					'pickup_location_id'  => $pickup_location_id,
+					'cancellation_policy' => '24_hours',
+					'payment_deadline'    => self::get_payment_deadline($payment_gateway->get_gateway_name()),
+				) + $acceptance;
 
 				try {
 					// Add booking data to payment system (without creating booking yet)
@@ -1280,7 +1528,8 @@ final class BookingForm extends AbstractShortcode {
 
 		// Rate limiting check. Unauthenticated, high-frequency endpoint --
 		// the frontend debounces every date/time/addon change into a
-		// call (100ms debounce, see booking-form.js autoCalculatePrice()),
+		// call (150ms for a date/time/vehicle change, autoCheckAvailability();
+		// 100ms for an add-on, autoCalculatePrice(); see booking-form.js),
 		// so a single honest visitor comparing a few date ranges and
 		// toggling several add-ons can legitimately fire ~15-20 requests
 		// within a minute. 30/60s covers that with headroom while
@@ -1322,15 +1571,10 @@ final class BookingForm extends AbstractShortcode {
 			// missed -- the submit path refused a disabled service while this one
 			// still priced it, so the customer was quoted a total the booking
 			// would never carry.
-			$addons = self::accept_submitted_addons($req);
-
-			// Filter empty addon placeholder (JavaScript doesn't send empty array, sends [0])
-			$addons = array_filter(
-				$addons,
-				function ($addon_id) {
-					return $addon_id > 0;
-				}
-			);
+			// The script's empty placeholder ([0]) is not sellable, so it never
+			// reaches the selection.
+			$selection = self::accept_submitted_selection($req);
+			$addons    = $selection->ids();
 
 			// A quote without a required service would show a total the submit
 			// path then refuses.
@@ -1354,6 +1598,12 @@ final class BookingForm extends AbstractShortcode {
 			$start_ts = $datetime_result['start_ts'];
 			$end_ts   = $datetime_result['end_ts'];
 
+			// A price for a pickup that has passed is a price for a booking the
+			// submit refuses (check_availability_with_alternatives()).
+			if (\MHMRentiva\Admin\Booking\Helpers\Util::pickup_has_passed( (int) $start_ts)) {
+				return self::failed(\MHMRentiva\Admin\Booking\Helpers\Util::past_pickup_message());
+			}
+
 			// 3. Validate Duration (Min/Max Days)
 			$duration_valid = \MHMRentiva\Admin\Booking\Helpers\Util::validate_rental_duration($start_ts, $end_ts);
 			if (is_wp_error($duration_valid)) {
@@ -1363,170 +1613,46 @@ final class BookingForm extends AbstractShortcode {
 			// 4. Calculate Final Day Count
 			$days = \MHMRentiva\Admin\Booking\Helpers\Util::rental_days($start_ts, $end_ts);
 
-			// Get vehicle price
-			$vehicle_price = (float) get_post_meta($vehicle_id, '_mhmrentiva_price_per_day', true);
-
-			// Restore DateTime objects for the pricing loop below
-			$start_date = new \DateTime();
-			$start_date->setTimestamp($start_ts);
-			$end_date = new \DateTime();
-			$end_date->setTimestamp($end_ts);
-
-			// ⭐ Apply Vehicle Management Settings
-			$base_price_multiplier = \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_vehicle_base_price', 1.0);
-			$weekend_multiplier    = \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_vehicle_weekend_multiplier', 1.0);
-
-			// ⭐ Tax settings - check WooCommerce first if available
-			$tax_enabled   = false;
-			$tax_inclusive = false;
-			$tax_rate      = 0;
-
-			if (class_exists('WooCommerce')) {
-				// WooCommerce is active - use WooCommerce tax settings
-				$tax_enabled = \wc_tax_enabled();
-				if ($tax_enabled) {
-					$tax_inclusive = \wc_prices_include_tax();
-					// Get default tax rate from WooCommerce
-					// ⭐ Use global namespace for WC_Tax class
-					$tax_rates = \WC_Tax::get_rates();
-					if (! empty($tax_rates)) {
-						// Get first tax rate (usually the default)
-						$first_rate = reset($tax_rates);
-						$tax_rate   = (float) ( $first_rate['rate'] ?? 0 );
-					}
-				}
-			} else {
-				// WooCommerce not active - use plugin settings
-				$tax_inclusive = \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_vehicle_tax_inclusive', '0') === '1';
-				$tax_rate      = (float) \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_vehicle_tax_rate', 0);
-				$tax_enabled   = $tax_rate > 0;
-			}
-
-			// Calculate pricing per day (weekend and seasonal multipliers included)
-			// Calculate pricing per day (weekend and seasonal multipliers included)
-			$seasonal_enabled    = \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_vehicle_seasonal_pricing', '0') === '1';
-			$vehicle_total       = 0.0;
-			$weekend_extra_total = 0.0;
-
-			$iter_date = clone $start_date;
-			$day_count = max(0, (int) $days);
-			for ($i = 0; $i < $day_count; $i++) {
-				$day_base_price = $vehicle_price * $base_price_multiplier;
-
-				// Standard Price (Standard + Seasonal) - NO WEEKEND MULTIPLIER in this base calculation
-				$standard_day_price = $day_base_price;
-				if ($seasonal_enabled) {
-					$season_multiplier  = \MHMRentiva\Admin\Vehicle\Settings\VehiclePricingSettings::get_seasonal_multiplier_for_date($iter_date->format('Y-m-d'));
-					$standard_day_price = $standard_day_price * (float) $season_multiplier;
-				}
-
-				// Actual Price (Standard + Seasonal + WEEKEND if applicable)
-				$day_price = $standard_day_price;
-
-				// Weekend multiplier; ISO-8601 weekday numbers use 1 for Monday and 7 for Sunday.
-				$dow        = (int) $iter_date->format('N');
-				$is_weekend = ( $dow >= 6 );
-
-				if ($is_weekend && $weekend_multiplier > 1.0) {
-					$day_price = $day_price * $weekend_multiplier;
-					// Calculate how much was added due to weekend multiplier
-					$weekend_extra_total += ( $day_price - $standard_day_price );
-				}
-
-				$vehicle_total += $day_price;
-				$iter_date->modify('+1 day');
-			}
-
-			// Tax calculation - only if tax is enabled
-			$tax_amount       = 0;
-			$vehicle_subtotal = $vehicle_total;
-
-			if ($tax_enabled && $tax_rate > 0) {
-				if ($tax_inclusive) {
-					// ⭐ Tax inclusive pricing:
-					// vehicle_price from meta is ALREADY tax-inclusive
-					// vehicle_total (calculated above) is ALREADY tax-inclusive
-					// We need to EXTRACT tax from the total to show breakdown
-					// Formula: tax = total * (rate / (100 + rate))
-					// Example: If total is 1,200 ₺ with 18% tax included:
-					// tax = 1,200 * (18 / 118) = 183.05 ₺
-					// subtotal = 1,200 - 183.05 = 1,016.95 ₺
-					$tax_amount       = ( $vehicle_total * $tax_rate ) / ( 100 + $tax_rate );
-					$vehicle_subtotal = $vehicle_total - $tax_amount;
-				} else {
-					// ⭐ Tax exclusive pricing:
-					// vehicle_price from meta is tax-exclusive
-					// vehicle_total (calculated above) is tax-exclusive
-					// We need to ADD tax to the total
-					// Formula: tax = total * (rate / 100)
-					// Example: If total is 1,000 ₺ with 18% tax:
-					// tax = 1,000 * 0.18 = 180 ₺
-					// vehicle_total = 1,000 + 180 = 1,180 ₺
-					$vehicle_subtotal = $vehicle_total; // Subtotal is same as vehicle_total before tax
-					$tax_amount       = ( $vehicle_total * $tax_rate ) / 100;
-					$vehicle_total    = $vehicle_total + $tax_amount;
-				}
-			}
-
-			// Addon total price — v4.36.0: honour pricing type via AddonPricingCalculator (single source of truth).
-			$addon_total = 0;
-			foreach ($addons as $addon_id) {
-				$addon_total += \MHMRentiva\Admin\Addons\AddonPricingCalculator::calculate(
-					(int) $addon_id,
-					array( 'rental_days' => (int) $days )
-				);
-			}
-
-			// Total price (after tax) - this is what customer will pay
-			$total_price = $vehicle_total + $addon_total;
-
 			// Payment type (deposit or full)
 			$payment_type = $req->text('payment_type', 'deposit');
 
-			// The deposit rate this vehicle resolves to (its own, else the global
-			// rental setting). 0 means no deposit: the whole total is due.
-			$deposit_rate = \MHMRentiva\Admin\Vehicle\Deposit\DepositCalculator::resolve_rate($vehicle_id);
-			if ($deposit_rate <= 0) {
+			// Same order as the submit path: no deposit applies -> full, then refuse
+			// anything else.
+			if (\MHMRentiva\Admin\Vehicle\Deposit\DepositCalculator::resolve_rate($vehicle_id) <= 0) {
 				$payment_type = 'full';
 			}
-
-			// Payment type validation
 			if (! in_array($payment_type, array( 'deposit', 'full' ), true)) {
 				throw new \InvalidArgumentException(__('Invalid payment type.', 'mhm-rentiva'));
 			}
 
-			// ⭐ Calculate deposit based on FINAL total_price (with tax included)
-			// This ensures deposit and remaining amounts are calculated correctly
-			if ('deposit' === $payment_type) {
-				$deposit_amount   = ( $total_price * $deposit_rate ) / 100;
-				$remaining_amount = max(0, $total_price - $deposit_amount);
-			} else {
-				$deposit_amount   = $total_price;
-				$remaining_amount = 0;
+			// The same calculation the submit path charges: RentalPricing via
+			// DepositCalculator. Tax is not computed here -- WooCommerce adds it
+			// at checkout and the amounts below are shown through its display.
+			$deposit_result = \MHMRentiva\Admin\Vehicle\Deposit\DepositCalculator::calculate_booking_deposit($vehicle_id, $days, $payment_type, $addons, $start_ts, $selection->quantities());
+			if (empty($deposit_result['success'])) {
+				return self::failed(__('Price could not be calculated.', 'mhm-rentiva'));
 			}
 
-			// Format deposit result to match expected structure
-			$deposit_result = array(
-				'success'          => true,
-				'payment_type'     => $payment_type,
-				'deposit_amount'   => round($deposit_amount, 2),
-				'total_amount'     => round($total_price, 2),
-				'remaining_amount' => round($remaining_amount, 2),
-			);
+			$quote = \MHMRentiva\Admin\Booking\Pricing\RentalPricing::quote_for_days($vehicle_id, $days, $start_ts);
+
+			$vehicle_price = \MHMRentiva\Admin\Vehicle\Helpers\VehicleDataHelper::get_price_per_day($vehicle_id);
+			$vehicle_total = (float) $deposit_result['vehicle_total'];
+			$addon_total   = (float) $deposit_result['addon_total'];
+			$total_price   = (float) $deposit_result['total_amount'];
+
+			$display_total = \MHMRentiva\Admin\Booking\Pricing\PriceDisplay::for_cart($total_price);
 
 			// Currency
 			$currency          = \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_currency', 'USD');
 			$currency_symbol   = CurrencyHelper::get_currency_symbol();
 			$currency_position = CurrencyHelper::get_currency_position();
 
-			// Check whether pickup falls on an ISO-8601 weekend day.
-			$pickup_datetime = new \DateTime($pickup_date);
-			$day_of_week     = (int) $pickup_datetime->format('N');
+			// Check whether pickup falls on an ISO-8601 weekend day (site timezone).
+			$day_of_week = \MHMRentiva\Admin\Booking\Helpers\SiteTime::weekday($start_ts);
 
 			$response_data = array(
 				'vehicle_price'         => $vehicle_price,
-				'vehicle_subtotal'      => $vehicle_subtotal, // Subtotal before tax
-				'vehicle_total'         => $vehicle_total, // Total with tax
+				'vehicle_total'         => $vehicle_total,
 				'addon_total'           => $addon_total,
 				'total_price'           => $total_price,
 				'days'                  => $days,
@@ -1538,17 +1664,36 @@ final class BookingForm extends AbstractShortcode {
 				// The payment this quote is for: 'full' when the vehicle takes no
 				// deposit, so the form does not label the whole total a deposit.
 				'payment_type'          => $deposit_result['payment_type'],
-				// ⭐ Vehicle Management Settings information
-				'base_price_multiplier' => $base_price_multiplier,
-				'weekend_multiplier'    => $weekend_multiplier,
-				'tax_enabled'           => $tax_enabled,
-				'tax_inclusive'         => $tax_inclusive,
-				'tax_rate'              => $tax_rate,
-				'tax_rate_display'      => \MHMRentiva\Admin\Core\CurrencyHelper::format_percentage( (float) $tax_rate), // "20%", Turkish "%20".
-				'tax_amount'            => $tax_amount ?? 0,
-				'weekend_extra'         => $weekend_extra_total,
+				'base_price_multiplier' => $quote->base_multiplier,
+				'weekend_multiplier'    => $quote->weekend_multiplier,
+				'weekend_extra'         => $quote->weekend_surcharge,
+				// What the visitor sees, through WooCommerce's own tax display
+				// (the cart setting the checkout uses).
+				'display_total'         => $display_total,
+				'display_deposit'       => \MHMRentiva\Admin\Booking\Pricing\PriceDisplay::for_cart( (float) $deposit_result['deposit_amount'] ),
+				'display_remaining'     => \MHMRentiva\Admin\Booking\Pricing\PriceDisplay::for_cart( (float) $deposit_result['remaining_amount'] ),
+				'price_suffix'          => $display_total['suffix'],
+				// The breakdown rows in the same convention as the total, so they
+				// add up to it on a store that enters prices without tax.
+				'display_lines'         => array(
+					'vehicle_price' => \MHMRentiva\Admin\Booking\Pricing\PriceDisplay::for_cart( $vehicle_price ),
+					'vehicle_total' => \MHMRentiva\Admin\Booking\Pricing\PriceDisplay::for_cart( $vehicle_total ),
+					'addon_total'   => \MHMRentiva\Admin\Booking\Pricing\PriceDisplay::for_cart( $addon_total ),
+					'weekend_extra' => \MHMRentiva\Admin\Booking\Pricing\PriceDisplay::for_cart( $quote->weekend_surcharge ),
+				),
 				'is_weekend'            => $day_of_week >= 6,
+				// The summary's breakdown, rendered by the shared partial from the
+				// same quote. The fields above stay for older scripts.
+				'breakdown_html'        => self::breakdown_html($req, $vehicle_id, $days, $start_ts, $selection, $deposit_result),
 			);
+
+			// Display only: the summary's window line and its "Change" link for
+			// the window this quote is for, built as the template builds them.
+			$location                       = LocationContext::for_vehicle($vehicle_id);
+			$window                         = self::quote_window($req, null !== $location ? (int) $location->id : 0, $pickup_date, $dropoff_date);
+			$response_data['window_text']   = self::window_text($window);
+			$response_data['change_url']    = \MHMRentiva\Admin\Frontend\Shortcodes\Card\VehicleCardLinks::details_url($vehicle_id, $window);
+			$response_data['location_name'] = null !== $location ? (string) $location->name : '';
 
 			return self::succeeded($response_data);
 		} catch (\InvalidArgumentException $e) {
@@ -1556,6 +1701,107 @@ final class BookingForm extends AbstractShortcode {
 		} catch (\Exception $e) {
 			return self::failed(self::safe_message($e));
 		}
+	}
+
+	/**
+	 * A quote request's window in the logical keys summary_view() uses: ISO
+	 * dates, the posted pickup time ('' when none was chosen) with the return
+	 * time the server applies, and the car's own pickup point.
+	 *
+	 * @param int $location The car's own pickup point id (LocationContext::for_vehicle()), 0 without one.
+	 * @return array<string, string>
+	 */
+	private static function quote_window(VerifiedRequest $req, int $location, string $pickup_date, string $dropoff_date): array
+	{
+		$time = $req->text('pickup_time', '');
+		$time = 1 === preg_match('/^\d{2}:\d{2}$/', $time) ? $time : '';
+
+		return array(
+			'pickup_location' => $location > 0 ? (string) $location : '',
+			'pickup_date'     => $pickup_date,
+			'pickup_time'     => $time,
+			'return_date'     => $dropoff_date,
+			'return_time'     => '' !== $time ? self::return_time($time) : '',
+		);
+	}
+
+	/**
+	 * The car's own pickup point id (LocationContext::for_vehicle: vehicle ->
+	 * vendor -> site default, a rental location only; the one location on a
+	 * single-location site), else 0 -- also on a site without rental
+	 * locations (Lite alone). The request never names it.
+	 */
+	private static function vehicle_location_id(int $vehicle_id): int
+	{
+		$location = LocationContext::for_vehicle($vehicle_id);
+
+		return null !== $location ? (int) $location->id : 0;
+	}
+
+	/**
+	 * A vehicle's feature labels (VehicleFeatureHelper via VehiclesList), as the
+	 * vehicle select's data-features carries them.
+	 *
+	 * @return list<string>
+	 */
+	private static function feature_labels(int $vehicle_id): array
+	{
+		$raw = \MHMRentiva\Admin\Frontend\Shortcodes\VehiclesList::get_limited_features($vehicle_id, 0);
+		return array_values(array_map(fn($f) => (string) ( $f['text'] ?? '' ), $raw));
+	}
+
+	/**
+	 * The quote's breakdown as the summary shows it (partials/rvs/breakdown.php).
+	 *
+	 * Rows from RentalPricing with one line per add-on ("Child seat × 2",
+	 * AddonManager::line_label()). The deposit and due-at-pickup rows appear only
+	 * when the deposit splits the total -- a rate strictly between 0 and 100 on a
+	 * deposit quote -- and never on a form with enable_deposit="0". That flag
+	 * is display only: the charge and the answer's deposit fields do not read it.
+	 *
+	 * @param array<string, mixed> $deposit_result DepositCalculator::calculate_booking_deposit().
+	 */
+	private static function breakdown_html(VerifiedRequest $req, int $vehicle_id, int $days, int $start_ts, \MHMRentiva\Admin\Addons\AddonSelection $selection, array $deposit_result): string
+	{
+		$ids   = $selection->ids();
+		$quote = \MHMRentiva\Admin\Booking\Pricing\RentalPricing::quote_for_days($vehicle_id, $days, $start_ts, $ids, $selection->quantities());
+
+		$addon_lines = array();
+		$details     = \MHMRentiva\Admin\Addons\AddonManager::build_addon_details(
+			$ids,
+			array(
+				'rental_days'      => $days,
+				'addon_quantities' => $selection->quantities(),
+			)
+		);
+		foreach ($details as $row) {
+			$addon_lines[] = array(
+				'label'  => \MHMRentiva\Admin\Addons\AddonManager::line_label($row),
+				'amount' => (float) $row['line_total'],
+			);
+		}
+
+		$rate         = \MHMRentiva\Admin\Vehicle\Deposit\DepositCalculator::resolve_rate($vehicle_id);
+		$show_deposit = '0' !== $req->text('enable_deposit', '1')
+			&& 'deposit' === ( $deposit_result['payment_type'] ?? '' )
+			&& $rate > 0
+			&& $rate < 100;
+
+		$breakdown = \MHMRentiva\Admin\Frontend\Shortcodes\Rvs\RvsBreakdown::from_quote(
+			$quote,
+			$show_deposit ? (float) $deposit_result['deposit_amount'] : 0.0,
+			$addon_lines,
+			$show_deposit ? $rate : 0.0
+		);
+
+		return (string) Templates::render(
+			'partials/rvs/breakdown',
+			array(
+				'breakdown'   => $breakdown,
+				'collapsible' => false,
+			),
+			true
+		);
 	}
 
 	/**
@@ -1618,9 +1864,9 @@ final class BookingForm extends AbstractShortcode {
 			$deadline_minutes = 5;
 		}
 
-		// Calculate the deadline in the site's configured timezone.
-		$deadline = current_datetime()->modify("+{$deadline_minutes} minutes");
-		return $deadline->format('Y-m-d H:i:s');
+		// Stored as GMT -- the one shape every reader of the meta assumes;
+		// displays convert with get_date_from_gmt().
+		return \MHMRentiva\Admin\Booking\Helpers\SiteTime::gmt_mysql( time() + ( $deadline_minutes * 60 ) );
 	}
 
 	/**
@@ -1640,7 +1886,7 @@ final class BookingForm extends AbstractShortcode {
 
 		// Rate limiting check. Unauthenticated endpoint; fires less often
 		// than price_calculation -- only once a vehicle, both dates AND
-		// both times are set (300ms debounce, see booking-form.js
+		// both times are set (150ms debounce, see booking-form.js
 		// autoCheckAvailability()). A visitor comparing a handful of
 		// date/vehicle combinations legitimately needs single digits of
 		// calls per session. 20/300s keeps generous headroom over that
@@ -1685,7 +1931,14 @@ final class BookingForm extends AbstractShortcode {
 			// ⭐ 1. Parse timestamps for duration validation
 			$datetime_result = \MHMRentiva\Admin\Booking\Helpers\Util::parse_datetimes($pickup_date, $pickup_time, $dropoff_date, $dropoff_time);
 			if (is_wp_error($datetime_result)) {
-				return self::failed($datetime_result->get_error_message());
+				// With its code: the form locks "Book" on it (booking-form.js) --
+				// the dates themselves are wrong, no checkout can fix them.
+				return self::refused(
+					array(
+						'code'    => 'invalid_dates',
+						'message' => $datetime_result->get_error_message(),
+					)
+				);
 			}
 
 			// ⭐ 2. Validate Duration Constraints (Min/Max Days)
@@ -1707,6 +1960,20 @@ final class BookingForm extends AbstractShortcode {
 				$dropoff_date,
 				$dropoff_time
 			);
+
+			// Each suggestion carries its vehicle page with this window: picking one
+			// moves the summary's "Change" link there (booking-form.js).
+			if (! empty($result['alternatives']) && is_array($result['alternatives'])) {
+				$window = array(
+					'pickup_date' => $pickup_date,
+					'pickup_time' => $pickup_time,
+					'return_date' => $dropoff_date,
+					'return_time' => $dropoff_time,
+				);
+				// The page link and the rvs card's own specs line, as the vehicle page's
+				// suggestions carry them too.
+				$result['alternatives'] = \MHMRentiva\Admin\Frontend\Shortcodes\Card\AlternativeVehicles::enrich($result['alternatives'], $window);
+			}
 
 			return $result['ok'] ? self::succeeded($result) : self::refused($result);
 		} catch (\InvalidArgumentException $e) {
@@ -1732,8 +1999,7 @@ final class BookingForm extends AbstractShortcode {
 	private static function get_datepicker_options(): array
 	{
 		// Get WordPress date format and map it to jQuery UI Datepicker format
-		$wp_format = get_option('date_format', 'Y-m-d');
-		$js_format = self::map_php_to_datepicker_format($wp_format);
+		$js_format = \MHMRentiva\Admin\Core\Assets\DatepickerAssets::js_date_format( (string) get_option('date_format', 'Y-m-d'));
 
 		// Apply booking constraints from Vehicle Management Settings
 		$allow_same_day = '1' === \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_vehicle_allow_same_day', '1');
@@ -1814,28 +2080,6 @@ final class BookingForm extends AbstractShortcode {
 			'showOtherMonths'    => true,
 			'selectOtherMonths'  => true,
 		);
-	}
-
-	/**
-	 * Map PHP date format to jQuery UI Datepicker format
-	 * Supports most common WordPress date tokens
-	 */
-	private static function map_php_to_datepicker_format(string $php_format): string
-	{
-		$replacements = array(
-			'Y' => 'yy',
-			'y' => 'y',
-			'm' => 'mm',
-			'n' => 'm',
-			'd' => 'dd',
-			'j' => 'd',
-			'F' => 'MM',
-			'M' => 'M',
-			'l' => 'DD',
-			'D' => 'D',
-		);
-
-		return strtr($php_format, $replacements);
 	}
 
 	/**

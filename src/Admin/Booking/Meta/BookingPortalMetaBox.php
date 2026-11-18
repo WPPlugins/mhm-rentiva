@@ -55,21 +55,21 @@ final class BookingPortalMetaBox {
 				echo '<p><strong>' . esc_html__( 'Email:', 'mhm-rentiva' ) . '</strong><br>';
 				echo '<a href="mailto:' . esc_attr( $user->user_email ) . '">' . esc_html( $user->user_email ) . '</a></p>';
 
+				$location = \MHMRentiva\Admin\Customers\CustomerContact::location( $customer_user_id );
+				if ( '' !== $location ) {
+					echo '<p><strong>' . esc_html__( 'Country / state', 'mhm-rentiva' ) . '</strong><br>';
+					echo esc_html( $location ) . '</p>';
+				}
+
 				echo '<p><strong>' . esc_html__( 'Account Status:', 'mhm-rentiva' ) . '</strong><br>';
 				echo '<span class="mhm-portal-status-active">';
 				echo '<span class="dashicons dashicons-yes-alt" aria-hidden="true"></span>';
 				echo esc_html__( 'Active', 'mhm-rentiva' );
 				echo '</span></p>';
 
-				$account_url = \MHMRentiva\Admin\Frontend\Account\AccountController::get_account_url();
-
 				echo '<p><a href="' . esc_url( admin_url( 'user-edit.php?user_id=' . $customer_user_id ) ) . '" class="button button-secondary mhm-portal-action-btn">';
 				echo '<span class="dashicons dashicons-admin-users" aria-hidden="true"></span> ';
-				echo esc_html__( 'View User Profile', 'mhm-rentiva' ) . '</a></p>';
-
-				echo '<p><a href="' . esc_url( $account_url ) . '" class="button button-primary mhm-portal-action-btn" target="_blank">';
-				echo '<span class="dashicons dashicons-chart-bar" aria-hidden="true"></span> ';
-				echo esc_html__( 'Customer Account Page', 'mhm-rentiva' ) . '</a></p>';
+				echo esc_html__( 'View customer profile', 'mhm-rentiva' ) . '</a></p>';
 
 				echo '<hr class="mhm-portal-divider">';
 
@@ -102,10 +102,42 @@ final class BookingPortalMetaBox {
 				echo ' data-nonce="' . esc_attr( $nonce ) . '">';
 				echo '<span class="dashicons dashicons-plus-alt" aria-hidden="true"></span> ';
 				echo esc_html__( 'Create Customer Account', 'mhm-rentiva' ) . '</button></p>';
+				echo '<p class="description mhm-portal-create-hint">' . esc_html__( 'The customer receives an e-mail to set their password.', 'mhm-rentiva' ) . '</p>';
 			}
 		}
 
+		self::render_agreement( $booking_id );
+
 		echo '</div>';
+	}
+
+	/**
+	 * The rental agreement line: accepted (when and which text), or, on a
+	 * booking an admin entered (type 'manual'), that the customer accepted
+	 * nothing here. Any other booking without an acceptance -- a form booking
+	 * made while the agreement was off, a transfer -- shows no line.
+	 */
+	private static function render_agreement( int $booking_id ): void {
+		$line = \MHMRentiva\Helpers\AgreementText::acceptance_line(
+			(string) get_post_meta( $booking_id, '_mhmrentiva_terms_accepted_at', true ),
+			(string) get_post_meta( $booking_id, '_mhmrentiva_terms_version', true )
+		);
+
+		if ( '' !== $line ) {
+			$status = __( 'Accepted', 'mhm-rentiva' );
+		} elseif ( 'manual' === (string) get_post_meta( $booking_id, '_mhmrentiva_booking_type', true ) ) {
+			$status = __( 'No acceptance (admin booking)', 'mhm-rentiva' );
+		} else {
+			return;
+		}
+
+		echo '<hr class="mhm-portal-divider">';
+		echo '<p class="mhm-portal-agreement" data-mhm-agreement><strong>' . esc_html__( 'Rental agreement', 'mhm-rentiva' ) . '</strong><br>';
+		echo esc_html( $status );
+		if ( '' !== $line ) {
+			echo '<br><span class="description">' . esc_html( $line ) . '</span>';
+		}
+		echo '</p>';
 	}
 
 	public static function ajax_create_customer_account(): void {
@@ -175,13 +207,14 @@ final class BookingPortalMetaBox {
 		$display_name = trim( $name ) ?: $email;
 		$role         = get_role( 'customer' ) ? 'customer' : 'subscriber';
 
-		$update_result = wp_update_user( array(
+		// Unslashed once on input; wp_update_user() unslashes again. The
+		// role is added after: wp_insert_user() hands it to set_role() as is.
+		$update_result = wp_update_user( wp_slash( array(
 			'ID'           => $user_id,
 			'first_name'   => $first_name,
 			'last_name'    => $last_name,
 			'display_name' => $display_name,
-			'role'         => $role,
-		) );
+		) ) + array( 'role' => $role ) );
 
 		if ( is_wp_error( $update_result ) ) {
 			wp_send_json_error( array( 'message' => $update_result->get_error_message() ) );
@@ -191,8 +224,13 @@ final class BookingPortalMetaBox {
 		// Link the new user to the booking
 		update_post_meta( $booking_id, '_mhmrentiva_customer_user_id', $user_id );
 
+		// The account has a random password nobody knows:
+		// core's own set-password e-mail goes to the customer -- 'user' sends
+		// that one only, no copy to the site admin.
+		wp_new_user_notification( $user_id, null, 'user' );
+
 		wp_send_json_success( array(
-			'message' => __( 'Customer account created and linked to booking.', 'mhm-rentiva' ),
+			'message' => __( 'Customer account created and linked to booking. The customer was sent an e-mail to set their password.', 'mhm-rentiva' ),
 		) );
 	}
 }

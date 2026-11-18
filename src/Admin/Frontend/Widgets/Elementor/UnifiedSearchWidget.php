@@ -31,6 +31,16 @@ class UnifiedSearchWidget extends ElementorWidgetBase {
 	}
 
 	/**
+	 * Elementor loads a widget's dependencies into the editor preview too; a
+	 * render-time enqueue never reaches it.
+	 *
+	 * @return array<int, string>
+	 */
+	public function get_style_depends(): array {
+		return array( 'mhm-rentiva-elementor', 'mhm-rentiva-rvs-search' );
+	}
+
+	/**
 	 * Widget title.
 	 */
 	public function get_title(): string {
@@ -78,7 +88,7 @@ class UnifiedSearchWidget extends ElementorWidgetBase {
 			)
 		);
 
-		// Writes the live search_layout (spec 3A §2.3). As `layout` its value never
+		// Writes the live search_layout. As `layout` its value never
 		// won: the search_layout parity control always sent 'horizontal' first.
 		$this->add_control(
 			'search_layout',
@@ -109,16 +119,6 @@ class UnifiedSearchWidget extends ElementorWidgetBase {
 		);
 
 		$this->add_control(
-			'show_rental_tab',
-			array(
-				'label'        => __( 'Show Rental Tab', 'mhm-rentiva' ),
-				'type'         => 'switcher',
-				'default'      => 'yes',
-				'return_value' => 'yes',
-			)
-		);
-
-		$this->add_control(
 			'show_location_select',
 			array(
 				'label'        => __( 'Show Location Select', 'mhm-rentiva' ),
@@ -145,7 +145,7 @@ class UnifiedSearchWidget extends ElementorWidgetBase {
 	 * Register style tab controls.
 	 */
 	protected function register_style_controls(): void {
-		$this->register_standard_style_controls( 'main', __( 'General Style', 'mhm-rentiva' ), '.rv-unified-search', 'general-style_typography' );
+		$this->register_standard_style_controls( 'main', __( 'General Style', 'mhm-rentiva' ), '.rvs-search', 'general-style_typography' );
 	}
 
 	/**
@@ -154,7 +154,7 @@ class UnifiedSearchWidget extends ElementorWidgetBase {
 	protected function prepare_shortcode_attributes( array $settings ): array {
 		$atts = array();
 
-		foreach ( array( 'show_rental_tab', 'show_location_select', 'show_date_picker' ) as $key ) {
+		foreach ( array( 'show_location_select', 'show_date_picker' ) as $key ) {
 			if ( array_key_exists( $key, $settings ) ) {
 				$atts[ $key ] = $this->convert_switcher_to_boolean( $settings[ $key ] );
 			}

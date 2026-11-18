@@ -62,21 +62,39 @@
 			$( document ).on( 'change', '#mhmrentiva_manual_payment_type', this.onPaymentTypeChange );
 
 			// Ek hizmetler seçimi değiştiğinde
-			$( document ).on( 'change', '.mhm-addon-checkbox', this.onAddonChange );
+			$( document ).on( 'change', '.mhm-addon-checkbox, .mhm-addon-qty', this.onAddonChange );
 
 			// Müşteri seçimi değiştiğinde
 			$( document ).on( 'change', '#mhmrentiva_manual_customer_id', this.onCustomerChange );
+
+			// The new customer's state control follows the chosen country.
+			$( document ).on( 'change', '#mhmrentiva_new_customer_country', function () {
+				ManualBooking.renderStateField( $( this ).val() );
+			} );
 		},
 
 		setupDateDefaults: function () {
 			// Bugünün tarihini alış tarihi olarak ayarla
-			const today = new Date().toISOString().split( 'T' )[0];
+			// "Today" is the site's today (localized), not the browser's UTC date.
+			const today = ManualBooking.siteToday();
 			$( '#mhmrentiva_manual_pickup_date' ).val( today );
 
 			// Yarının tarihini teslim tarihi olarak ayarla
-			const tomorrow = new Date();
-			tomorrow.setDate( tomorrow.getDate() + 1 );
-			$( '#mhmrentiva_manual_dropoff_date' ).val( tomorrow.toISOString().split( 'T' )[0] );
+			$( '#mhmrentiva_manual_dropoff_date' ).val( ManualBooking.addDays( today, 1 ) );
+		},
+
+		// Calendar arithmetic on a Y-m-d string (UTC, so no DST or local-zone drift).
+		addDays: function ( iso, n ) {
+			const parts = iso.split( '-' ).map( Number );
+			return new Date( Date.UTC( parts[0], parts[1] - 1, parts[2] + n ) ).toISOString().slice( 0, 10 );
+		},
+
+		siteToday: function () {
+			if ( typeof mhmManualBooking !== 'undefined' && mhmManualBooking.siteToday ) {
+				return mhmManualBooking.siteToday;
+			}
+			const now = new Date();
+			return now.getFullYear() + '-' + String( now.getMonth() + 1 ).padStart( 2, '0' ) + '-' + String( now.getDate() ).padStart( 2, '0' );
 		},
 
 		onVehicleChange: function () {
@@ -108,6 +126,13 @@
 		onDateChange: function () {
 			const pickupDate  = $( '#mhmrentiva_manual_pickup_date' ).val();
 			const dropoffDate = $( '#mhmrentiva_manual_dropoff_date' ).val();
+
+			// A cleared date leaves nothing to price: the breakdown on screen (or
+			// one still on its way) belongs to dates that are no longer there.
+			if ( ! pickupDate || ! dropoffDate ) {
+				ManualBooking.invalidatePriceCalculation();
+				return;
+			}
 
 			if (pickupDate && dropoffDate) {
 				// Tarih doğrulama
@@ -148,39 +173,91 @@
 			const customerId        = $( '#mhmrentiva_manual_customer_id' ).val();
 			const newCustomerFields = $( '#mhmrentiva_new_customer_fields' );
 
+			// Only these four are required: the card also holds the optional
+			// country and state, which a blanket `input` selector made required.
+			const required = $( '#mhmrentiva_new_customer_first_name, #mhmrentiva_new_customer_last_name, #mhmrentiva_new_customer_email, #mhmrentiva_new_customer_phone' );
+
 			if (customerId === 'new_customer') {
 				newCustomerFields.removeClass( 'mhm-hidden' );
-				// Yeni müşteri alanlarını zorunlu yap
-				newCustomerFields.find( 'input' ).prop( 'required', true );
+				required.prop( 'required', true );
 			} else {
 				newCustomerFields.addClass( 'mhm-hidden' );
-				// Yeni müşteri alanlarını zorunlu olmaktan çıkar
-				newCustomerFields.find( 'input' ).prop( 'required', false );
+				required.prop( 'required', false );
 			}
+		},
+
+		/**
+		 * Rebuild the state control for a country, as WooCommerce checkout
+		 * does: a state list is a select, an empty list hides the field, no
+		 * list is free text. The id and name stay, the value starts empty, so
+		 * a state never travels with a country it does not belong to.
+		 */
+		renderStateField: function ( countryCode ) {
+			const data   = window.mhmManualBookingLocations || {};
+			const labels = data.labels || {};
+			const states = ( data.states || {} )[ countryCode ];
+			const $field = $( '#mhmrentiva_new_customer_state_field' );
+			const $old   = $( '#mhmrentiva_new_customer_state' );
+			let $control;
+
+			if ( ! countryCode || ( data.noState || [] ).indexOf( countryCode ) !== -1 ) {
+				$field.addClass( 'mhm-hidden' );
+				$control = $( '<input type="text">' ).val( '' );
+			} else if ( states ) {
+				$field.removeClass( 'mhm-hidden' );
+				$control = $( '<select>' );
+				$control.append( $( '<option>' ).val( '' ).text( labels.selectState || '' ) );
+				Object.keys( states ).forEach( ( code ) => {
+					$control.append( $( '<option>' ).val( code ).text( states[ code ] ) );
+				} );
+				$( '#mhmrentiva_new_customer_state_label' ).text( labels.state || '' );
+			} else {
+				$field.removeClass( 'mhm-hidden' );
+				$control = $( '<input type="text">' ).val( '' ).attr( 'placeholder', labels.regionPlaceholder || '' );
+				$( '#mhmrentiva_new_customer_state_label' ).text( labels.region || '' );
+			}
+
+			$control.attr( {
+				id: 'mhmrentiva_new_customer_state',
+				name: 'mhmrentiva_new_customer_state',
+				class: $control.is( 'select' ) ? 'mhm-field-select' : 'mhm-field-input',
+			} );
+			$old.replaceWith( $control );
+		},
+
+		/**
+		 * Quantities of the ticked add-ons that have a quantity field (sold
+		 * more than once), by add-on id. The server clamps them and reads a
+		 * missing one as 1.
+		 */
+		addonQuantities: function () {
+			const quantities = {};
+			$( '.mhm-addon-checkbox:checked' ).each(
+				function () {
+					const $qty = $( '.mhm-addon-qty[data-addon-id="' + $( this ).val() + '"]' );
+					if ( $qty.length ) {
+						quantities[ $( this ).val() ] = parseInt( $qty.val(), 10 ) || 1;
+					}
+				}
+			);
+			return quantities;
 		},
 
 		calculateAddonTotal: function () {
 			let total             = 0;
 			const $selectedAddons = $( '.mhm-addon-checkbox:checked' );
 
-			// Gün sayısını hesapla
-			const pickupDate  = $( '#mhmrentiva_manual_pickup_date' ).val();
-			const dropoffDate = $( '#mhmrentiva_manual_dropoff_date' ).val();
-			let days          = 1;
-
-			if (pickupDate && dropoffDate) {
-				const start = new Date( pickupDate );
-				const end   = new Date( dropoffDate );
-				days        = Math.ceil( (end - start) / (1000 * 60 * 60 * 24) );
-				if (days <= 0) {
-					days = 1;
-				}
-			}
-
+			const days       = ManualBooking.rentalDays();
+			const quantities = ManualBooking.addonQuantities();
 			$selectedAddons.each(
 				function () {
-					const price = parseFloat( $( this ).attr( 'data-price' ) ) || 0;
-					total      += price * days; // Günlük hesaplama
+					const price    = parseFloat( $( this ).attr( 'data-price' ) ) || 0;
+					const quantity = quantities[ $( this ).val() ] || 1;
+					// Same rule as AddonPricingCalculator::calculate(): only a daily
+					// service multiplies by the days. This screen sends no passenger
+					// count, so the server prices a per-passenger service for one.
+					const perDay = 'per_day' === ( $( this ).attr( 'data-pricing-type' ) || 'per_day' );
+					total       += price * ( perDay ? days : 1 ) * quantity;
 				}
 			);
 
@@ -196,14 +273,34 @@
 			}
 		},
 
+		/**
+		 * Rental days as the server counts them (SiteTime::rental_days): whole
+		 * days between pickup and return date-times, at least one. Built on the
+		 * wall clock (UTC fields), so a DST change cannot shift the count.
+		 */
+		rentalDays: function () {
+			const toWall = function ( date, time ) {
+				const d = String( date || '' ).split( '-' ).map( Number );
+				const t = String( time || '00:00' ).split( ':' ).map( Number );
+				return Date.UTC( d[0], ( d[1] || 1 ) - 1, d[2] || 1, t[0] || 0, t[1] || 0 );
+			};
+			const pickupDate  = $( '#mhmrentiva_manual_pickup_date' ).val();
+			const dropoffDate = $( '#mhmrentiva_manual_dropoff_date' ).val();
+			if ( ! pickupDate || ! dropoffDate ) {
+				return 1;
+			}
+			const start = toWall( pickupDate, $( '#mhmrentiva_manual_pickup_time' ).val() );
+			const end   = toWall( dropoffDate, $( '#mhmrentiva_manual_dropoff_time' ).val() );
+			return Math.max( 1, Math.floor( ( end - start ) / 86400000 ) );
+		},
+
 		showVehicleInfo: function (vehicleName, price) {
 			const selectedVehicleText = mhmManualBooking.text.selectedVehicle || 'Selected Vehicle';
 			const vehicleText         = mhmManualBooking.text.vehicle || 'Vehicle';
 			const dailyPriceText      = mhmManualBooking.text.dailyPrice || 'Daily Price';
 			const notSpecifiedText    = mhmManualBooking.text.notSpecified || 'Not specified';
 
-			let infoHtml = `
-				<div class="mhm-vehicle-info">
+			const infoHtml = `
 					<h5>${selectedVehicleText}</h5>
 					<div class="mhm-vehicle-details">
 						<div class="mhm-vehicle-detail">
@@ -215,11 +312,11 @@
 							<span>${$('<span>').text(price ? ManualBooking.formatMoney(price) : notSpecifiedText).html()}</span>
 						</div>
 					</div>
-				</div>
 			`;
 
-			$( '.mhm-form-card:first-child .mhm-form-card-body' ).find( '#mhm-vehicle-info' ).remove();
-			$( '.mhm-form-card:first-child .mhm-form-card-body' ).append( infoHtml );
+			// One fixed slot (rendered by PHP under the two selects): its content
+			// is replaced, never appended, so a vehicle change cannot stack boxes.
+			$( '#mhm-vehicle-info' ).html( infoHtml ).removeClass( 'mhm-hidden' );
 		},
 
 		calculatePrice: function () {
@@ -231,6 +328,7 @@
 			const paymentType = $( '#mhmrentiva_manual_payment_type' ).val();
 
 			if ( ! vehicleId || ! pickupDate || ! dropoffDate) {
+				ManualBooking.invalidatePriceCalculation();
 				ManualBooking.showMessage( 'error', mhmManualBooking.text.fillAllFields || 'Please fill all required fields.' );
 				return;
 			}
@@ -238,6 +336,15 @@
 			// Loading state
 			$( '#mhm-calculate-price' ).prop( 'disabled', true ).text( mhmManualBooking.text.calculating );
 			$( '.mhm-manual-booking-form' ).addClass( 'mhm-calculating' );
+
+			// Every input change asks again; answers can arrive out of order. Only
+			// the latest request may paint the panel, or a slow earlier answer
+			// (other dates, add-ons or payment type) overwrites the right figures.
+			ManualBooking.priceRequest = ( ManualBooking.priceRequest || 0 ) + 1;
+			const request              = ManualBooking.priceRequest;
+			const isLatest             = function () {
+				return request === ManualBooking.priceRequest;
+			};
 
 			// Seçilen ek hizmetleri al
 			const selectedAddons = [];
@@ -260,9 +367,13 @@
 						dropoff_date: dropoffDate,
 						dropoff_time: dropoffTime,
 						payment_type: paymentType,
-						selected_addons: selectedAddons
+						selected_addons: selectedAddons,
+						addon_qty: ManualBooking.addonQuantities()
 					},
 					success: function (response) {
+						if ( ! isLatest() ) {
+							return;
+						}
 						if (response.success) {
 							ManualBooking.displayPriceCalculation( response.data );
 							$( '#mhm-create-booking' ).removeClass( 'mhm-hidden' );
@@ -284,10 +395,16 @@
 						}
 					},
 					error: function () {
+						if ( ! isLatest() ) {
+							return;
+						}
 						ManualBooking.invalidatePriceCalculation();
 						ManualBooking.showMessage( 'error', mhmManualBooking.text.error );
 					},
 					complete: function () {
+						if ( ! isLatest() ) {
+							return;
+						}
 						$( '#mhm-calculate-price' ).prop( 'disabled', false ).text( mhmManualBooking.text.calculatePrice || 'Calculate Price' );
 						$( '.mhm-manual-booking-form' ).removeClass( 'mhm-calculating' );
 					}
@@ -305,6 +422,13 @@
 		 * dates, a vehicle or add-ons that are no longer selected.
 		 */
 		invalidatePriceCalculation: function () {
+			// An answer still on its way was asked for the form as it was; it
+			// must not repaint the panel (or reopen Create) for the form as it is.
+			// Its complete() is skipped too, so the busy state is cleared here.
+			ManualBooking.priceRequest = ( ManualBooking.priceRequest || 0 ) + 1;
+			$( '#mhm-calculate-price' ).prop( 'disabled', false ).text( mhmManualBooking.text.calculatePrice || 'Calculate Price' );
+			$( '.mhm-manual-booking-form' ).removeClass( 'mhm-calculating' );
+
 			$( '.mhm-price-details' ).empty();
 			$( '.mhm-price-calculation' ).addClass( 'mhm-hidden' );
 			$( '#mhm-create-booking' ).addClass( 'mhm-hidden' );
@@ -338,7 +462,7 @@
 					<span class="mhm-price-value">${money(data.addon_total)}</span>
 					</div>
 					` : ''}
-				<div class="mhm-price-item">
+				<div class="mhm-price-item mhm-price-item--total">
 					<span class="mhm-price-label">${text.grandTotal || 'Grand Total'}:</span>
 					<span class="mhm-price-value">${money(data.final_total || data.total_amount)}</span>
 				</div>
@@ -387,7 +511,6 @@
 				pickup_time: $( '#mhmrentiva_manual_pickup_time' ).val(),
 				dropoff_date: $( '#mhmrentiva_manual_dropoff_date' ).val(),
 				dropoff_time: $( '#mhmrentiva_manual_dropoff_time' ).val(),
-				guests: $( '#mhmrentiva_manual_guests' ).val(),
 				payment_type: $( '#mhmrentiva_manual_payment_type' ).val(),
 				payment_method: $( '#mhmrentiva_manual_payment_method' ).val(),
 				// The element's id, not its name. Reading the name here matched
@@ -397,7 +520,8 @@
 				// check.
 				status: $( '#mhmrentiva_manual_booking_status' ).val(),
 				notes: $( '#mhmrentiva_manual_notes' ).val(),
-				selected_addons: selectedAddons
+				selected_addons: selectedAddons,
+				addon_qty: ManualBooking.addonQuantities()
 			};
 
 			// Eğer yeni müşteri seçildiyse bilgilerini ekle
@@ -406,6 +530,11 @@
 				formData.new_customer_last_name  = $( '#mhmrentiva_new_customer_last_name' ).val();
 				formData.new_customer_email      = $( '#mhmrentiva_new_customer_email' ).val();
 				formData.new_customer_phone      = $( '#mhmrentiva_new_customer_phone' ).val();
+				formData.new_customer_country    = $( '#mhmrentiva_new_customer_country' ).val() || '';
+				// A hidden field (a country WooCommerce gives no state) sends none.
+				formData.new_customer_state      = $( '#mhmrentiva_new_customer_state_field' ).hasClass( 'mhm-hidden' )
+					? ''
+					: ( $( '#mhmrentiva_new_customer_state' ).val() || '' );
 			}
 
 			// Loading state
@@ -485,7 +614,13 @@
 			const $msg = $( '<div>' )
 				.addClass( 'mhm-message ' + type )
 				.text( message );
-			$( '.mhm-manual-booking-form' ).prepend( $msg );
+			// The sidebar's live region, above the price; the form's top otherwise.
+			const $slot = $( '.mhm-booking-messages' );
+			if ( $slot.length ) {
+				$slot.append( $msg );
+			} else {
+				$( '.mhm-manual-booking-form' ).prepend( $msg );
+			}
 
 			// 5 saniye sonra mesajı kaldır (success için)
 			if (type === 'success') {

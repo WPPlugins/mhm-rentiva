@@ -8,7 +8,9 @@ if (! defined('ABSPATH')) {
 }
 
 
+use MHMRentiva\Admin\Core\AssetManager;
 use MHMRentiva\Admin\Core\MetaBoxes\AbstractMetaBox;
+use MHMRentiva\Admin\Booking\Helpers\BookingConflicts;
 use MHMRentiva\Admin\Booking\Helpers\Util;
 use MHMRentiva\Admin\Vehicle\Deposit\DepositCalculator;
 use MHMRentiva\Admin\Booking\Core\Status;
@@ -84,6 +86,9 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 
 		// Scripts and styles
 		add_action('admin_enqueue_scripts', array( self::class, 'enqueue_scripts' ));
+		add_action('edit_form_top', array( self::class, 'render_header_strip' ));
+		add_filter('get_user_option_screen_layout_mhmrentiva_booking', array( self::class, 'single_column_layout' ));
+		add_filter('screen_layout_columns', array( self::class, 'limit_screen_columns' ), 10, 2);
 
 		// AJAX handlers
 		add_action('wp_ajax_mhmrentiva_calculate_manual_booking', array( self::class, 'ajax_calculate_price' ));
@@ -114,6 +119,10 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 		remove_meta_box('revisionsdiv', 'mhmrentiva_booking', 'normal');
 		remove_meta_box('pageparentdiv', 'mhmrentiva_booking', 'side');
 		remove_meta_box('postimagediv', 'mhmrentiva_booking', 'side');
+		// Refund and customer account need an existing booking; on this
+		// single-column screen they would also stack above the form.
+		remove_meta_box('mhmrentiva_booking_refund', 'mhmrentiva_booking', 'side');
+		remove_meta_box('mhmrentiva_booking_customer_account', 'mhmrentiva_booking', 'side');
 
 		// Hide title field
 		add_filter(
@@ -162,10 +171,15 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 
 		// Load only on new booking creation page
 		if ($hook === 'post-new.php' && $post_type === 'mhmrentiva_booking') {
+			// The stylesheet reads ui-core tokens, declared on .mhmui-admin by the kit.
+			AssetManager::enqueue_kit('admin');
+			add_filter('admin_body_class', array( self::class, 'add_body_class' ));
+
+			// Literal dependency: the style-token gate reads registrations literally.
 			wp_enqueue_style(
 				'mhm-rentiva-manual-booking-meta',
 				MHMRENTIVA_PLUGIN_URL . 'assets/css/admin/manual-booking-meta.css',
-				array( 'mhm-rentiva-css-variables' ),
+				array( 'mhmuicore-admin' ),
 				MHMRENTIVA_VERSION
 			);
 
@@ -197,6 +211,8 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 						'thousandSeparator' => $currency_parts['thousandSeparator'],
 					),
 					'locale'         => str_replace( '_', '-', get_locale() ),
+					// Site-local current date (Y-m-d): the form's default pickup/return start here.
+					'siteToday'      => \MHMRentiva\Admin\Booking\Helpers\SiteTime::today(),
 					'text'           => array(
 						'calculating'        => __('Calculating...', 'mhm-rentiva'),
 						'error'              => __('An error occurred', 'mhm-rentiva'),
@@ -228,7 +244,226 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 					),
 				)
 			);
+
+			// WooCommerce's state table for the new-customer card. Data, not
+			// strings, so it travels as an inline script rather than through
+			// wp_localize_script.
+			wp_add_inline_script(
+				'mhm-rentiva-manual-booking-meta',
+				'window.mhmManualBookingLocations = ' . wp_json_encode(self::location_data()) . ';',
+				'before'
+			);
 		}
+	}
+
+	/**
+	 * How checkout asks for a country's state: 'list' (a select), 'none' (no
+	 * field) or 'text' (free text). A hidden state wins over the list, as in
+	 * WooCommerce's address-i18n.js, which reads the country's state settings
+	 * merged over the default ones -- Bosnia, Botswana and Cyprus have no list
+	 * and a hidden state, a store filter can hide a listed one, and a hidden
+	 * default hides every country that does not set `hidden` itself.
+	 *
+	 * @return 'list'|'none'|'text'
+	 */
+	private static function state_mode(\WC_Countries $wc_countries, string $code): string
+	{
+		$locale = $wc_countries->get_country_locale();
+		$state  = array_merge(
+			(array) ( $locale['default']['state'] ?? array() ),
+			(array) ( $locale[ $code ]['state'] ?? array() )
+		);
+		if (! empty($state['hidden'])) {
+			return 'none';
+		}
+
+		$states = $wc_countries->get_states($code);
+		if (is_array($states)) {
+			return array() === $states ? 'none' : 'list';
+		}
+
+		return 'text';
+	}
+
+	/**
+	 * Country and state data for the new-customer card, all from WooCommerce:
+	 * the countries the store sells to, the base country, and per country
+	 * either a state list (select), no state field, or free text -- the same
+	 * three cases as checkout (state_mode()).
+	 *
+	 * @return array{base: string, countries: array<string, string>, states: array<string, array<string, string>>, noState: list<string>, labels: array{state: string, region: string, regionPlaceholder: string, selectState: string}}
+	 */
+	public static function location_data(): array
+	{
+		$data = array(
+			'base'      => '',
+			'countries' => array(),
+			'states'    => array(),
+			'noState'   => array(),
+			'labels'    => array(
+				'state'             => __('State', 'mhm-rentiva'),
+				'region'            => __('State / region', 'mhm-rentiva'),
+				'regionPlaceholder' => __('State or region', 'mhm-rentiva'),
+				'selectState'       => __('Select a state...', 'mhm-rentiva'),
+			),
+		);
+
+		if (! function_exists('WC') || ! WC()->countries instanceof \WC_Countries) {
+			return $data;
+		}
+
+		$wc_countries      = WC()->countries;
+		$data['countries'] = $wc_countries->get_allowed_countries();
+		$data['base']      = (string) $wc_countries->get_base_country();
+
+		foreach (array_keys($data['countries']) as $code) {
+			$code = (string) $code;
+			$mode = self::state_mode($wc_countries, $code);
+			if ('list' === $mode) {
+				$data['states'][ $code ] = (array) $wc_countries->get_states($code);
+			} elseif ('none' === $mode) {
+				$data['noState'][] = $code;
+			}
+		}
+
+		return $data;
+	}
+
+	/**
+	 * Keep a posted country only if the store sells to it, and a state only
+	 * if it belongs to that country: a code from the country's list, or free
+	 * text where WooCommerce has no list. An unknown or empty country also
+	 * reads as "no list", so the state is looked at only once the country was
+	 * kept -- otherwise a state code would be saved with no country.
+	 *
+	 * @return array{country: string, state: string}
+	 */
+	private static function sanitize_location(string $country, string $state): array
+	{
+		$clean = array(
+			'country' => '',
+			'state'   => '',
+		);
+
+		if (! function_exists('WC') || ! WC()->countries instanceof \WC_Countries || '' === $country) {
+			return $clean;
+		}
+
+		$wc_countries = WC()->countries;
+		if (! array_key_exists($country, $wc_countries->get_allowed_countries())) {
+			return $clean;
+		}
+		$clean['country'] = $country;
+
+		$mode = self::state_mode($wc_countries, $country);
+		if ('list' === $mode) {
+			$clean['state'] = array_key_exists($state, (array) $wc_countries->get_states($country)) ? $state : '';
+		} elseif ('text' === $mode) {
+			$clean['state'] = mb_substr(trim($state), 0, 100);
+		}
+
+		return $clean;
+	}
+
+	/**
+	 * The optional country and state fields of the new-customer card.
+	 * The base country is preselected; the state starts empty so
+	 * nothing the admin never chose is saved.
+	 */
+	private static function render_location_fields(): void
+	{
+		$data = self::location_data();
+		if (array() === $data['countries']) {
+			return;
+		}
+
+		$base = isset($data['countries'][ $data['base'] ]) ? $data['base'] : '';
+
+		echo '<div class="mhm-field-group">';
+		echo '<label for="mhmrentiva_new_customer_country" class="mhm-field-label">' . esc_html__('Country', 'mhm-rentiva') . ' <span class="mhm-field-optional">' . esc_html__('(optional)', 'mhm-rentiva') . '</span></label>';
+		echo '<select id="mhmrentiva_new_customer_country" name="mhmrentiva_new_customer_country" class="mhm-field-select">';
+		echo '<option value="">' . esc_html__('Select a country...', 'mhm-rentiva') . '</option>';
+		foreach ($data['countries'] as $code => $name) {
+			// WooCommerce's names carry HTML entities (Cura&ccedil;ao); esc_html()
+			// leaves an existing entity alone, so the browser shows the letter.
+			echo '<option value="' . esc_attr( (string) $code) . '"' . selected($base, (string) $code, false) . '>' . esc_html( (string) $name) . '</option>';
+		}
+		echo '</select>';
+		echo '</div>';
+
+		$has_list = '' !== $base && isset($data['states'][ $base ]);
+		$no_state = '' === $base || in_array($base, $data['noState'], true);
+
+		echo '<div id="mhmrentiva_new_customer_state_field" class="mhm-field-group' . ( $no_state ? ' mhm-hidden' : '' ) . '">';
+		echo '<label for="mhmrentiva_new_customer_state" class="mhm-field-label"><span id="mhmrentiva_new_customer_state_label">' . esc_html($has_list ? $data['labels']['state'] : $data['labels']['region']) . '</span> <span class="mhm-field-optional">' . esc_html__('(optional)', 'mhm-rentiva') . '</span></label>';
+		if ($has_list) {
+			echo '<select id="mhmrentiva_new_customer_state" name="mhmrentiva_new_customer_state" class="mhm-field-select">';
+			echo '<option value="">' . esc_html($data['labels']['selectState']) . '</option>';
+			foreach ($data['states'][ $base ] as $code => $name) {
+				echo '<option value="' . esc_attr( (string) $code) . '">' . esc_html( (string) $name) . '</option>';
+			}
+			echo '</select>';
+		} else {
+			echo '<input type="text" id="mhmrentiva_new_customer_state" name="mhmrentiva_new_customer_state" class="mhm-field-input" placeholder="' . esc_attr($data['labels']['regionPlaceholder']) . '">';
+		}
+		echo '</div>';
+	}
+
+	/**
+	 * Scope class for the kit's tokens on the new-booking screen.
+	 */
+	public static function add_body_class(string $classes): string
+	{
+		return $classes . ' mhmui-admin ';
+	}
+
+	/**
+	 * The new-booking form draws its own two columns inside one meta box; the
+	 * core sidebar column is empty here (Publish is removed), so the screen
+	 * runs single-column. Other booking screens keep the user's choice.
+	 *
+	 * @param mixed $columns Saved screen layout (user option).
+	 * @return mixed
+	 */
+	public static function single_column_layout($columns)
+	{
+		global $pagenow;
+
+		return 'post-new.php' === $pagenow ? 1 : $columns;
+	}
+
+	/**
+	 * Screen Options offers one column on the new-booking screen, so the empty
+	 * core sidebar cannot be switched back on (WP_Screen reads this as `max`).
+	 *
+	 * @param array<string, int> $columns
+	 * @return array<string, int>
+	 */
+	public static function limit_screen_columns(array $columns, string $screen_id = ''): array
+	{
+		global $pagenow;
+
+		if ('post-new.php' === $pagenow && 'mhmrentiva_booking' === $screen_id) {
+			$columns[ $screen_id ] = 1;
+		}
+
+		return $columns;
+	}
+
+	/**
+	 * Line under the core H1: back to the list, and what this record is.
+	 * Runs on edit_form_top, inside form#post: links and text only, no fields.
+	 */
+	public static function render_header_strip(\WP_Post $post): void
+	{
+		if ('mhmrentiva_booking' !== $post->post_type || 'auto-draft' !== $post->post_status) {
+			return;
+		}
+
+		echo '<p class="mhm-screen-subline">';
+		echo '<a href="' . esc_url(admin_url('edit.php?post_type=mhmrentiva_booking')) . '">&larr; ' . esc_html__('Bookings', 'mhm-rentiva') . '</a> ';
+		echo '<span>' . esc_html__('New record · added by an administrator', 'mhm-rentiva') . '</span>';
+		echo '</p>';
 	}
 
 	public static function render(\WP_Post $post, array $args = array()): void
@@ -267,13 +502,14 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 		);
 
 		echo '<div class="mhm-manual-booking-form">';
+		echo '<div class="mhm-mb-layout">';
+		echo '<div class="mhm-mb-main">';
 
 		// ── Card 1: Vehicle & Customer ──
 		echo '<div class="mhm-form-card">';
-		echo '<div class="mhm-form-card-header">';
-		echo '<span class="dashicons dashicons-car" aria-hidden="true"></span> ';
+		echo '<h3 class="mhm-form-card-header">';
 		echo esc_html__( 'Vehicle & Customer', 'mhm-rentiva' );
-		echo '</div>';
+		echo '</h3>';
 		echo '<div class="mhm-form-card-body">';
 
 		// Vehicle Selection
@@ -305,12 +541,14 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 		echo '</select>';
 		echo '</div>';
 
+		// One fixed slot for the selected vehicle: the script fills it, never appends.
+		echo '<div id="mhm-vehicle-info" class="mhm-vehicle-info mhm-hidden" aria-live="polite"></div>';
+
 		// New Customer Fields — mhm-hidden instead of style="display:none"
 		echo '<div id="mhmrentiva_new_customer_fields" class="mhm-form-card mhm-form-card--nested mhm-hidden">';
-		echo '<div class="mhm-form-card-header mhm-form-card-header--sm">';
-		echo '<span class="dashicons dashicons-admin-users" aria-hidden="true"></span> ';
+		echo '<h3 class="mhm-form-card-header mhm-form-card-header--sm">';
 		echo esc_html__( 'New Customer Information', 'mhm-rentiva' );
-		echo '</div>';
+		echo '</h3>';
 		echo '<div class="mhm-form-card-body">';
 
 		echo '<div class="mhm-field-row">';
@@ -334,6 +572,8 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 		echo '<input type="tel" id="mhmrentiva_new_customer_phone" name="mhmrentiva_new_customer_phone" class="mhm-field-input">';
 		echo '</div>';
 
+		self::render_location_fields();
+
 		echo '</div>'; // .mhm-form-card-body (nested)
 		echo '</div>'; // #mhmrentiva_new_customer_fields
 
@@ -342,10 +582,9 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 
 		// ── Card 2: Dates & Duration ──
 		echo '<div class="mhm-form-card">';
-		echo '<div class="mhm-form-card-header">';
-		echo '<span class="dashicons dashicons-calendar-alt" aria-hidden="true"></span> ';
+		echo '<h3 class="mhm-form-card-header">';
 		echo esc_html__( 'Dates & Duration', 'mhm-rentiva' );
-		echo '</div>';
+		echo '</h3>';
 		echo '<div class="mhm-form-card-body">';
 
 		echo '<div class="mhm-datetime-fields">';
@@ -373,11 +612,6 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 		echo '</div>';
 
 		echo '</div>'; // .mhm-datetime-fields
-
-		echo '<div class="mhm-field-group">';
-		echo '<label for="mhmrentiva_manual_guests" class="mhm-field-label">' . esc_html__( 'Number of Guests', 'mhm-rentiva' ) . '</label>';
-		echo '<input type="number" id="mhmrentiva_manual_guests" name="mhmrentiva_manual_guests" class="mhm-field-input mhm-field-input--narrow" value="1" min="1" max="10">';
-		echo '</div>';
 
 		echo '</div>'; // .mhm-form-card-body
 		echo '</div>'; // Card 2
@@ -410,16 +644,18 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 				'price'       => get_post_meta( $addon->ID, 'mhmrentiva_addon_price', true ) ?: '0',
 				'description' => $addon->post_excerpt,
 				'required'    => (bool) get_post_meta( $addon->ID, 'mhmrentiva_addon_required', true ),
+				'max'         => \MHMRentiva\Admin\Addons\AddonSelection::max_quantity( (int) $addon->ID ),
+				// The screen's live total prices each service the way the server does.
+				'pricing'     => \MHMRentiva\Admin\Addons\AddonPricingType::sanitize( (string) get_post_meta( $addon->ID, '_mhmrentiva_addon_pricing_type', true ) ),
 			);
 		}
 
 		// ── Card 3: Additional Services (only if addons exist) ──
 		if ( ! empty( $available_addons ) ) {
 			echo '<div class="mhm-form-card">';
-			echo '<div class="mhm-form-card-header">';
-			echo '<span class="dashicons dashicons-plus-alt" aria-hidden="true"></span> ';
+			echo '<h3 class="mhm-form-card-header">';
 			echo esc_html__( 'Additional Services', 'mhm-rentiva' );
-			echo '</div>';
+			echo '</h3>';
 			echo '<div class="mhm-form-card-body">';
 
 			echo '<div class="mhm-addon-selection">';
@@ -429,11 +665,16 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 				$required_text = $addon['required'] ? ' <span class="required">*</span>' : '';
 
 				echo '<label class="mhm-addon-item">';
-				echo '<input type="checkbox" name="selected_addons[]" value="' . esc_attr( $addon['id'] ) . '" class="mhm-addon-checkbox" data-price="' . esc_attr( $addon['price'] ) . '"' . checked( $addon['required'], true, false ) . ( $addon['required'] ? ' disabled="disabled"' : '' ) . '>';
+				echo '<input type="checkbox" name="selected_addons[]" value="' . esc_attr( $addon['id'] ) . '" class="mhm-addon-checkbox" data-price="' . esc_attr( $addon['price'] ) . '" data-pricing-type="' . esc_attr( $addon['pricing'] ) . '"' . checked( $addon['required'], true, false ) . ( $addon['required'] ? ' disabled="disabled"' : '' ) . '>';
 				echo '<span class="mhm-addon-info">';
 				echo '<span class="mhm-addon-title">' . esc_html( $addon['title'] ) . wp_kses_post( $required_text ) . '</span>';
 				echo '<span class="mhm-addon-price-badge">+ ' . esc_html( self::format_addon_price( (float) $addon['price'] ) ) . '</span>';
 				echo '</span>';
+				// Sold more than once: a quantity beside the box (after it, so the
+				// box stays the label's control).
+				if ( $addon['max'] > 1 ) {
+					echo '<input type="number" name="addon_qty[' . esc_attr( (string) $addon['id'] ) . ']" class="mhm-addon-qty small-text" data-addon-id="' . esc_attr( (string) $addon['id'] ) . '" min="1" max="' . esc_attr( (string) $addon['max'] ) . '" step="1" value="1" aria-label="' . esc_attr( sprintf( /* translators: %s: additional service name. */ __( 'Quantity: %s', 'mhm-rentiva' ), $addon['title'] ) ) . '">';
+				}
 				if ( ! empty( $addon['description'] ) ) {
 					echo '<span class="mhm-addon-description">' . esc_html( $addon['description'] ) . '</span>';
 				}
@@ -450,12 +691,14 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 			echo '</div>'; // Card 3
 		}
 
+		echo '</div>'; // .mhm-mb-main
+		echo '<div class="mhm-mb-aside">';
+
 		// ── Card 4: Payment & Notes ──
 		echo '<div class="mhm-form-card">';
-		echo '<div class="mhm-form-card-header">';
-		echo '<span class="dashicons dashicons-money-alt" aria-hidden="true"></span> ';
+		echo '<h3 class="mhm-form-card-header">';
 		echo esc_html__( 'Payment & Notes', 'mhm-rentiva' );
-		echo '</div>';
+		echo '</h3>';
 		echo '<div class="mhm-form-card-body">';
 
 		echo '<div class="mhm-field-group">';
@@ -468,10 +711,11 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 
 		echo '<div class="mhm-field-group">';
 		echo '<label for="mhmrentiva_manual_payment_method" class="mhm-field-label">' . esc_html__( 'Payment Method', 'mhm-rentiva' ) . '</label>';
-		echo '<select id="mhmrentiva_manual_payment_method" name="mhmrentiva_manual_payment_method" class="mhm-field-select">';
+		echo '<select id="mhmrentiva_manual_payment_method" name="mhmrentiva_manual_payment_method" class="mhm-field-select" aria-describedby="mhmrentiva_manual_payment_method_note">';
 		echo '<option value="offline"' . selected( 'offline', 'offline', false ) . '>' . esc_html__( 'Offline', 'mhm-rentiva' ) . '</option>';
 		echo '<option value="online">' . esc_html__( 'Online', 'mhm-rentiva' ) . '</option>';
 		echo '</select>';
+		echo '<span id="mhmrentiva_manual_payment_method_note" class="description">' . esc_html__( 'Online: the payment link is sent separately.', 'mhm-rentiva' ) . '</span>';
 		echo '</div>';
 
 		$initial_statuses = self::initial_statuses();
@@ -497,6 +741,9 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 		echo '</div>'; // .mhm-form-card-body
 		echo '</div>'; // Card 4
 
+		// Messages: the script writes here (sidebar, above the price).
+		echo '<div class="mhm-booking-messages" aria-live="polite"></div>';
+
 		// Price Calculation — mhm-hidden instead of style="display:none"
 		echo '<div class="mhm-price-calculation mhm-hidden">';
 		echo '<h4 class="mhm-price-calculation-title">' . esc_html__( 'Price Calculation', 'mhm-rentiva' ) . '</h4>';
@@ -509,6 +756,8 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 		echo '<button type="button" id="mhm-create-booking" class="button button-primary mhm-hidden">' . esc_html__( 'Create Booking', 'mhm-rentiva' ) . '</button>';
 		echo '</div>';
 
+		echo '</div>'; // .mhm-mb-aside
+		echo '</div>'; // .mhm-mb-layout
 		echo '</div>'; // .mhm-manual-booking-form
 	}
 
@@ -550,8 +799,10 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 		$end_ts   = $datetime_result['end_ts'];
 		$days     = Util::rental_days($start_ts, $end_ts);
 
-		// Availability check
-		$availability = Util::check_availability($vehicle_id, $pickup_date, $pickup_time, $dropoff_date, $dropoff_time);
+		// Availability check: the operator's -- bookings only, from the database.
+		// A blocked day does not refuse the operator, and neither does a
+		// customer's cached "booked" for the same window.
+		$availability = Util::check_availability_for_operator($vehicle_id, $pickup_date, $pickup_time, $dropoff_date, $dropoff_time);
 
 		if (! $availability['ok']) {
 			wp_send_json_error(array( 'message' => $availability['message'] ));
@@ -561,22 +812,13 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 		// Quoting a price for a service that is switched off would put a figure
 		// on screen the operator cannot then sell. Same refusal as the create
 		// path below, and the same reason the customer form has one.
-		$posted_addons   = isset($_POST['selected_addons']) ? array_map('intval', (array) wp_unslash($_POST['selected_addons'])) : array();
-		$selected_addons = \MHMRentiva\Admin\Addons\AddonManager::filter_sellable($posted_addons);
-		$addon_total     = 0;
+		$posted_addons = isset($_POST['selected_addons']) ? array_map('intval', (array) wp_unslash($_POST['selected_addons'])) : array();
+		$posted_qty    = isset($_POST['addon_qty']) && is_array($_POST['addon_qty']) ? map_deep(wp_unslash($_POST['addon_qty']), 'sanitize_text_field') : array();
+		$selection     = \MHMRentiva\Admin\Addons\AddonSelection::from_input($posted_addons, $posted_qty);
 
-		if (! empty($selected_addons)) {
-			foreach ($selected_addons as $addon_id) {
-				// v4.36.0: honour pricing type via AddonPricingCalculator (single source of truth).
-				$addon_total += \MHMRentiva\Admin\Addons\AddonPricingCalculator::calculate(
-					(int) $addon_id,
-					array( 'rental_days' => (int) $days )
-				);
-			}
-		}
-
-		// Calculate deposit (including addons)
-		$deposit_result = DepositCalculator::calculate_booking_deposit($vehicle_id, $days, $payment_type, $selected_addons, $start_ts);
+		// Calculate deposit (including addons and their quantities)
+		$deposit_result = DepositCalculator::calculate_booking_deposit($vehicle_id, $days, $payment_type, $selection->ids(), $start_ts, $selection->quantities());
+		$addon_total    = (float) ( $deposit_result['addon_total'] ?? 0 );
 
 		if (! $deposit_result['success']) {
 			wp_send_json_error(array( 'message' => esc_html__('Price could not be calculated.', 'mhm-rentiva') ));
@@ -599,6 +841,8 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 				'deposit_amount'     => $deposit_result['deposit_amount'],
 				'remaining_amount'   => $deposit_result['remaining_amount'],
 				'deposit_type'       => $deposit_result['deposit_type'],
+				// What the calculator settled on: a vehicle with no deposit is 'full' even when 'deposit' was asked.
+				'payment_type'       => $deposit_result['payment_type'] ?? 'full',
 				'payment_display'    => $deposit_result['payment_display'],
 				'weekend_days'       => $breakdown['weekend_days'],
 				'weekend_surcharge'  => round($breakdown['weekend_surcharge'], 2),
@@ -658,8 +902,9 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 			wp_send_json_error(array( 'message' => esc_html__('Required fields are missing.', 'mhm-rentiva') ));
 		}
 
-		// The status is written straight into _mhmrentiva_status below, and
-		// Util::has_overlap_locked() counts only the four live statuses -- so a
+		// The status is written straight into _mhmrentiva_status below, and the
+		// booking rule (BookingConflicts) counts only the four live statuses
+		// (plus a completed booking not yet returned) -- so a
 		// value outside this screen's offering produces a booking the conflict
 		// check cannot see, leaving the vehicle bookable over the same dates.
 		// Refuse rather than fall back to the default: a client that sends a
@@ -696,6 +941,11 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 			$customer_name       = trim($customer_first_name . ' ' . $customer_last_name);
 			$customer_email      = isset($_POST['new_customer_email']) ? sanitize_email(wp_unslash( (string) $_POST['new_customer_email'])) : '';
 			$customer_phone      = isset($_POST['new_customer_phone']) ? sanitize_text_field(wp_unslash( (string) $_POST['new_customer_phone'])) : '';
+			// Optional; checked against WooCommerce, never trusted.
+			$customer_location = self::sanitize_location(
+				isset($_POST['new_customer_country']) ? sanitize_text_field(wp_unslash( (string) $_POST['new_customer_country'])) : '',
+				isset($_POST['new_customer_state']) ? sanitize_text_field(wp_unslash( (string) $_POST['new_customer_state'])) : ''
+			);
 
 			if (! $customer_first_name || ! $customer_last_name || ! $customer_email || ! $customer_phone) {
 				wp_send_json_error(array( 'message' => esc_html__('New customer information is missing.', 'mhm-rentiva') ));
@@ -741,8 +991,10 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 		$days     = Util::rental_days($start_ts, $end_ts);
 
 		// Availability check. Early feedback only -- the authoritative check is
-		// has_overlap_locked() inside the transaction further down.
-		$availability = Util::check_availability($vehicle_id, $pickup_date, $pickup_time, $dropoff_date, $dropoff_time);
+		// the locked booking count inside the transaction further down. Bookings
+		// only and uncached: an operator may book a blocked day (and is warned),
+		// and a customer's cached "booked" must not refuse them.
+		$availability = Util::check_availability_for_operator($vehicle_id, $pickup_date, $pickup_time, $dropoff_date, $dropoff_time);
 
 		if (! $availability['ok']) {
 			wp_send_json_error(array( 'message' => $availability['message'] ));
@@ -790,20 +1042,39 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 			// answers yes for 'administrator' too.
 			$default_role = \MHMRentiva\Admin\Customers\CustomerIdentity::default_customer_role();
 
-			// Update user information (same as normal booking form)
+			// WooCommerce's own customer fields, so checkout and the account
+			// pages show the same country and state. Written BEFORE
+			// wp_update_user(): its profile_update is what refreshes the
+			// WooCommerce Analytics customer row, which then reads the
+			// location too (a meta write after it triggers nothing). The meta
+			// API unslashes, so the value is slashed first -- a free-text
+			// "North\West" keeps its backslash.
+			if ('' !== $customer_location['country']) {
+				update_user_meta($user_id, 'billing_country', wp_slash($customer_location['country']));
+			}
+			if ('' !== $customer_location['state']) {
+				update_user_meta($user_id, 'billing_state', wp_slash($customer_location['state']));
+			}
+
+			// Update user information (same as normal booking form). The
+			// profile values were unslashed once on input; wp_update_user()
+			// unslashes again, so they are slashed back (a name "Ali\Veli"
+			// keeps its backslash). The role is added after: wp_insert_user()
+			// hands it to set_role() as is.
 			$update_result = wp_update_user(
-				array(
-					'ID'           => $user_id,
-					'display_name' => $customer_name,
-					'first_name'   => $customer_first_name,
-					'last_name'    => $customer_last_name,
-					'role'         => $default_role,
-				)
+				wp_slash(
+					array(
+						'ID'           => $user_id,
+						'display_name' => $customer_name,
+						'first_name'   => $customer_first_name,
+						'last_name'    => $customer_last_name,
+					)
+				) + array( 'role' => $default_role )
 			);
 			// Non-fatal: log but don't abort booking creation. Routed to the plugin's
 			// own logger instead of the site's PHP error log.
 			//
-			// Task 14b item 3: promoted from warning() to error(). This runs
+			// Promoted from warning() to error(). This runs
 			// before the booking post itself exists (the customer account is
 			// created first), so no booking_id is available to link -- but
 			// the failure is real: the operator's manual booking form is
@@ -829,7 +1100,7 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 			}
 
 			// Save meta information (same as normal booking form)
-			update_user_meta($user_id, 'mhmrentiva_phone', $customer_phone);
+			update_user_meta($user_id, 'mhmrentiva_phone', wp_slash($customer_phone));
 			update_user_meta($user_id, 'mhmrentiva_customer', true);
 
 			$customer = get_userdata($user_id);
@@ -841,30 +1112,12 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 		// path is deliberately NOT filtered this way: a booking may already carry
 		// a service switched off since, and filtering there would delete it.
 		$posted_addons   = isset( $_POST['selected_addons'] ) ? array_map( 'intval', (array) wp_unslash( $_POST['selected_addons'] ) ) : array();
-		$selected_addons = \MHMRentiva\Admin\Addons\AddonManager::filter_sellable( $posted_addons );
-		$addon_total     = 0;
-		$addon_details   = array();
-
-		if (! empty($selected_addons)) {
-			foreach ($selected_addons as $addon_id) {
-				// v4.36.0: honour pricing type via AddonPricingCalculator (single source of truth).
-				$line_total             = \MHMRentiva\Admin\Addons\AddonPricingCalculator::calculate(
-					(int) $addon_id,
-					array( 'rental_days' => (int) $days )
-				);
-				$addon_total           += $line_total;
-				$mhmrentiva_addon_price = floatval(get_post_meta($addon_id, 'mhmrentiva_addon_price', true) ?: 0);
-
-				$addon_details[] = array(
-					'id'    => $addon_id,
-					'title' => get_the_title($addon_id),
-					'price' => $mhmrentiva_addon_price,
-				);
-			}
-		}
+		$posted_qty      = isset( $_POST['addon_qty'] ) && is_array( $_POST['addon_qty'] ) ? map_deep( wp_unslash( $_POST['addon_qty'] ), 'sanitize_text_field' ) : array();
+		$selection       = \MHMRentiva\Admin\Addons\AddonSelection::from_input( $posted_addons, $posted_qty );
+		$selected_addons = $selection->ids();
 
 		// Deposit calculation (same as BookingForm.php)
-		$deposit_result = DepositCalculator::calculate_booking_deposit($vehicle_id, $days, $payment_type, $selected_addons, $start_ts);
+		$deposit_result = DepositCalculator::calculate_booking_deposit($vehicle_id, $days, $payment_type, $selected_addons, $start_ts, $selection->quantities());
 
 		if (! $deposit_result['success']) {
 			wp_send_json_error(array( 'message' => esc_html__('Price could not be calculated.', 'mhm-rentiva') ));
@@ -882,42 +1135,45 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 			'post_title'   => sprintf(__('Manual Booking - %s', 'mhm-rentiva'), get_the_title( (int) $vehicle_id)),
 			'post_content' => $notes,
 			'meta_input'   => array(
-				'_mhmrentiva_vehicle_id'            => $vehicle_id,
-				'_mhmrentiva_customer_user_id'      => $customer->ID,
-				'_mhmrentiva_customer_name'         => $customer_name,
-				'_mhmrentiva_customer_first_name'   => $customer_first_name,
-				'_mhmrentiva_customer_last_name'    => $customer_last_name,
-				'_mhmrentiva_customer_email'        => $customer_email,
-				'_mhmrentiva_customer_phone'        => $customer_phone,
-				'_mhmrentiva_start_date'            => $pickup_date,
-				'_mhmrentiva_end_date'              => $dropoff_date,
-				'_mhmrentiva_pickup_date'           => $pickup_date,
-				'_mhmrentiva_dropoff_date'          => $dropoff_date,
-				'_mhmrentiva_start_time'            => $pickup_time,
-				'_mhmrentiva_end_time'              => $dropoff_time,
-				'_mhmrentiva_start_ts'              => $start_ts,
-				'_mhmrentiva_end_ts'                => $end_ts,
-				'_mhmrentiva_guests'                => $guests,
-				'_mhmrentiva_status'                => $status,
-				'_mhmrentiva_booking_type'          => 'manual',
-				'_mhmrentiva_created_via'           => 'admin_manual',
-				'_mhmrentiva_created_by'            => get_current_user_id(),
-				'_mhmrentiva_payment_type'          => $payment_type,
-				'_mhmrentiva_payment_method'        => $payment_method,
-				'_mhmrentiva_payment_gateway'       => 'offline',
-				'_mhmrentiva_deposit_amount'        => $deposit_result['deposit_amount'],
-				'_mhmrentiva_remaining_amount'      => $deposit_result['remaining_amount'],
-				'_mhmrentiva_deposit_type'          => $deposit_result['deposit_type'],
-				'_mhmrentiva_payment_display'       => $deposit_result['payment_display'],
-				'_mhmrentiva_total_price'           => $deposit_result['total_amount'],
-				'_mhmrentiva_rental_days'           => $days,
-				'_mhmrentiva_selected_addons'       => $selected_addons,
-				'_mhmrentiva_cancellation_policy'   => '24_hours',
-				'_mhmrentiva_cancellation_deadline' => gmdate('Y-m-d H:i:s', strtotime('+' . apply_filters('mhmrentiva_cancellation_deadline_hours', '24') . ' hours')),
-				'_mhmrentiva_payment_status'        => 'pending', // ⭐ WooCommerce handles payment status
-				'_mhmrentiva_payment_deadline'      => gmdate('Y-m-d H:i:s', strtotime('+' . apply_filters('mhmrentiva_payment_deadline_minutes', '30') . ' minutes')),
+				'_mhmrentiva_vehicle_id'          => $vehicle_id,
+				'_mhmrentiva_customer_user_id'    => $customer->ID,
+				'_mhmrentiva_customer_name'       => $customer_name,
+				'_mhmrentiva_customer_first_name' => $customer_first_name,
+				'_mhmrentiva_customer_last_name'  => $customer_last_name,
+				'_mhmrentiva_customer_email'      => $customer_email,
+				'_mhmrentiva_customer_phone'      => $customer_phone,
+				'_mhmrentiva_start_date'          => $pickup_date,
+				'_mhmrentiva_end_date'            => $dropoff_date,
+				'_mhmrentiva_pickup_date'         => $pickup_date,
+				'_mhmrentiva_dropoff_date'        => $dropoff_date,
+				'_mhmrentiva_start_time'          => $pickup_time,
+				'_mhmrentiva_end_time'            => $dropoff_time,
+				'_mhmrentiva_start_ts'            => $start_ts,
+				'_mhmrentiva_end_ts'              => $end_ts,
+				'_mhmrentiva_guests'              => $guests,
+				'_mhmrentiva_status'              => $status,
+				'_mhmrentiva_booking_type'        => 'manual',
+				'_mhmrentiva_created_via'         => 'admin_manual',
+				'_mhmrentiva_created_by'          => get_current_user_id(),
+				'_mhmrentiva_payment_type'        => $payment_type,
+				'_mhmrentiva_payment_method'      => $payment_method,
+				'_mhmrentiva_payment_gateway'     => 'offline',
+				'_mhmrentiva_deposit_amount'      => $deposit_result['deposit_amount'],
+				'_mhmrentiva_remaining_amount'    => $deposit_result['remaining_amount'],
+				'_mhmrentiva_deposit_type'        => $deposit_result['deposit_type'],
+				'_mhmrentiva_payment_display'     => $deposit_result['payment_display'],
+				'_mhmrentiva_total_price'         => $deposit_result['total_amount'],
+				'_mhmrentiva_rental_days'         => $days,
+				'_mhmrentiva_selected_addons'     => $selected_addons,
+				'_mhmrentiva_cancellation_policy' => '24_hours',
+				'_mhmrentiva_payment_status'      => 'pending', // ⭐ WooCommerce handles payment status
 			),
 		);
+		// A booking paid outside the site has no payment window: no deadline,
+		// and the sweeps leave it alone (AutoCancel).
+		if ('offline' !== $payment_method) {
+			$booking_data['meta_input']['_mhmrentiva_payment_deadline'] = gmdate('Y-m-d H:i:s', strtotime('+' . apply_filters('mhmrentiva_payment_deadline_minutes', '30') . ' minutes'));
+		}
 
 		// ⭐ The conflict check and the INSERT are one atomic critical section,
 		// exactly as on the WooCommerce checkout path (WooCommerceBridge::
@@ -937,7 +1193,13 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 			$vehicle_id,
 			static function () use ($booking_data, $vehicle_id, $start_ts, $end_ts) {
 				// Authoritative conflict check, now genuinely holding the lock.
-				if (Util::has_overlap_locked($vehicle_id, $start_ts, $end_ts)) {
+				// Bookings only (blocked days warn, they do not refuse). A count
+				// that could not be read is not "free": nothing is inserted.
+				$overlaps = BookingConflicts::count_booking_overlaps_locked($vehicle_id, $start_ts, $end_ts);
+				if (null === $overlaps) {
+					return null;
+				}
+				if ($overlaps > 0) {
 					return false;
 				}
 
@@ -947,7 +1209,11 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 				// caught nothing: a failed insert fell through to
 				// wp_send_json_success() and told the operator the booking was
 				// created, handing them an edit link for post 0.
-				$booking_id = wp_insert_post($booking_data, true);
+				// The values are unslashed (request input and WP_User
+				// fields); wp_insert_post() unslashes the post fields and
+				// update_post_meta() each meta_input value, so the array is
+				// slashed once (backslash class).
+				$booking_id = wp_insert_post(wp_slash($booking_data), true);
 
 				if (is_wp_error($booking_id) || (int) $booking_id <= 0) {
 					return null;
@@ -966,6 +1232,11 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 		}
 
 		$booking_id = $creation_result;
+
+		// Saved, so name any closed day it reaches on the edit screen the
+		// operator is sent to next.
+		wp_cache_delete($vehicle_id, 'post_meta');
+		BookingMeta::queue_blocked_day_notice($booking_id, BookingConflicts::blocked_days_in($vehicle_id, $start_ts, $end_ts));
 
 		// Save manual booking type
 		update_post_meta($booking_id, '_mhmrentiva_booking_type', 'manual');
@@ -986,13 +1257,37 @@ final class ManualBookingMetaBox extends AbstractMetaBox {
 		);
 		update_post_meta($booking_id, '_mhmrentiva_booking_created', '1');
 
+		// The add-on rows, total and quantities, written by the same method the
+		// checkout path reaches through the hook below. That hook receives the
+		// post array here, which has no `selected_addons`, so this screen used
+		// to store no rows at all.
+		\MHMRentiva\Admin\Addons\AddonManager::save_booking_addons(
+			$booking_id,
+			array(
+				'selected_addons'  => $selected_addons,
+				'addon_quantities' => $selection->quantities(),
+				'rental_days'      => $days,
+			)
+		);
+
 		// Trigger email notifications
 		do_action('mhmrentiva_booking_created', $booking_id, $booking_data);
+
+		$message = esc_html__('Booking created successfully.', 'mhm-rentiva');
+		if ($create_customer) {
+			// The new account has a random password nobody knows:
+			// core's own set-password e-mail goes to the customer -- 'user'
+			// sends that one only, no admin copy. Sent once the booking exists,
+			// so the customer is not invited to an account for a booking that
+			// failed.
+			wp_new_user_notification( (int) $customer->ID, null, 'user' );
+			$message = esc_html__('Booking created successfully. The customer was sent an e-mail to set their password.', 'mhm-rentiva');
+		}
 
 		wp_send_json_success(
 			array(
 				'booking_id'   => $booking_id,
-				'message'      => esc_html__('Booking created successfully.', 'mhm-rentiva'),
+				'message'      => $message,
 				'redirect_url' => get_edit_post_link($booking_id, 'raw'),
 			)
 		);

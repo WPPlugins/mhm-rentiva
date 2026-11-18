@@ -90,6 +90,10 @@
             "type": "boolean",
             "default": true
         },
+        "showConditions": {
+            "type": "boolean",
+            "default": true
+        },
         "showBookingButton": {
             "type": "boolean",
             "default": true
@@ -104,9 +108,7 @@
         }
     },
     "editorStyle": [
-        "mhm-rentiva-core-variables"
-    ],
-    "style": [
-        "mhm-rentiva-vehicle-details"
+        "mhm-rentiva-core-variables",
+        "mhm-rentiva-rvs-vehicle"
     ]
 }

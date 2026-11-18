@@ -143,7 +143,7 @@ class FeaturedVehiclesWidget extends ElementorWidgetBase {
 			)
 		);
 
-		// The card reads show_booking_button; this control writes it (spec 3A §2.3).
+		// The card reads show_booking_button; this control writes it.
 		$this->add_control(
 			'show_booking_button',
 			array(
@@ -233,7 +233,7 @@ class FeaturedVehiclesWidget extends ElementorWidgetBase {
 		$this->register_standard_style_controls(
 			'title_style',
 			__( 'Vehicle Title', 'mhm-rentiva' ),
-			'.mhm-vehicle-card .mhm-card-title a',
+			'.rvs-card__title a',
 			'title_style_typography'
 		);
 

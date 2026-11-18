@@ -3,9 +3,8 @@
  * Plugin Name:       MHM Rentiva
  * Plugin URI:        https://wpalemi.com/rentiva/
  * Description:       MHM Rentiva is a powerful and flexible vehicle rental management plugin with secure WooCommerce integration for all frontend bookings.
- * Version:           6.3.1
- * Requires at least: 6.7
- * Tested up to:      7.1
+ * Version:           6.4.0
+ * Requires at least: 7.0
  * Requires PHP:      8.1
  * Requires Plugins:  woocommerce
  * Author:            MHM Development Team
@@ -92,7 +91,7 @@ function mhmrentiva_initial_avatar_letter(string $name): string
 }
 
 // Define Version (Updated via build script)
-define('MHMRENTIVA_VERSION', '6.3.1');
+define('MHMRENTIVA_VERSION', '6.4.0');
 
 // PHP version check
 if (version_compare(PHP_VERSION, '8.1', '<')) {
@@ -225,7 +224,7 @@ if ( file_exists( $mhmrentiva_uicore_register_file ) ) {
 	// older one win. It cannot be read from the package -- registration happens before
 	// any bootstrap loads. bin/check-uicore-version.php locks the two together.
 	mhmuicore_register(
-		'0.17.1',
+		'0.20.1',
 		__DIR__ . '/vendor/mhm/ui-core/bootstrap.php'
 	);
 }
@@ -740,6 +739,12 @@ register_deactivation_hook(
 			foreach ( \MHMRentiva\Admin\Utilities\Uninstall\Uninstaller::plugin_cron_hooks() as $mhmrentiva_hook ) {
 				wp_unschedule_hook( $mhmrentiva_hook );
 			}
+		}
+
+		// WooCommerce's template-path cache may hold Lite's dashboard file, which
+		// a persistent object cache would keep serving after this plugin is gone.
+		if ( function_exists( 'wc_clear_template_cache' ) ) {
+			wc_clear_template_cache();
 		}
 
 		flush_rewrite_rules();

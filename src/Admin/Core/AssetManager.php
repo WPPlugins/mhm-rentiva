@@ -187,6 +187,299 @@ final class AssetManager {
 				self::get_file_version($asset['url'])
 			);
 		}
+
+		self::register_rvs_styles();
+	}
+
+	/**
+	 * The front-end standard (`rvs-` layer): tokens -> shell -> primitives.
+	 *
+	 * Registered, not enqueued: a shortcode that renders inside `.rvs-shell`
+	 * enqueues the chain through enqueue_rvs_styles(); nothing else on the page
+	 * is touched. Tokens are scoped to `.rvs-shell`, so the admin and the
+	 * older `.rv-*` surfaces never see them.
+	 */
+	private static function register_rvs_styles(): void
+	{
+		// Literal handles, one call each: the style-token gate reads registrations
+		// by their literal handle and dependency list.
+		if (! wp_style_is('mhm-rentiva-rvs-tokens', 'registered')) {
+			wp_register_style('mhm-rentiva-rvs-tokens', MHMRENTIVA_PLUGIN_URL . 'assets/css/rvs/rvs-tokens.css', array( 'mhm-rentiva-fonts' ), self::get_file_version('assets/css/rvs/rvs-tokens.css'));
+		}
+		if (! wp_style_is('mhm-rentiva-rvs-shell', 'registered')) {
+			wp_register_style('mhm-rentiva-rvs-shell', MHMRENTIVA_PLUGIN_URL . 'assets/css/rvs/rvs-shell.css', array( 'mhm-rentiva-rvs-tokens' ), self::get_file_version('assets/css/rvs/rvs-shell.css'));
+		}
+		if (! wp_style_is('mhm-rentiva-rvs-primitives', 'registered')) {
+			wp_register_style('mhm-rentiva-rvs-primitives', MHMRENTIVA_PLUGIN_URL . 'assets/css/rvs/rvs-primitives.css', array( 'mhm-rentiva-rvs-shell' ), self::get_file_version('assets/css/rvs/rvs-primitives.css'));
+		}
+		// The datepicker popup's rvs skin: every customer date field wears it
+		// (search strip, vehicle page, booking form), so their sheets depend on it.
+		if (! wp_style_is('mhm-rentiva-rvs-datepicker', 'registered')) {
+			wp_register_style('mhm-rentiva-rvs-datepicker', MHMRENTIVA_PLUGIN_URL . 'assets/css/rvs/rvs-datepicker.css', array( 'mhm-rentiva-rvs-primitives' ), self::get_file_version('assets/css/rvs/rvs-datepicker.css'));
+		}
+		if (! wp_style_is('mhm-rentiva-rvs-card', 'registered')) {
+			wp_register_style('mhm-rentiva-rvs-card', MHMRENTIVA_PLUGIN_URL . 'assets/css/rvs/rvs-card.css', array( 'mhm-rentiva-rvs-primitives' ), self::get_file_version('assets/css/rvs/rvs-card.css'));
+		}
+		if (! wp_style_is('mhm-rentiva-rvs-results', 'registered')) {
+			wp_register_style('mhm-rentiva-rvs-results', MHMRENTIVA_PLUGIN_URL . 'assets/css/rvs/rvs-results.css', array( 'mhm-rentiva-rvs-card' ), self::get_file_version('assets/css/rvs/rvs-results.css'));
+		}
+		if (! wp_style_is('mhm-rentiva-rvs-search', 'registered')) {
+			wp_register_style('mhm-rentiva-rvs-search', MHMRENTIVA_PLUGIN_URL . 'assets/css/rvs/rvs-search.css', array( 'mhm-rentiva-rvs-primitives', 'mhm-rentiva-rvs-datepicker' ), self::get_file_version('assets/css/rvs/rvs-search.css'));
+		}
+		if (! wp_style_is('mhm-rentiva-rvs-calendar', 'registered')) {
+			wp_register_style('mhm-rentiva-rvs-calendar', MHMRENTIVA_PLUGIN_URL . 'assets/css/rvs/rvs-calendar.css', array( 'mhm-rentiva-rvs-primitives' ), self::get_file_version('assets/css/rvs/rvs-calendar.css'));
+		}
+		if (! wp_style_is('mhm-rentiva-rvs-breakdown', 'registered')) {
+			wp_register_style('mhm-rentiva-rvs-breakdown', MHMRENTIVA_PLUGIN_URL . 'assets/css/rvs/rvs-breakdown.css', array( 'mhm-rentiva-rvs-primitives' ), self::get_file_version('assets/css/rvs/rvs-breakdown.css'));
+		}
+		if (! wp_style_is('mhm-rentiva-rvs-forms', 'registered')) {
+			wp_register_style('mhm-rentiva-rvs-forms', MHMRENTIVA_PLUGIN_URL . 'assets/css/rvs/rvs-forms.css', array( 'mhm-rentiva-rvs-primitives' ), self::get_file_version('assets/css/rvs/rvs-forms.css'));
+		}
+		if (! wp_style_is('mhm-rentiva-rvs-data', 'registered')) {
+			wp_register_style('mhm-rentiva-rvs-data', MHMRENTIVA_PLUGIN_URL . 'assets/css/rvs/rvs-data.css', array( 'mhm-rentiva-rvs-primitives' ), self::get_file_version('assets/css/rvs/rvs-data.css'));
+		}
+		if (! wp_style_is('mhm-rentiva-rvs-booking', 'registered')) {
+			wp_register_style('mhm-rentiva-rvs-booking', MHMRENTIVA_PLUGIN_URL . 'assets/css/frontend/rvs-booking.css', array( 'mhm-rentiva-rvs-forms', 'mhm-rentiva-rvs-breakdown', 'mhm-rentiva-rvs-card', 'mhm-rentiva-rvs-datepicker' ), self::get_file_version('assets/css/frontend/rvs-booking.css'));
+		}
+		// WooCommerce's cart, checkout, thank-you and order-pay pages: on
+		// the journey's styles, which bring the form primitives and the breakdown.
+		if (! wp_style_is('mhm-rentiva-rvs-checkout', 'registered')) {
+			wp_register_style('mhm-rentiva-rvs-checkout', MHMRENTIVA_PLUGIN_URL . 'assets/css/frontend/rvs-checkout.css', array( 'mhm-rentiva-rvs-booking' ), self::get_file_version('assets/css/frontend/rvs-checkout.css'));
+		}
+		if (! wp_style_is('mhm-rentiva-rvs-overlay', 'registered')) {
+			wp_register_style('mhm-rentiva-rvs-overlay', MHMRENTIVA_PLUGIN_URL . 'assets/css/rvs/rvs-overlay.css', array( 'mhm-rentiva-rvs-primitives' ), self::get_file_version('assets/css/rvs/rvs-overlay.css'));
+		}
+		// My Account. The navigation and page layout layer stands alone:
+		// WooCommerce's own endpoints load only it (AccountSurface::WC).
+		if (! wp_style_is('mhm-rentiva-rvs-account-nav', 'registered')) {
+			wp_register_style('mhm-rentiva-rvs-account-nav', MHMRENTIVA_PLUGIN_URL . 'assets/css/frontend/rvs-account-nav.css', array( 'mhm-rentiva-rvs-shell' ), self::get_file_version('assets/css/frontend/rvs-account-nav.css'));
+		}
+		if (! wp_style_is('mhm-rentiva-rvs-account', 'registered')) {
+			wp_register_style('mhm-rentiva-rvs-account', MHMRENTIVA_PLUGIN_URL . 'assets/css/frontend/rvs-account.css', array( 'mhm-rentiva-rvs-account-nav', 'mhm-rentiva-rvs-data', 'mhm-rentiva-rvs-forms', 'mhm-rentiva-rvs-overlay', 'mhm-rentiva-rvs-breakdown' ), self::get_file_version('assets/css/frontend/rvs-account.css'));
+		}
+		// The printable booking summary (BookingSummaryPage): its own document, so
+		// its handles are printed directly (print_rvs_summary_styles()).
+		if (! wp_style_is('mhm-rentiva-rvs-summary', 'registered')) {
+			wp_register_style('mhm-rentiva-rvs-summary', MHMRENTIVA_PLUGIN_URL . 'assets/css/frontend/rvs-summary.css', array( 'mhm-rentiva-rvs-data', 'mhm-rentiva-rvs-breakdown' ), self::get_file_version('assets/css/frontend/rvs-summary.css'));
+		}
+		if (! wp_style_is('mhm-rentiva-rvs-vehicle', 'registered')) {
+			wp_register_style('mhm-rentiva-rvs-vehicle', MHMRENTIVA_PLUGIN_URL . 'assets/css/rvs/rvs-vehicle.css', array( 'mhm-rentiva-rvs-card', 'mhm-rentiva-rvs-calendar', 'mhm-rentiva-rvs-breakdown', 'mhm-rentiva-rvs-overlay', 'mhm-rentiva-rvs-datepicker', 'mhm-rentiva-rvs-reviews' ), self::get_file_version('assets/css/rvs/rvs-vehicle.css'));
+		}
+		if (! wp_style_is('mhm-rentiva-rvs-availability', 'registered')) {
+			wp_register_style('mhm-rentiva-rvs-availability', MHMRENTIVA_PLUGIN_URL . 'assets/css/frontend/rvs-availability.css', array( 'mhm-rentiva-rvs-card', 'mhm-rentiva-rvs-calendar', 'mhm-rentiva-rvs-overlay' ), self::get_file_version('assets/css/frontend/rvs-availability.css'));
+		}
+		if (! wp_style_is('mhm-rentiva-rvs-comparison', 'registered')) {
+			wp_register_style('mhm-rentiva-rvs-comparison', MHMRENTIVA_PLUGIN_URL . 'assets/css/frontend/rvs-comparison.css', array( 'mhm-rentiva-rvs-card' ), self::get_file_version('assets/css/frontend/rvs-comparison.css'));
+		}
+		if (! wp_style_is('mhm-rentiva-rvs-contact', 'registered')) {
+			wp_register_style('mhm-rentiva-rvs-contact', MHMRENTIVA_PLUGIN_URL . 'assets/css/frontend/rvs-contact.css', array( 'mhm-rentiva-rvs-forms' ), self::get_file_version('assets/css/frontend/rvs-contact.css'));
+		}
+		if (! wp_style_is('mhm-rentiva-rvs-reviews', 'registered')) {
+			wp_register_style('mhm-rentiva-rvs-reviews', MHMRENTIVA_PLUGIN_URL . 'assets/css/rvs/rvs-reviews.css', array( 'mhm-rentiva-rvs-forms', 'mhm-rentiva-rvs-data', 'mhm-rentiva-rvs-overlay' ), self::get_file_version('assets/css/rvs/rvs-reviews.css'));
+		}
+		if (! wp_script_is('mhm-rentiva-rvs-dialog', 'registered')) {
+			wp_register_script('mhm-rentiva-rvs-dialog', MHMRENTIVA_PLUGIN_URL . 'assets/js/frontend/rvs-dialog.js', array(), self::get_file_version('assets/js/frontend/rvs-dialog.js'), true);
+		}
+		if (! wp_script_is('mhm-rentiva-rvs-stepper', 'registered')) {
+			wp_register_script('mhm-rentiva-rvs-stepper', MHMRENTIVA_PLUGIN_URL . 'assets/js/frontend/rvs-stepper.js', array(), self::get_file_version('assets/js/frontend/rvs-stepper.js'), true);
+		}
+		if (! wp_script_is('mhm-rentiva-vehicle-rating-form', 'registered')) {
+			wp_register_script('mhm-rentiva-vehicle-rating-form', MHMRENTIVA_PLUGIN_URL . 'assets/js/frontend/vehicle-rating-form.js', array( 'mhm-rentiva-rvs-dialog' ), self::get_file_version('assets/js/frontend/vehicle-rating-form.js'), true);
+		}
+		if (! wp_script_is('mhm-rentiva-rvs-vehicle-js', 'registered')) {
+			wp_register_script('mhm-rentiva-rvs-vehicle-js', MHMRENTIVA_PLUGIN_URL . 'assets/js/frontend/rvs-vehicle.js', array( 'jquery', 'mhm-rentiva-rvs-dialog', 'mhm-rentiva-vehicle-interactions' ), self::get_file_version('assets/js/frontend/rvs-vehicle.js'), true);
+		}
+	}
+
+	/**
+	 * Enqueue the whole `rvs-` chain (the last link pulls in the others).
+	 */
+	public static function enqueue_rvs_styles(): void
+	{
+		self::register_core_styles();
+		wp_enqueue_style('mhm-rentiva-rvs-primitives');
+	}
+
+	/**
+	 * The vehicle card on top of the `rvs-` chain.
+	 */
+	public static function enqueue_rvs_card_styles(): void
+	{
+		self::register_core_styles();
+		wp_enqueue_style('mhm-rentiva-rvs-card');
+	}
+
+	/**
+	 * The search results page (filters, header, drawer, band) on top of the card.
+	 */
+	public static function enqueue_rvs_results_styles(): void
+	{
+		self::register_core_styles();
+		wp_enqueue_style('mhm-rentiva-rvs-results');
+	}
+
+	/**
+	 * The search strip on top of the `rvs-` chain.
+	 */
+	public static function enqueue_rvs_search_styles(): void
+	{
+		self::register_core_styles();
+		wp_enqueue_style('mhm-rentiva-rvs-search');
+	}
+
+	/**
+	 * The data primitives (table, status tag, rows, timeline) on top of the `rvs-` chain.
+	 */
+	public static function enqueue_rvs_data_styles(): void
+	{
+		self::register_core_styles();
+		wp_enqueue_style('mhm-rentiva-rvs-data');
+	}
+
+	/**
+	 * The month calendar (RvsCalendar) on top of the `rvs-` chain.
+	 */
+	public static function enqueue_rvs_calendar_styles(): void
+	{
+		self::register_core_styles();
+		wp_enqueue_style('mhm-rentiva-rvs-calendar');
+	}
+
+	/**
+	 * The availability calendar page: the calendar, the empty state and the vehicle dialog.
+	 */
+	public static function enqueue_rvs_availability_styles(): void
+	{
+		self::register_core_styles();
+		wp_enqueue_style('mhm-rentiva-rvs-availability');
+	}
+
+	/**
+	 * The vehicle comparison: its table, and the card it can be laid out in.
+	 */
+	public static function enqueue_rvs_comparison_styles(): void
+	{
+		self::register_core_styles();
+		wp_enqueue_style('mhm-rentiva-rvs-comparison');
+	}
+
+	/**
+	 * The contact form: its layout on top of the form primitives.
+	 */
+	public static function enqueue_rvs_contact_styles(): void
+	{
+		self::register_core_styles();
+		wp_enqueue_style('mhm-rentiva-rvs-contact');
+	}
+
+	/**
+	 * The review component: summary, card, rating form, on the form primitives.
+	 */
+	public static function enqueue_rvs_reviews_styles(): void
+	{
+		self::register_core_styles();
+		wp_enqueue_style('mhm-rentiva-rvs-reviews');
+	}
+
+	/**
+	 * The price breakdown (RvsBreakdown) on top of the `rvs-` chain.
+	 */
+	public static function enqueue_rvs_breakdown_styles(): void
+	{
+		self::register_core_styles();
+		wp_enqueue_style('mhm-rentiva-rvs-breakdown');
+	}
+
+	/**
+	 * The form primitives (option card, quantity stepper, journey steps) and the
+	 * stepper's script (rvs-stepper.js).
+	 */
+	public static function enqueue_rvs_forms(): void
+	{
+		self::register_core_styles();
+		wp_enqueue_style('mhm-rentiva-rvs-forms');
+		wp_enqueue_script('mhm-rentiva-rvs-stepper');
+	}
+
+	/**
+	 * The booking form (rvs-booking.css) on top of the form primitives and the
+	 * breakdown, plus the stepper's script.
+	 */
+	public static function enqueue_rvs_booking(): void
+	{
+		self::enqueue_rvs_forms();
+		wp_enqueue_style('mhm-rentiva-rvs-booking');
+	}
+
+	/**
+	 * The checkout and thank-you journey (step bar and summary, the journey
+	 * section of rvs-booking.css): styles only, no stepper script.
+	 */
+	public static function enqueue_rvs_journey(): void
+	{
+		self::register_core_styles();
+		wp_enqueue_style('mhm-rentiva-rvs-booking');
+	}
+
+	/**
+	 * WooCommerce's pages around a booking (rvs-checkout.css): the whole page
+	 * under `body.rvs-rental`, Rentiva's own parts on a mixed or transfer cart.
+	 */
+	public static function enqueue_rvs_checkout(): void
+	{
+		self::register_core_styles();
+		wp_enqueue_style('mhm-rentiva-rvs-checkout');
+	}
+
+	/**
+	 * The vehicle page on top of the card, calendar, breakdown and dialog styles.
+	 */
+	public static function enqueue_rvs_vehicle_styles(): void
+	{
+		self::register_core_styles();
+		wp_enqueue_style('mhm-rentiva-rvs-vehicle');
+	}
+
+	/**
+	 * The shared modal dialog: its script (rvs-dialog.js) and the dialog shell styles.
+	 */
+	public static function enqueue_rvs_dialog(): void
+	{
+		self::register_core_styles();
+		wp_enqueue_style('mhm-rentiva-rvs-overlay');
+		wp_enqueue_script('mhm-rentiva-rvs-dialog');
+	}
+
+	/**
+	 * The My Account page shell and navigation layer (rvs-account-nav.css) on
+	 * top of the tokens and the shell. Alone on WooCommerce's own endpoints.
+	 */
+	public static function enqueue_rvs_account_nav(): void
+	{
+		self::register_core_styles();
+		wp_enqueue_style('mhm-rentiva-rvs-account-nav');
+	}
+
+	/**
+	 * Lite's redesigned My Account screens: data and form primitives, the
+	 * price breakdown (booking detail), the dialog (styles and rvs-dialog.js)
+	 * and rvs-account.css, which pulls in the navigation layer.
+	 */
+	public static function enqueue_rvs_account(): void
+	{
+		self::enqueue_rvs_dialog();
+		wp_enqueue_style('mhm-rentiva-rvs-account');
+	}
+
+	/**
+	 * Print the printable booking summary's own styles (and what they depend
+	 * on) into the document's <head>: no wp_head, so nothing else of the theme
+	 * or of other plugins is printed.
+	 */
+	public static function print_rvs_summary_styles(): void
+	{
+		self::register_core_styles();
+		wp_print_styles(array( 'mhm-rentiva-rvs-summary' ));
 	}
 
 	/**
@@ -355,6 +648,11 @@ final class AssetManager {
 				'compare_nonce'      => \MHMRentiva\Frontend\RenderContext::script_nonce('mhmrentiva_toggle_compare'),
 				'compare_page_url'   => \MHMRentiva\Admin\Core\ShortcodeUrlManager::get_page_url('rentiva_vehicle_comparison'),
 				'favorites_page_url' => \MHMRentiva\Admin\Core\ShortcodeUrlManager::get_page_url('rentiva_my_favorites'),
+				// The rental window's query vars: the script adds them to the comparison links.
+				'forward_keys'       => array_map(
+					array( \MHMRentiva\Admin\Frontend\Shortcodes\SearchResults::class, 'query_var' ),
+					\MHMRentiva\Admin\Frontend\Shortcodes\Card\VehicleCardLinks::FORWARD_KEYS
+				),
 				'i18n'               => array(
 					'add_favorite'         => __('Add to Favorites', 'mhm-rentiva'),
 					'remove_favorite'      => __('Remove from Favorites', 'mhm-rentiva'),
@@ -375,6 +673,8 @@ final class AssetManager {
 					'add_one_more'         => __('Add one more vehicle to compare', 'mhm-rentiva'),
 					'need_at_least_two'    => __('Comparison needs at least 2 vehicles', 'mhm-rentiva'),
 					'compare_page_missing' => __('Comparison page not configured', 'mhm-rentiva'),
+					'error'                => __('Something went wrong. Please try again.', 'mhm-rentiva'),
+					'network_error'        => __('Could not reach the site. Please try again.', 'mhm-rentiva'),
 				),
 			)
 		);
@@ -410,8 +710,10 @@ final class AssetManager {
 
 	/**
 	 * Detect whether the current admin page belongs to this plugin.
+	 *
+	 * Public for admin notices that show only on Rentiva screens (CheckoutJourney).
 	 */
-	private static function is_rentiva_admin_page(): bool
+	public static function is_rentiva_admin_page(): bool
 	{
 		$screen = get_current_screen();
 		if ( ! $screen ) {
@@ -776,12 +1078,9 @@ final class AssetManager {
 					'mhm-rentiva-vehicle-meta',
 					'mhmVehicleMeta',
 					array(
-						'ajaxUrl' => admin_url('admin-ajax.php'),
-						'nonce'   => wp_create_nonce('mhmrentiva_vehicle_meta_nonce'),
+						// No ajaxUrl / nonce: the item order is saved with the
+						// Update (hidden <grid>_order fields), not over AJAX.
 						'strings' => array(
-							'orderUpdated'           => __('Order updated!', 'mhm-rentiva'),
-							'orderSaveError'         => __('Failed to save order', 'mhm-rentiva'),
-							'ajaxError'              => __('AJAX error: Failed to save order', 'mhm-rentiva'),
 							'enterNewFeature'        => __('Enter new feature name:', 'mhm-rentiva'),
 							'enterNewEquipment'      => __('Enter new equipment name:', 'mhm-rentiva'),
 							'enterNewDetail'         => __('Enter new detail name:', 'mhm-rentiva'),
@@ -914,7 +1213,6 @@ final class AssetManager {
 					'invalid_phone'        => __('Please enter a valid phone number', 'mhm-rentiva'),
 					'value_range'          => __('Value must be between %min and %max', 'mhm-rentiva'),
 					'dropoff_after_pickup' => __('Dropoff date must be after pickup date', 'mhm-rentiva'),
-					'pickup_not_past'      => __('Pickup date cannot be in the past', 'mhm-rentiva'),
 					'dismiss'              => __('Dismiss this notice', 'mhm-rentiva'),
 					/* translators: %s: status label. */
 					'confirmStatusChange'  => sprintf(__('Are you sure you want to change the booking status to "%s"?', 'mhm-rentiva'), '%s'),
@@ -941,42 +1239,10 @@ final class AssetManager {
 		// Deposit Management
 		// Vehicle Gallery & Meta
 		if ($screen->id === 'mhmrentiva_vehicle' || $screen->post_type === 'mhmrentiva_vehicle') {
-			wp_enqueue_media();
-			wp_enqueue_script(
-				'mhm-rentiva-vehicle-gallery',
-				MHMRENTIVA_PLUGIN_URL . 'assets/js/admin/vehicle-gallery.js',
-				array( 'jquery', 'jquery-ui-sortable' ),
-				self::get_file_version('assets/js/admin/vehicle-gallery.js'),
-				true
-			);
-
-			// ⭐ Get max gallery images from settings (default: 50)
-			$max_gallery_images = (int) \MHMRentiva\Admin\Settings\Core\SettingsCore::get(
-				'mhmrentiva_vehicle_max_gallery_images',
-				50
-			);
-
-			wp_localize_script(
-				'mhm-rentiva-vehicle-gallery',
-				'mhmVehicleGallery',
-				array(
-					'ajaxUrl'   => admin_url('admin-ajax.php'),
-					'nonce'     => wp_create_nonce('mhmrentiva_gallery_nonce'),
-					'maxImages' => $max_gallery_images,
-					'strings'   => array(
-						/* translators: %d: maximum number of images allowed. */
-						'maxImages'     => sprintf(__('Maximum %d images allowed', 'mhm-rentiva'), $max_gallery_images),
-						'selectImages'  => __('Select Images', 'mhm-rentiva'),
-						'addImages'     => __('Add to Gallery', 'mhm-rentiva'),
-						'uploadError'   => __('Error uploading image', 'mhm-rentiva'),
-						'confirmRemove' => __('Are you sure you want to remove this image?', 'mhm-rentiva'),
-						'removeImage'   => __('Remove Image', 'mhm-rentiva'),
-						'addError'      => __('Error adding image', 'mhm-rentiva'),
-						'removeError'   => __('Error removing image', 'mhm-rentiva'),
-						'reorderError'  => __('Error reordering images', 'mhm-rentiva'),
-					),
-				)
-			);
+			// The gallery script and its mhmVehicleGallery data are VehicleGallery's
+			// (VehicleGallery::enqueue_scripts()). A second enqueue + localize here
+			// carried another nonce action than the gallery handlers verify; the
+			// later localize won, so it only ever risked the wrong one.
 
 			// Vehicle Meta Component
 			self::enqueue_component_js('vehicle-meta');
@@ -1655,5 +1921,37 @@ final class AssetManager {
 		}
 
 		return MHMRENTIVA_PLUGIN_URL . $path;
+	}
+
+	/**
+	 * Hooks kept for an older Rentiva Pro. Before the footer scripts print
+	 * (core prints them at priority 10).
+	 */
+	public static function register_compat(): void
+	{
+		add_action('wp_print_footer_scripts', array( self::class, 'legacy_addons_object' ), 1);
+	}
+
+	/**
+	 * Pro 6.4.x's transfer add-on modal reads its currency symbol from
+	 * `window.mhmRentivaAddons`, the object Lite 6.3.x printed on every front-end
+	 * page and Lite 6.4.0 no longer does; without it the modal's amounts show
+	 * no currency. Only that field, only when the modal's script is on the page,
+	 * and never over an object something else has set. Drop when Pro no longer
+	 * needs it (Pro 6.5.0 reads its own).
+	 */
+	public static function legacy_addons_object(): void
+	{
+		$handle = 'rentiva-transfer-addon-modal';
+		if (! wp_script_is($handle, 'enqueued')) {
+			return;
+		}
+
+		$currency = CurrencyHelper::get_js_currency_payload();
+		wp_add_inline_script(
+			$handle,
+			'window.mhmRentivaAddons = window.mhmRentivaAddons || ' . wp_json_encode(array( 'currencySymbol' => (string) ( $currency['symbol'] ?? '' ) ), JSON_HEX_TAG) . ';',
+			'before'
+		);
 	}
 }

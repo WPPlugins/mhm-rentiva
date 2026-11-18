@@ -6,7 +6,7 @@
 		<p>
 		<?php
 			/* translators: %s: customer name */
-			printf( esc_html__( 'Dear %s,', 'mhm-rentiva' ), esc_html( $data['customer']['name'] ?? '' ) );
+			printf( esc_html__( 'Dear %s,', 'mhm-rentiva' ), esc_html( $data['customer']['salutation_name'] ?? ( $data['customer']['name'] ?? '' ) ) );
 		?>
 		</p>
 		<p><?php esc_html_e( 'Your booking status has been updated.', 'mhm-rentiva' ); ?></p>
@@ -38,11 +38,11 @@
 		</tr>
 		<tr>
 			<td style="padding: 12px 0; border-bottom: 1px solid #eee; color: #777;"><strong><?php esc_html_e( 'Pickup Date:', 'mhm-rentiva' ); ?></strong></td>
-			<td style="padding: 12px 0; border-bottom: 1px solid #eee; text-align: right;"><?php echo esc_html( $data['booking']['pickup_date'] ?? '' ); ?></td>
+			<td style="padding: 12px 0; border-bottom: 1px solid #eee; text-align: right;"><?php echo esc_html( $data['booking']['pickup_datetime'] ?? ( $data['booking']['pickup_date'] ?? '' ) ); ?></td>
 		</tr>
 		<tr>
 			<td style="padding: 12px 0; color: #777;"><strong><?php esc_html_e( 'Return Date:', 'mhm-rentiva' ); ?></strong></td>
-			<td style="padding: 12px 0; text-align: right;"><?php echo esc_html( $data['booking']['return_date'] ?? '' ); ?></td>
+			<td style="padding: 12px 0; text-align: right;"><?php echo esc_html( $data['booking']['return_datetime'] ?? ( $data['booking']['return_date'] ?? '' ) ); ?></td>
 		</tr>
 	</table>
 

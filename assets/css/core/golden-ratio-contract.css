@@ -39,13 +39,8 @@
 	.mhm-rentiva-featured-wrapper,
 	.mhm-rentiva-account-page,
 	.rv-unified-ratings-section,
-	.rv-booking-form-wrapper,
-	.rv-contact-form,
-	.rv-testimonials,
-	.rv-availability-calendar,
 	.rv-booking-confirmation,
-	.rv-vehicle-details,
-	.rv-vehicle-comparison
+	.rv-vehicle-details
 ):not(.rv-surface--flush) {
 	margin-inline: auto;
 	padding-inline: var(--mhm-surface-gutter-desktop);
@@ -90,13 +85,8 @@
 		.mhm-rentiva-featured-wrapper,
 		.mhm-rentiva-account-page,
 		.rv-unified-ratings-section,
-		.rv-booking-form-wrapper,
-		.rv-contact-form,
-		.rv-testimonials,
-		.rv-availability-calendar,
 		.rv-booking-confirmation,
-		.rv-vehicle-details,
-		.rv-vehicle-comparison
+		.rv-vehicle-details
 	):not(.rv-surface--flush) {
 		padding-inline: max(var(--mhm-surface-gutter-mobile), env(safe-area-inset-left));
 	}

@@ -1,11 +1,11 @@
 === MHM Rentiva ===
 Contributors:     maxhandmade
 Tags:             car rental, vehicle rental, booking, reservation, rent a car
-Requires at least: 6.7
+Requires at least: 7.0
 Tested up to:      7.1
 Requires PHP:      8.1
 Requires Plugins:  woocommerce
-Stable tag:        6.3.1
+Stable tag:        6.4.0
 License:           GPLv2 or later
 License URI:       http://www.gnu.org/licenses/gpl-2.0.html
 Plugin URI:        https://wpalemi.com/rentiva/
@@ -45,7 +45,9 @@ Everything described below works in full. There are no vehicle, booking or listi
 
 = External services =
 
-This plugin does not send your data anywhere. It makes no requests to any third-party service: no analytics, no geolocation lookups, no remotely-hosted fonts or scripts. Every asset it loads, including its webfont, is served from your own site. Nothing about your site, your bookings or your customers leaves your server.
+This plugin makes no requests of its own to any third-party service: no analytics, no geolocation lookups, no remotely-hosted fonts or scripts. Every asset it loads, including its webfonts, is served from your own site. Nothing about your site, your bookings or your customers leaves your server through this plugin, unless you run Akismet as described next.
+
+One thing you can choose: if you run the Akismet plugin on your site with your own API key, the contact form asks it about each message that passed the plugin's own spam rules, through Akismet's own code and under your Akismet account. That sends the sender's name, e-mail address, IP address, browser user-agent and the message, with your site address and language, to Akismet (terms: [https://akismet.com/tos/](https://akismet.com/tos/), privacy: [https://automattic.com/privacy/](https://automattic.com/privacy/)). This plugin opens no connection of its own for it, holds no key and does not ship Akismet. Without that plugin and key nothing is sent.
 
 For completeness, the plugin's admin screens do contain ordinary hyperlinks to pages outside your site, which open only if you click them and send nothing when you do:
 
@@ -63,7 +65,7 @@ MHM Rentiva stores its booking and customer records (such as names, e-mail addre
 
 Four other things it keeps are worth naming; three of them record an IP address, which in most jurisdictions counts as personal data in its own right.
 
-If you publish the plugin's **contact form**, each submission is saved as a private record holding the sender's name, e-mail address, telephone number, company, the message itself, any file they attached, and the **IP address** and **browser user-agent** it was sent from. The record also keeps the rest of what the form submitted: which vehicle the enquiry was about, a preferred date, a priority, a rating, and which variant of the form was used. These records have no retention setting and are never removed automatically; you read and delete them yourself under MHM Rentiva → Contact Messages. Files attached to a contact message are stored in a plugin-owned folder inside your uploads directory (`wp-content/uploads/mhm-rentiva-private/contact/`) under a random name with no file extension. They are **not encrypted**. On Apache the folder ships with an `.htaccess` that denies direct access; on nginx you must add a `location ^~ /wp-content/uploads/mhm-rentiva-private/ { deny all; }` rule yourself, otherwise the only protection is the unguessable name and the folder's empty index page. If you use a plugin that copies every upload to external storage (a CDN or cloud offload plugin), exclude the `mhm-rentiva-private` folder in its settings, or it may copy these files as well — or, if it moves files away from your server, contact attachments may fail to upload. The file is deleted when the message is permanently deleted, and when the plugin is deleted with its "Wipe all data on uninstall" setting turned on. On a multisite network that wipe covers the main site only: delete the other sites' `mhm-rentiva-private/contact/` folders by hand. A copy is also sent as an attachment of the notification e-mail, which this plugin does not control once sent. Attachments saved by earlier versions were public files in the normal uploads folder; updating moves those it can positively identify into the private folder and lists the rest in an admin notice.
+If you publish the plugin's **contact form**, each submission is saved as a private record holding the sender's name, e-mail address, telephone number, company, the message itself, any file they attached, and the **IP address** and **browser user-agent** it was sent from. The record also keeps the rest of what the form submitted: which vehicle the enquiry was about, a preferred date, a priority, a rating, and which variant of the form was used. These records have no retention setting and are never removed automatically; you read and delete them yourself under MHM Rentiva → Contact Messages. A message the plugin's spam rules catch is saved the same way, without its file, and is listed under the Spam filter on that screen. Files attached to a contact message are stored in a plugin-owned folder inside your uploads directory (`wp-content/uploads/mhm-rentiva-private/contact/`) under a random name with no file extension. They are **not encrypted**. On Apache the folder ships with an `.htaccess` that denies direct access; on nginx you must add a `location ^~ /wp-content/uploads/mhm-rentiva-private/ { deny all; }` rule yourself, otherwise the only protection is the unguessable name and the folder's empty index page. If you use a plugin that copies every upload to external storage (a CDN or cloud offload plugin), exclude the `mhm-rentiva-private` folder in its settings, or it may copy these files as well — or, if it moves files away from your server, contact attachments may fail to upload. The file is deleted when the message is permanently deleted, and when the plugin is deleted with its "Wipe all data on uninstall" setting turned on. On a multisite network that wipe covers the main site only: delete the other sites' `mhm-rentiva-private/contact/` folders by hand. A copy is also sent as an attachment of the notification e-mail, which this plugin does not control once sent. Attachments saved by earlier versions were public files in the normal uploads folder; updating moves those it can positively identify into the private folder and lists the rest in an admin notice.
 
 If you publish the plugin's **rating form**, each review is stored as an ordinary WordPress comment, so WordPress itself records the reviewer's IP address and browser user-agent alongside it, exactly as it does for any comment — and for a review left by someone who is not logged in, the name and e-mail address they typed. Those guest reviews are reachable through Tools → Export/Erase Personal Data, which matches comments by e-mail address. From version 6.0.1, a review left by a logged-in customer is saved the same way WordPress saves any comment from a signed-in visitor: against their user ID, and with the display name, e-mail address and website address from their profile written onto the comment. Those reviews are matched by the same Export/Erase tools, on the account's e-mail address. Reviews that logged-in customers left in earlier versions carry no name and no e-mail address on the comment, and updating does not fill them in, so the Export/Erase tools — which look comments up by e-mail address — do not return those older ones; remove them from the Comments screen instead.
 
@@ -138,7 +140,7 @@ Absolutely. You can add, rename, or remove custom features and equipment via the
 No. There are no caps of any kind.
 
 = Does the plugin contact any external server? =
-No. It makes no third-party requests at all — see the "External services" section above.
+No. It makes no third-party requests of its own — see the "External services" section above, which also covers the Akismet plugin if you run it yourself.
 
 = Is it mobile-ready? =
 Yes, all frontend components and admin settings are fully responsive.
@@ -193,32 +195,43 @@ the plugin uses the first one present that holds a valid public IP address, fall
 if none match. Only add a header your proxy is actually configured to set and protect; adding one that
 ordinary visitors can also send re-opens the bypass this default closes.
 
+== Screenshots ==
+
+1. Search and results: the search strip, filters, and vehicle cards with the total for the chosen dates.
+2. Vehicle page: photo gallery, highlights, rental conditions, the availability calendar and the booking card.
+3. Booking form: dates, additional services, the rental agreement the customer accepts, and the price summary with the deposit.
+4. My Account: the customer's upcoming, past and cancelled bookings.
+5. Admin dashboard: bookings, booking value, upcoming operations, booking statuses and quick actions.
+6. Bookings list: status tabs, payment and payment-method filters, deposit and remaining amounts.
+7. Vehicle editor: gallery, daily price, specifications, deposit and features.
+8. Settings: booking rules such as the default rental days, cancellation deadline and payment deadline.
+
 == Changelog ==
 
-WordPress.org renders at most 5,000 characters of this section, so only the releases published since the version currently in the directory are repeated here. The complete history, in English and Turkish, ships with the plugin as changelog.json and changelog-tr.json, 6.0.0's breaking-change notice among them.
+WordPress.org shows at most 5,000 characters of this section, so it lists what a site owner needs for the release since the version in the directory. The complete history, in English and Turkish, ships with the plugin as changelog.json and changelog-tr.json.
 
-= 6.3.1 =
-* Fixed: pages built with Elementor are found, so "Book now" buttons and other links no longer fall back to the home page and Shortcode Pages no longer lists them as missing. A page with the shortcode or block in its content still wins. On Elementor sites whose vehicle-details page is now found, vehicle pages move under that page, with a 301 from /vehicle/...
-* Fixed: translation tokens in notices are written {key}, which WordPress.org's translation checks accept; the Turkish catalogue uses translate.wordpress.org's plural formula.
-
-= 6.3.0 =
-* New: Settings > Payment has a site-wide rental deposit: full payment or a percentage (default 10%, as before). A vehicle's own rate still wins; an empty vehicle field now follows the site setting instead of charging in full.
-* New: in the Elementor and block editors, Rentiva widgets show safe previews: account widgets show sample rows, never your own data, and forms are inert.
-* New: all Rentiva blocks sit in a "Rentiva" category; block settings panels and Elementor "Additional Settings" are translatable, and the Turkish translation was reviewed end to end.
-* Changed: a vehicle whose service type is "transfer only" can no longer be rented; it is hidden from rental lists and the server refuses the booking.
-* Changed: e-mail templates whose "Enabled" box is unticked are no longer sent. On cancellation the customer gets one "Booking Cancelled" e-mail instead of two. Customer e-mails use the site language. The "Admin Email" fields are now used. The "Send Booking Notifications" switch now really stops the booking confirmation, reminder and cancellation e-mails to customers. The admin alerts sent directly (needs review, refund failed, mixed currency, order cancelled) and the admin copy of a cancellation are still sent when "Enable Outgoing Emails" is off.
-* Changed: the search form hides the drop-off field unless a page turns it on (show_dropoff_location="true").
-* Security: the booking form checks the return time, required add-ons and the payment type on the server; vehicle titles and plates are always handled as text in scripts.
-* Fixed: saving or editing a booking in the admin keeps add-ons, the deposit and weekend pricing, and refuses dates the vehicle is not free for.
-* Fixed: the customer's booking page tells the truth about status and payment, and the booking number is the same everywhere.
-* Fixed: the cart shows "[vehicle name] rental" with the vehicle image, one priced row per add-on, and no return row on transfers; prices follow the store's currency format.
-* Fixed: unavailable dates show the notice and alternatives; rating bars count 1 and 2 stars; comparison table defaults; login links under reviews; English strings in Turkish admin screens. Full list in changelog.json.
-
-= 6.2.1 =
-* Security: Rentiva Elementor widgets wrote the saving user's bookings, payment history, favourites, e-mail address and security tokens into the plain-text copy Elementor stores in the post content, which the site search could find on published pages. They now write nothing into Elementor's plain-text and markdown copies and are never stored in Elementor's shared element cache.
-* Fixed: a one-time background job rebuilds the stored plain text of affected Elementor pages in batches through WP-Cron, without changing their modified date or creating revisions. Purge page caches and search indexes after updating. Older revisions keep the old text and are visible only to users who can edit the page.
+= 6.4.0 =
+* Before you update: Rentiva requires WordPress 7.0 or newer (was 6.7); current WooCommerce requires 7.0 as well.
+* After you update: clear your page cache (your host's cache, LiteSpeed Cache, WP Rocket and the like). A page cached by 6.3.x keeps the old booking form and calendar markup, which the new scripts do not drive, until it is cleared.
+* Note for themes: a theme that overrides templates/shortcodes/*, templates/partials/* or templates/account/*.php keeps its old markup, which the new scripts and styles no longer drive. Remove or update those overrides.
+* Rentiva Pro users: update Pro to 6.5.0 after this release; Pro 6.4.x keeps working until then.
+* New: a redesigned search strip, results page and vehicle card. Results have a Category filter, removable filter chips, a comparison bar (up to 3 vehicles) and a filter drawer on phones. With search dates every card shows the total for the rental, required services included.
+* New: My Account follows the new design. The dashboard shows the next rental; the booking page shows progress, payment and when free cancellation ends; My bookings is split into Upcoming, Past and Cancelled; a printable Booking summary (not an invoice).
+* New: an optional rental agreement on the booking form (Settings > Booking > Rental agreement, off by default). The time and the version of the text the customer accepted are stored with the booking.
+* Changed: taxes come only from WooCommerce > Settings > Tax; Rentiva's own tax settings are removed. The tax charged does not change.
+* Fixed: the booking form quotes exactly what is charged. Seasonal pricing reaches the payment and the stored booking total.
+* Fixed: WooCommerce checkout bookings stored their times off by the site's UTC offset (three hours in Istanbul), so a late-evening booking could overlap another. A one-time step on update corrects existing bookings.
+* Fixed: a booking entered by hand and paid outside the site is no longer cancelled after the payment deadline. A failed remaining-balance payment no longer cancels the booking.
+* Fixed: a booking refunded in full before the rental no longer holds the vehicle. Payment Management refunds are no longer refused a day after booking.
+* Changed: the classic cart replaces the Cart block only when the cart holds a rental. The availability calendar shows 2 months by default and partly free days; a calendar whose vehicle no longer exists shows "Vehicle not found." instead of another vehicle.
+* Changed: the customer's upload is called "Upload bank receipt" and is accepted only while a booking awaits payment or confirmation and no money has been received. Payment history shows the amount actually paid.
+* Fixed: with page caching for visitors, one visitor's results are no longer shown to another. Personal data export and erasure include bookings in the trash.
+* Security: the REST nonce is printed only on the pages that need it.
 
 == Upgrade Notice ==
+
+= 6.4.0 =
+Requires WordPress 7.0. New search, booking form, calendar and vehicle card markup: clear your page cache after updating. Taxes now come only from WooCommerce > Settings > Tax, and seasonal prices are charged as shown. Rentiva Pro: update Pro to 6.5.0 after this.
 
 = 6.3.1 =
 Elementor-built pages are found: "Book now" buttons open your booking page again. On Elementor sites the vehicle pages may move under your vehicle-details page (old addresses redirect).

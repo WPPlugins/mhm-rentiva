@@ -21,6 +21,16 @@ class MyBookingsWidget extends ElementorWidgetBase {
 		return 'rv-my-bookings';
 	}
 
+	/**
+	 * Elementor loads a widget's dependencies into the editor preview too; a
+	 * render-time enqueue never reaches it.
+	 *
+	 * @return array<int, string>
+	 */
+	public function get_style_depends(): array {
+		return array( 'mhm-rentiva-elementor', 'mhm-rentiva-rvs-account' );
+	}
+
 	public function get_title(): string {
 		return __( 'My Bookings', 'mhm-rentiva' );
 	}
@@ -75,16 +85,18 @@ class MyBookingsWidget extends ElementorWidgetBase {
 			)
 		);
 
-		// Spec 3A Task 7a: the "Order By" control is gone; the list is ordered by
-		// date only (its 'id' option fell back to date in WP_Query).
+		// The "Order By" control is gone; the list is ordered by
+		// date only (its 'id' option fell back to date in WP_Query). Automatic is
+		// each section's own pickup order.
 
 		$this->add_control(
 			'order',
 			array(
 				'label'   => _x( 'Order', 'sort direction', 'mhm-rentiva' ),
 				'type'    => Controls_Manager::SELECT,
-				'default' => 'DESC',
+				'default' => '',
 				'options' => array(
+					''     => __( 'Automatic', 'mhm-rentiva' ),
 					'DESC' => __( 'Descending', 'mhm-rentiva' ),
 					'ASC'  => __( 'Ascending', 'mhm-rentiva' ),
 				),

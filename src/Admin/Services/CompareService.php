@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace MHMRentiva\Admin\Services;
 
 use MHMRentiva\Admin\Core\Security\VerifiedRequest;
+use MHMRentiva\Admin\Vehicle\Helpers\VehicleDataHelper;
 
 if (!defined('ABSPATH')) {
     exit;
@@ -52,7 +53,9 @@ class CompareService {
 	}
 
 	/**
-	 * Get compare list
+	 * Get compare list: the stored vehicles a visitor may still compare. The rest
+	 * is only left out here, in memory, so rendering a page writes nothing (a
+	 * cookie cannot be set once output has begun); add() stores the clean list.
 	 *
 	 * @return array<int> list of vehicle IDs
 	 */
@@ -84,8 +87,36 @@ class CompareService {
 			}
 		}
 
-		self::$cached_list = array_map( 'intval', array_unique( $list ) );
+		// A closed vehicle gives its seat to the next one, so filter before limiting.
+		// A stored list never exceeds MAX_ITEMS (save_list); a guest's cookie can, and
+		// each id costs a read, so the walk has a ceiling too.
+		$comparable = array();
+		foreach ( array_slice( array_values( array_unique( array_map( 'intval', $list ) ) ), 0, 2 * self::MAX_ITEMS ) as $vehicle_id ) {
+			if ( self::is_comparable( $vehicle_id ) ) {
+				$comparable[] = $vehicle_id;
+				if ( count( $comparable ) >= self::MAX_ITEMS ) {
+					break;
+				}
+			}
+		}
+
+		self::$cached_list = $comparable;
 		return self::$cached_list;
+	}
+
+	/**
+	 * Whether a vehicle can be in a comparison: published, publicly readable, in
+	 * service and offered for rental.
+	 *
+	 * @param int $vehicle_id
+	 * @return bool
+	 */
+	public static function is_comparable( int $vehicle_id ): bool {
+		return $vehicle_id > 0
+			&& VehicleDataHelper::is_publicly_readable( $vehicle_id )
+			&& 'publish' === get_post_status( $vehicle_id )
+			&& 'active' === VehicleDataHelper::get_status( $vehicle_id )
+			&& VehicleDataHelper::allows_service( $vehicle_id, VehicleDataHelper::SERVICE_RENTAL );
 	}
 
 	/**
@@ -138,7 +169,7 @@ class CompareService {
 	 *
 	 * @param int $vehicle_id
 	 * @return bool
-	 * @throws \Exception if max limit reached
+	 * @throws \Exception if max limit reached or the vehicle cannot be compared
 	 */
 	public static function add( int $vehicle_id ): bool {
 		if ( $vehicle_id <= 0 ) {
@@ -149,6 +180,11 @@ class CompareService {
 
 		if ( in_array( $vehicle_id, $list, true ) ) {
 			return true; // Already added
+		}
+
+		// get_list() would drop it: "added" would be untrue, and it could never be removed.
+		if ( ! self::is_comparable( $vehicle_id ) ) {
+			throw new \Exception( esc_html__( 'This vehicle cannot be compared.', 'mhm-rentiva' ) );
 		}
 
 		if ( count( $list ) >= self::MAX_ITEMS ) {
@@ -187,6 +223,40 @@ class CompareService {
 	 */
 	public static function is_in_compare( int $vehicle_id ): bool {
 		return in_array( $vehicle_id, self::get_list(), true );
+	}
+
+	/**
+	 * How many vehicles the comparison holds at most.
+	 */
+	public static function max_items(): int {
+		return self::MAX_ITEMS;
+	}
+
+	/**
+	 * The compared vehicles with their titles (the results page's band).
+	 *
+	 * @return list<array{id: int, title: string}>
+	 */
+	public static function items(): array {
+		$items = array();
+		foreach ( self::get_list() as $id ) {
+			// A guest's list is a cookie: only published vehicles are named, as
+			// VehicleComparison shows them -- never a draft's or another type's title.
+			$post = get_post( (int) $id );
+			if ( ! $post instanceof \WP_Post || 'mhmrentiva_vehicle' !== $post->post_type || 'publish' !== $post->post_status ) {
+				continue;
+			}
+			// Plain text: the_title's texturized entities (&#8217; …) decoded too.
+			$title = html_entity_decode( get_the_title( $post ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+			if ( '' !== $title ) {
+				$items[] = array(
+					'id'    => (int) $post->ID,
+					'title' => $title,
+				);
+			}
+		}
+
+		return $items;
 	}
 
 	/**
@@ -251,6 +321,9 @@ class CompareService {
 					'message'       => $message,
 					'is_in_compare' => ( $action === 'added' ),
 					'count'         => count( self::get_list() ),
+					// The results page's comparison band redraws from these.
+					'items'         => self::items(),
+					'max'           => self::MAX_ITEMS,
 				)
 			);
 		} catch ( \Exception $e ) {

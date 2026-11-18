@@ -13,6 +13,7 @@ if (! defined('ABSPATH')) {
 
 use MHMRentiva\Admin\Frontend\Shortcodes\Core\AbstractShortcode;
 use MHMRentiva\Admin\Core\Assets\DatepickerAssets;
+use MHMRentiva\Admin\Core\LocationContext;
 
 
 
@@ -25,6 +26,8 @@ use MHMRentiva\Admin\Core\Assets\DatepickerAssets;
  */
 final class UnifiedSearch extends AbstractShortcode {
 
+	/** Renders inside the front-end standard's shell. */
+	protected static bool $rvs_shell = true;
 
 	/**
 	 * @return string Shortcode tag.
@@ -49,7 +52,6 @@ final class UnifiedSearch extends AbstractShortcode {
 	{
 		return array(
 			// Visibility controls (boolean as string for shortcode compatibility)
-			'show_rental_tab'       => 'default',
 			'show_location_select'  => 'default',
 			'show_time_select'      => 'default',
 			'show_date_picker'      => 'default',
@@ -65,7 +67,7 @@ final class UnifiedSearch extends AbstractShortcode {
 			// 'horizontal' is the base layout; 'vertical' stacks the fields. A third
 			// value, 'compact', was documented for years but never had a stylesheet
 			// behind it, so it rendered as plain horizontal -- it is no longer offered.
-			// A `layout` twin was removed (spec 3A): search_layout always won it on the
+			// A `layout` twin was removed: search_layout always won it on the
 			// block and Elementor surfaces.
 			'search_layout'         => 'horizontal', // 'horizontal', 'vertical'
 			'class'                 => '',
@@ -77,13 +79,14 @@ final class UnifiedSearch extends AbstractShortcode {
 	 */
 	protected static function prepare_template_data(array $atts): array
 	{
-		// Locations are requested for the rental search form.
-		$locations = apply_filters('mhmrentiva_search_locations', array(), 'rental');
-
-		// Resolve initial visibility
-		$show_rental = self::resolve_bool($atts['show_rental_tab'], 'mhmrentiva_show_rental_tab', true);
+		// One source for every customer surface: 0 rental locations = no
+		// location UI, 1 = an info line instead of a select, 2+ = the select.
+		$locations = LocationContext::rental_locations();
+		$single    = LocationContext::single();
 
 		$layout = ! empty($atts['search_layout']) ? (string) $atts['search_layout'] : 'horizontal';
+
+		$fields_required = self::resolve_bool($atts['fields_required'], 'mhmrentiva_fields_required', true);
 
 		return array(
 			'locations'             => $locations,
@@ -91,23 +94,73 @@ final class UnifiedSearch extends AbstractShortcode {
 			'nonce'                 => wp_create_nonce('mhmrentiva_unified_search'),
 
 			// Visibility controls
-			'show_rental_tab'       => $show_rental,
-			// Never show a location select with nothing to select: the setting
-			// defaults to true, so without this the Lite rental form would render an
-			// empty (and, when location_required, unsubmittable) picker.
-			'show_location_select'  => $locations !== array()
+			// Never show a location select with nothing to choose: with no rental
+			// location (Lite alone) or a single one the select is off whatever the
+			// attribute says; the single one is named in an info line instead.
+			'show_location_select'  => count($locations) > 1
 				&& self::resolve_bool($atts['show_location_select'], 'mhmrentiva_enable_location_select', true),
+			'pickup_where'          => null !== $single ? $single->name : '',
 			'show_time_select'      => self::resolve_bool($atts['show_time_select'], 'mhmrentiva_enable_time_select', true),
 			'show_date_picker'      => self::resolve_bool($atts['show_date_picker'], 'mhmrentiva_enable_date_picker', true),
 			// Off unless a page asks for it: no booking, price or record reads a
 			// drop-off location yet, so the field would promise what nothing does.
 			'show_dropoff_location' => self::resolve_bool($atts['show_dropoff_location'], 'mhmrentiva_enable_dropoff', false),
 			'location_required'     => self::resolve_bool($atts['location_required'], 'mhmrentiva_location_required', true),
-			'fields_required'       => self::resolve_bool($atts['fields_required'], 'mhmrentiva_fields_required', true),
+			'fields_required'       => $fields_required,
+			'values'                => self::values($fields_required),
 
 			'form_action'           => self::form_action(self::resolve_default(self::page_id_or_empty($atts['redirect_page']), 'mhmrentiva_search_results_page')),
 			'layout'                => $layout,
 		);
+	}
+
+	/**
+	 * What the strip opens on: the request's search (on the results page, or a
+	 * link back to the strip), else -- when dates are required -- tomorrow 10:00
+	 * to three days later (longer if the minimum rental is longer).
+	 *
+	 * @return array{pickup_date: string, return_date: string, pickup_time: string, pickup_location: string}
+	 */
+	public static function values(bool $default_dates = true): array
+	{
+		$read = static function (string $key, string $pattern): string {
+			$value = get_query_var(SearchResults::query_var($key), '');
+			$value = is_scalar($value) ? sanitize_text_field(wp_unslash( (string) $value)) : '';
+			return 1 === preg_match($pattern, $value) ? $value : '';
+		};
+
+		// A date submitted without JavaScript is in the site's date format
+		// (the visible field carries the name until the script runs).
+		$date = static function (string $key): string {
+			$value = get_query_var(SearchResults::query_var($key), '');
+			return is_scalar($value) ? DatepickerAssets::parse_date(sanitize_text_field(wp_unslash( (string) $value))) : '';
+		};
+
+		$values = array(
+			'pickup_date'     => $date('pickup_date'),
+			'return_date'     => $date('return_date'),
+			'pickup_time'     => $read('pickup_time', '/^([01]\d|2[0-3]):(00|30)$/'),
+			'pickup_location' => $read('pickup_location', '/^\d+$/'),
+		);
+		if ('' === $values['pickup_time']) {
+			$values['pickup_time'] = '10:00';
+		}
+		// A requested location counts only when there is a choice and it is a
+		// rental location (0 or 1 location: ignored).
+		if ('' !== $values['pickup_location']) {
+			$values['pickup_location'] = array() !== LocationContext::effective_selected(array( $values['pickup_location'] ))
+				? $values['pickup_location']
+				: '';
+		}
+
+		if ($default_dates && '' === $values['pickup_date'] && '' === $values['return_date']) {
+			$tomorrow              = ( new \DateTimeImmutable('now', wp_timezone()) )->modify('+1 day');
+			$days                  = max(3, BookingForm::min_rental_days());
+			$values['pickup_date'] = $tomorrow->format('Y-m-d');
+			$values['return_date'] = $tomorrow->modify('+' . $days . ' days')->format('Y-m-d');
+		}
+
+		return $values;
 	}
 
 	/**
@@ -160,13 +213,9 @@ final class UnifiedSearch extends AbstractShortcode {
 	 */
 	protected static function enqueue_assets(array $atts = array()): void
 	{
-		// Base unified-search styles (layout and component foundations).
-		wp_enqueue_style(
-			'mhm-rentiva-unified-search-base',
-			MHMRENTIVA_PLUGIN_URL . 'assets/css/frontend/unified-search.css',
-			array( 'mhm-rentiva-css-variables' ),
-			MHMRENTIVA_VERSION
-		);
+		// The strip is the front-end standard's (rvs-search.css); the old
+		// unified-search.css is not loaded any more.
+		\MHMRentiva\Admin\Core\AssetManager::enqueue_rvs_search_styles();
 
 		$search_deps = array( 'jquery', 'jquery-ui-datepicker' );
 

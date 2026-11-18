@@ -47,12 +47,13 @@
                             label: __('Sort Order', 'mhm-rentiva'),
                             value: sortOrder,
                             options: [
+                                { label: __('Automatic', 'mhm-rentiva'), value: '' },
                                 { label: __('Descending (Newest First)', 'mhm-rentiva'), value: 'desc' },
                                 { label: __('Ascending (Oldest First)', 'mhm-rentiva'), value: 'asc' },
                             ],
                             onChange: function (val) { setAttributes({ sortOrder: val }); }
                         }),
-                        // Spec 3A Task 7a (rule 2): this control wrote a twin key
+                        // This control wrote a twin key
                         // which nothing read; it now writes the live page size.
                         el(TextControl, {
                             label: __('Limit Results', 'mhm-rentiva'),

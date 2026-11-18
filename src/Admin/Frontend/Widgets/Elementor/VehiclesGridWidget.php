@@ -24,6 +24,16 @@ class VehiclesGridWidget extends ElementorWidgetBase {
 		return 'mhmrentiva_vehicles_grid';
 	}
 
+	/**
+	 * Elementor loads a widget's dependencies into the editor preview too; a
+	 * render-time enqueue never reaches it.
+	 *
+	 * @return array<int, string>
+	 */
+	public function get_style_depends(): array {
+		return array( 'mhm-rentiva-elementor', 'mhm-rentiva-rvs-card' );
+	}
+
 	public function get_title(): string {
 		return __( 'Vehicles Grid', 'mhm-rentiva' );
 	}
@@ -176,14 +186,14 @@ class VehiclesGridWidget extends ElementorWidgetBase {
 		$this->register_standard_style_controls(
 			'title_style',
 			__( 'Vehicle Title', 'mhm-rentiva' ),
-			'.mhm-vehicle-card .mhm-card-title a',
+			'.rvs-card__title a',
 			'title_style_typography'
 		);
 
 		$this->register_standard_style_controls(
 			'price_style',
 			__( 'Price Tag', 'mhm-rentiva' ),
-			'.mhm-vehicle-card .mhm-price-amount',
+			'.rvs-card__amount',
 			'price_style_typography'
 		);
 

@@ -30,8 +30,8 @@ use Exception;
  */
 class VehiclesGrid extends AbstractShortcode {
 
-
-
+	/** Renders inside the front-end standard's shell. */
+	protected static bool $rvs_shell = true;
 
 	/**
 	 * Returns shortcode tag
@@ -316,11 +316,13 @@ class VehiclesGrid extends AbstractShortcode {
 
 		$args     = \MHMRentiva\Admin\Vehicle\Helpers\VehicleDataHelper::restrict_query_to_service($args, 'rental');
 		$args     = apply_filters('mhmrentiva_vehicle_query_args', $args, 'vehicles_grid', array(), $atts);
-		$posts    = get_posts($args);
+		$posts    = get_posts(\MHMRentiva\Admin\Vehicle\Helpers\VehicleDataHelper::prefilter_service_clause($args));
 		$vehicles = array();
 
 		// One batch for the covers instead of one judgement query set per card.
 		\MHMRentiva\Admin\Vehicle\Meta\VehicleGallery::prime_covers(array_map('intval', wp_list_pluck($posts, 'ID')));
+		// The cards' pickup points (vendor fallback) in one batch, not one per card.
+		\MHMRentiva\Admin\Core\LocationContext::prime_vehicles(array_map('intval', wp_list_pluck($posts, 'ID')));
 
 		foreach ($posts as $post) {
 			$vehicles[] = self::get_vehicle_data_for_shortcode($post->ID, $atts);
@@ -359,7 +361,7 @@ class VehiclesGrid extends AbstractShortcode {
 		$data = array(
 			'id'            => $vehicle_id,
 			'title'         => get_the_title($vehicle_id) ?: '',
-			'permalink'     => get_permalink($vehicle_id) ?: '',
+			'permalink'     => \MHMRentiva\Admin\Core\ShortcodeUrlManager::vehicle_page_url( (int) $vehicle_id),
 			'image'         => self::get_vehicle_image($vehicle_id, $image_size),
 			'price'         => self::get_vehicle_price($vehicle_id),
 			'features'      => self::get_vehicle_features($vehicle_id),
@@ -399,13 +401,9 @@ class VehiclesGrid extends AbstractShortcode {
 		// pages Elementor built.
 		\MHMRentiva\Admin\Core\AssetManager::enqueue_vehicle_interactions();
 
-		// CSS
-		wp_enqueue_style(
-			'mhm-rentiva-vehicles-grid',
-			MHMRENTIVA_PLUGIN_URL . 'assets/css/frontend/vehicles-grid.css',
-			array( 'mhm-rentiva-vehicle-card-css' ), // Depend on core card logic
-			MHMRENTIVA_VERSION
-		);
+		// CSS: the front-end standard card (rvs chain + rvs-card.css). The old
+		// vehicles-grid.css / vehicle-card.css are not loaded on this surface.
+		\MHMRentiva\Admin\Core\AssetManager::enqueue_rvs_card_styles();
 
 		// JavaScript
 		wp_enqueue_script(

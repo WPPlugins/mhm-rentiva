@@ -259,6 +259,9 @@ final class SettingsCore {
 			'mhmrentiva_email_from_name',
 			'mhmrentiva_contact_phone',
 			'mhmrentiva_contact_hours',
+			'mhmrentiva_contact_address',
+			'mhmrentiva_contact_phone_note',
+			'mhmrentiva_contact_response_note',
 			'mhmrentiva_email_footer_text',
 			// Email fields.
 			'mhmrentiva_email_from_address',
@@ -666,6 +669,9 @@ final class SettingsCore {
 				\MHMRENTIVA_VERSION,
 				true
 			);
+
+			// Colors section: color picker, palette twin and preview styles (Frontend tab only).
+			\MHMRentiva\Admin\Settings\Groups\FrontendColorsSection::enqueue_assets();
 
 			wp_localize_script(
 				'mhm-rentiva-settings-media-field',

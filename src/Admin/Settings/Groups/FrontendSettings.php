@@ -25,6 +25,7 @@ final class FrontendSettings {
 
 
 
+	public const SECTION_COLORS          = 'mhmrentiva_colors_section';
 	public const SECTION_VEHICLE_DISPLAY = 'mhmrentiva_vehicle_display_section';
 	public const SECTION_TEXTS_LABELS    = 'mhmrentiva_texts_labels_section';
 	public const SECTION_PERMALINKS      = 'mhmrentiva_permalinks_section';
@@ -36,6 +37,10 @@ final class FrontendSettings {
 	 */
 	public static function get_default_settings(): array {
 		return array(
+			// Colors: Automatic follows the site (theme, Elementor, theme.json).
+			'mhmrentiva_accent_mode'                 => 'auto',
+			'mhmrentiva_accent_color'                => '',
+
 			// Vehicle Display
 			'mhmrentiva_vehicle_cards_per_page'      => 12,
 			'mhmrentiva_vehicle_default_sort'        => 'price_asc',
@@ -95,6 +100,9 @@ final class FrontendSettings {
 	 */
 	public static function render_settings_section(): void {
 		if ( class_exists( '\MHMRentiva\Admin\Settings\View\SettingsViewHelper' ) ) {
+			// Colors Section (first on the tab)
+			\MHMRentiva\Admin\Settings\View\SettingsViewHelper::render_section_cleanly( self::SECTION_COLORS );
+
 			// Vehicle Display Section
 			\MHMRentiva\Admin\Settings\View\SettingsViewHelper::render_section_cleanly( self::SECTION_VEHICLE_DISPLAY );
 
@@ -110,6 +118,22 @@ final class FrontendSettings {
 	 * Register settings
 	 */
 	public static function register(): void {
+		// Colors Section
+		add_settings_section(
+			self::SECTION_COLORS,
+			__( 'Colors', 'mhm-rentiva' ),
+			array( self::class, 'render_colors_section_description' ),
+			SettingsCore::PAGE
+		);
+
+		add_settings_field(
+			'mhmrentiva_accent_color',
+			__( 'Accent color', 'mhm-rentiva' ),
+			array( FrontendColorsSection::class, 'render_fields' ),
+			SettingsCore::PAGE,
+			self::SECTION_COLORS
+		);
+
 		// Vehicle Display Section
 		add_settings_section(
 			self::SECTION_VEHICLE_DISPLAY,
@@ -228,6 +252,13 @@ final class FrontendSettings {
 			__( 'The URL of your custom registration page.', 'mhm-rentiva' ),
 			self::SECTION_PERMALINKS
 		);
+	}
+
+	/**
+	 * Colors section description
+	 */
+	public static function render_colors_section_description(): void {
+		echo '<p>' . esc_html__( "Front-end colors follow your site's theme or Elementor colors. Choose a custom color to override them.", 'mhm-rentiva' ) . '</p>';
 	}
 
 	/**

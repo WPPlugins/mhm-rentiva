@@ -28,6 +28,16 @@ class SearchResultsWidget extends ElementorWidgetBase {
 		return 'rv-search-results';
 	}
 
+	/**
+	 * Elementor loads a widget's dependencies into the editor preview too; a
+	 * render-time enqueue never reaches it.
+	 *
+	 * @return array<int, string>
+	 */
+	public function get_style_depends(): array {
+		return array( 'mhm-rentiva-elementor', 'mhm-rentiva-rvs-results' );
+	}
+
 	public function get_title(): string {
 		return __( 'Search Results', 'mhm-rentiva' );
 	}
@@ -86,8 +96,7 @@ class SearchResultsWidget extends ElementorWidgetBase {
 		);
 
 		// The first request's order. Its options are the values the shortcode's sort
-		// switch applies; the former Order By / Order selects never reached it
-		// (spec 3A §2.5 E).
+		// switch applies; the former Order By / Order selects never reached it.
 		$this->add_control(
 			'default_sort',
 			array(

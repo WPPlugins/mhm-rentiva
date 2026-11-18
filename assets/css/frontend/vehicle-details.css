@@ -61,6 +61,14 @@
 	transition: transform 0.3s ease;
 }
 
+/* Fill the 16:9 frame even where a builder writes `img { height: auto }`
+   (Elementor's `.elementor img`, 0,1,1, beat the rule above): the square
+   photo was as tall as it was wide and the frame showed only its top. */
+.rv-main-image-wrapper .rv-featured-image {
+	display: block;
+	height: 100%;
+}
+
 /* Category & Status Badges */
 .rv-category-badge {
 	position: absolute;
@@ -951,7 +959,7 @@
 	margin-top: 2px;
 }
 
-/* Override availability-calendar.css global styles that bleed into the sidebar widget */
+/* The sidebar widget resets the .rv-calendar-days box defined above for the page layout. */
 .rv-vd2-booking-card .rv-calendar-days {
 	background: transparent;
 	border: none;

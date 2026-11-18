@@ -45,52 +45,58 @@ final class Util {
 				throw new \InvalidArgumentException(__('Invalid date/time format.', 'mhm-rentiva'));
 			}
 
-			// ⭐ GLOBAL FIX: Use WordPress timezone for interpretation
-			$tz         = wp_timezone();
-			$pickup_dt  = new \DateTime($pickup_date . ' ' . $pickup_time, $tz);
-			$dropoff_dt = new \DateTime($dropoff_date . ' ' . $dropoff_time, $tz);
+			// Local wall time in the site timezone -> the real instant.
+			$start_ts = SiteTime::instant($pickup_date, $pickup_time);
+			$end_ts   = SiteTime::instant($dropoff_date, $dropoff_time);
 
-			$start_ts = $pickup_dt->getTimestamp();
-			$end_ts   = $dropoff_dt->getTimestamp();
-
-			if ($start_ts === false || $end_ts === false) {
+			if (null === $start_ts || null === $end_ts) {
 				throw new \InvalidArgumentException(__('Invalid date/time format.', 'mhm-rentiva'));
 			}
 
 			// Date validation
 			if ($end_ts <= $start_ts) {
-				throw new \InvalidArgumentException(__('End date must be after start date.', 'mhm-rentiva'));
+				throw new \InvalidArgumentException(__('Return date must be after pickup date.', 'mhm-rentiva'));
 			}
 
 			return array(
 				'start_ts' => $start_ts,
 				'end_ts'   => $end_ts,
 			);
+		} catch (\InvalidArgumentException $e) {
+			// Thrown above with a translated, user-facing reason: keep it. A
+			// return before the pickup used to come back as "Invalid date/time
+			// format." -- the visitor saw a format error for a correct format.
+			return new \WP_Error('invalid_datetime', $e->getMessage());
 		} catch (\Exception $e) {
 			return new \WP_Error('invalid_datetime', __('Invalid date/time format.', 'mhm-rentiva'));
 		}
 	}
 
 	/**
-	 * Calculates rental days
+	 * Whether a pickup moment is already behind us.
+	 *
+	 * Customer surfaces only (booking form, price, availability, search): an
+	 * operator records rentals after the fact through the operator check, which
+	 * deliberately does not ask this.
+	 */
+	public static function pickup_has_passed(int $start_ts): bool
+	{
+		return $start_ts < time();
+	}
+
+	/** The customer-facing refusal for a pickup that has passed. */
+	public static function past_pickup_message(): string
+	{
+		return __('The pickup time has already passed. Please choose a later date or time.', 'mhm-rentiva');
+	}
+
+	/**
+	 * Calculates rental days: whole local calendar days (site timezone), at
+	 * least 1. See SiteTime::rental_days().
 	 */
 	public static function rental_days(int $start_ts, int $end_ts): int
 	{
-		// Convert Unix timestamps to DateTime objects
-		$start_date = new \DateTime();
-		$start_date->setTimestamp($start_ts);
-
-		$end_date = new \DateTime();
-		$end_date->setTimestamp($end_ts);
-
-		// Calculate date difference
-		$interval = $start_date->diff($end_date);
-
-		// Get number of days (only days, ignore hours)
-		$days = $interval->days;
-
-		// Minimum 1 day
-		return max(1, $days);
+		return SiteTime::rental_days($start_ts, $end_ts);
 	}
 
 	/**
@@ -127,26 +133,19 @@ final class Util {
 	}
 
 	/**
-	 * Calculates total price with weekend multiplier
+	 * The rental amount for $days starting at $start_ts.
+	 *
+	 * Kept for its callers; the computation lives in RentalPricing so the
+	 * quote, the charge and every other path agree on one number.
 	 */
 	public static function total_price(int $vehicle_id, int $days, int $start_ts = 0): float
 	{
-		return self::price_breakdown($vehicle_id, $days, $start_ts)['total'];
+		return \MHMRentiva\Admin\Booking\Pricing\RentalPricing::quote_for_days($vehicle_id, $days, $start_ts)->rental_amount;
 	}
 
 	/**
-	 * The vehicle total, itemised.
-	 *
-	 * Same arithmetic total_price() has always performed -- weekend days are
-	 * charged at `mhmrentiva_vehicle_weekend_multiplier` (default 1.2) -- but
-	 * it also reports HOW the total was reached, so a screen can show the
-	 * surcharge instead of leaving the operator to wonder why two days at
-	 * 2800 came to 6720.
-	 *
-	 * total_price() delegates here rather than keeping its own copy of the
-	 * loop: one concept, one computation. A breakdown re-derived in a
-	 * template or in JavaScript is how a screen starts quoting a number the
-	 * charge does not agree with.
+	 * The rental amount, itemised -- a view of RentalPricing's quote in the
+	 * array shape this method has always returned.
 	 *
 	 * @return array{
 	 *     total: float,
@@ -160,169 +159,37 @@ final class Util {
 	 */
 	public static function price_breakdown(int $vehicle_id, int $days, int $start_ts = 0): array
 	{
-		$price_per_day = \MHMRentiva\Admin\Vehicle\Helpers\VehicleDataHelper::get_price_per_day($vehicle_id);
-
-		$empty = array(
-			'total'              => 0.0,
-			'base_price_per_day' => 0.0,
-			'days'               => $days,
-			'weekend_days'       => 0,
-			'weekday_days'       => $days,
-			'weekend_multiplier' => 1.0,
-			'weekend_surcharge'  => 0.0,
-		);
-
-		if ($price_per_day <= 0) {
-			return $empty;
-		}
-
-		// Apply Base Price Multiplier
-		$base_multiplier = (float) \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_vehicle_base_price', 1.0);
-		if ($base_multiplier > 0 && 1.0 != $base_multiplier) {
-			$price_per_day = $price_per_day * $base_multiplier;
-		}
-
-		$multiplier = (float) \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_vehicle_weekend_multiplier', 1.2);
-
-		$flat = array(
-			'total'              => $price_per_day * $days,
-			'base_price_per_day' => $price_per_day,
-			'days'               => $days,
-			'weekend_days'       => 0,
-			'weekday_days'       => $days,
-			'weekend_multiplier' => $multiplier,
-			'weekend_surcharge'  => 0.0,
-		);
-
-		// Safety check for multiplier; and without a start date there is no
-		// way to know which days fall on a weekend, so charge flat and say so.
-		if ($multiplier <= 1.0 || $start_ts <= 0) {
-			return $flat;
-		}
-
-		$total        = 0.0;
-		$surcharge    = 0.0;
-		$weekend_days = 0;
-		$current_ts   = $start_ts;
-
-		// Iterate through each day. Rental days are 24h blocks and car rental
-		// charges the day rate for the specific calendar day.
-		for ($i = 0; $i < $days; $i++) {
-			// 0 = Sunday, 6 = Saturday.
-			$day_of_week = (int) gmdate('w', $current_ts);
-
-			if (6 === $day_of_week || 0 === $day_of_week) {
-				$total     += ( $price_per_day * $multiplier );
-				$surcharge += ( $price_per_day * $multiplier ) - $price_per_day;
-				++$weekend_days;
-			} else {
-				$total += $price_per_day;
-			}
-
-			// Advance 24 hours
-			$current_ts += 86400;
-		}
+		$quote = \MHMRentiva\Admin\Booking\Pricing\RentalPricing::quote_for_days($vehicle_id, $days, $start_ts);
 
 		return array(
-			'total'              => $total,
-			'base_price_per_day' => $price_per_day,
+			'total'              => $quote->rental_amount,
+			'base_price_per_day' => $quote->daily_price,
 			'days'               => $days,
-			'weekend_days'       => $weekend_days,
-			'weekday_days'       => $days - $weekend_days,
-			'weekend_multiplier' => $multiplier,
-			'weekend_surcharge'  => $surcharge,
+			'weekend_days'       => $quote->weekend_days,
+			'weekday_days'       => $days - $quote->weekend_days,
+			'weekend_multiplier' => $quote->weekend_multiplier,
+			'weekend_surcharge'  => $quote->weekend_surcharge,
 		);
 	}
 
 	/**
-	 * Checks for overlap in the specified date range for the vehicle
+	 * Is the vehicle booked for [start_ts, end_ts)? A booking overlaps the
+	 * window (buffer included) or the window reaches one of the vehicle's
+	 * blocked days. The rule lives in BookingConflicts; this is its customer
+	 * reading, kept under the name every caller knows.
 	 */
 	public static function has_overlap(int $vehicle_id, int $start_ts, int $end_ts): bool
 	{
-		// ⚡ Optimized: direct SQL query for faster checks
-		global $wpdb;
-
-		// ⭐ TIMEZONE SYNC: Ensure MySQL and PHP are using the same timezone offset
-		$gmt_offset    = (float) get_option('gmt_offset');
-		$offset_string = ( $gmt_offset >= 0 ? '+' : '-' ) . sprintf('%02d:%02d', abs( (int) $gmt_offset), abs(( $gmt_offset - (int) $gmt_offset ) * 60));
-		$wpdb->query($wpdb->prepare('SET time_zone = %s', $offset_string));
-
-		$current_time_local = current_time('mysql');
-		$current_time_gmt   = current_time('mysql', 1);
-
-		// ⭐ Get buffer time (default 60 minutes) and convert to seconds
-		$buffer_minutes = (int) \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_booking_buffer_time', '60');
-		$buffer_seconds = $buffer_minutes * 60;
-
-		// ⭐ OMNI-QUERY: Support legacy, manual, and new frontend bookings simultaneously
-		$result = $wpdb->get_var(
-			$wpdb->prepare(
-				"
-            SELECT COUNT(*) 
-            FROM {$wpdb->posts} p
-            INNER JOIN {$wpdb->postmeta} pm_vid ON p.ID = pm_vid.post_id AND pm_vid.meta_key = '_mhmrentiva_vehicle_id'
-            INNER JOIN {$wpdb->postmeta} pm_status ON p.ID = pm_status.post_id AND pm_status.meta_key = '_mhmrentiva_status'
-            -- Date Source (Common between all types)
-            INNER JOIN {$wpdb->postmeta} pm_date_s ON p.ID = pm_date_s.post_id AND pm_date_s.meta_key = '_mhmrentiva_pickup_date'
-            INNER JOIN {$wpdb->postmeta} pm_date_e ON p.ID = pm_date_e.post_id AND pm_date_e.meta_key = '_mhmrentiva_dropoff_date'
-            -- Time Source (Fallbacks for different sources)
-            LEFT JOIN {$wpdb->postmeta} pm_time_s ON p.ID = pm_time_s.post_id AND pm_time_s.meta_key IN ('_mhmrentiva_pickup_time', '_mhmrentiva_start_time')
-            LEFT JOIN {$wpdb->postmeta} pm_time_e ON p.ID = pm_time_e.post_id AND pm_time_e.meta_key IN ('_mhmrentiva_dropoff_time', '_mhmrentiva_end_time')
-            -- Fast TS Source (If exists)
-            LEFT JOIN {$wpdb->postmeta} pm_ts_s ON p.ID = pm_ts_s.post_id AND pm_ts_s.meta_key = '_mhmrentiva_start_ts'
-            LEFT JOIN {$wpdb->postmeta} pm_ts_e ON p.ID = pm_ts_e.post_id AND pm_ts_e.meta_key = '_mhmrentiva_end_ts'
-            -- Payment Deadline
-            LEFT JOIN {$wpdb->postmeta} pm_deadline ON p.ID = pm_deadline.post_id AND pm_deadline.meta_key = '_mhmrentiva_payment_deadline'
-            
-            WHERE p.post_type = 'mhmrentiva_booking'
-            AND p.post_status = 'publish'
-            AND pm_vid.meta_value = %d
-            AND (
-                pm_status.meta_value IN ('pending_payment', 'pending', 'confirmed', 'in_progress')
-                OR (
-                    -- Defense-in-depth: a completed booking whose real end_ts is still
-                    -- in the future (e.g., cron misfire or early manual completion) must
-                    -- continue to block availability until the actual return time.
-                    -- Default 23:59:59 when dropoff_time is missing -- if unsure, block
-                    -- until end of day (safer than picking an arbitrary mid-day time).
-                    pm_status.meta_value = 'completed'
-                    AND COALESCE(
-                        CAST(pm_ts_e.meta_value AS UNSIGNED),
-                        UNIX_TIMESTAMP(CONCAT(pm_date_e.meta_value, ' ', COALESCE(NULLIF(pm_time_e.meta_value, ''), '23:59:59')))
-                    ) > UNIX_TIMESTAMP(NOW())
-                )
-            )
-            AND (
-                -- Symmetrical Overlap Logic: (StartA < EndB + Buffer) AND (StartB < EndA + Buffer)
-                -- This ensures buffer time is respected BOTH ways regardless of order
-                COALESCE(CAST(pm_ts_s.meta_value AS UNSIGNED), UNIX_TIMESTAMP(CONCAT(pm_date_s.meta_value, ' ', COALESCE(pm_time_s.meta_value, '10:00')))) < (%d + %d)
-                AND
-                %d < (COALESCE(CAST(pm_ts_e.meta_value AS UNSIGNED), UNIX_TIMESTAMP(CONCAT(pm_date_e.meta_value, ' ', COALESCE(pm_time_e.meta_value, '10:00')))) + %d)
-            )
-            AND (
-                pm_status.meta_value NOT IN ('pending_payment', 'pending') OR
-                pm_deadline.meta_value IS NULL OR
-                pm_deadline.meta_value = '' OR
-                pm_deadline.meta_value > %s
-            )
-        ",
-				$vehicle_id,
-				$end_ts,          // %d (REQ_End)
-				$buffer_seconds,   // %d (Buffer for End)
-				$start_ts,        // %d (REQ_Start)
-				$buffer_seconds,   // %d (Buffer for Start)
-				$current_time_gmt // %s (Deadline)
-			)
-		);
-
-		return (int) $result > 0;
+		return BookingConflicts::is_booked($vehicle_id, $start_ts, $end_ts);
 	}
 
 	/**
 	 * Atomic overlap check (with database lock)
 	 *
-	 * A query that could not run reads as "no overlap" here, as it always has;
-	 * a caller that must not treat that as free uses count_overlaps_locked().
+	 * A query that could not run reads as "taken": nobody books, revives or pays
+	 * on an answer that was never read. Until then it read
+	 * as "no overlap". A caller that must tell "taken" from "unknown" uses
+	 * count_overlaps_locked(), whose null is the unknown.
 	 *
 	 * @param int $exclude_booking_id A booking to leave out of the check: the one
 	 *                                being edited, which would otherwise conflict
@@ -330,118 +197,34 @@ final class Util {
 	 */
 	public static function has_overlap_locked(int $vehicle_id, int $start_ts, int $end_ts, int $exclude_booking_id = 0): bool
 	{
-		return (int) self::count_overlaps_locked($vehicle_id, $start_ts, $end_ts, $exclude_booking_id) > 0;
+		$count = self::count_overlaps_locked($vehicle_id, $start_ts, $end_ts, $exclude_booking_id);
+
+		return null === $count || $count > 0;
 	}
 
 	/**
-	 * The locked overlap count, or null when the query did not produce one.
+	 * The locked conflict count for a customer booking, or null when the
+	 * booking query did not produce one.
 	 *
-	 * A query that never ran is not visible in $wpdb->last_error: a `query`
-	 * filter returning an empty string makes wpdb::query() return false before it
-	 * flushes or records anything, and get_var() would then read the previous
-	 * query's leftover result. So the COUNT is run with query(), its false return
-	 * means "unknown", and the value is read only after a success.
+	 * Overlapping bookings, counted under the lock by
+	 * BookingConflicts::count_booking_overlaps_locked() (query(), its row
+	 * count checked, then the argument-less get_var()), plus one when the
+	 * window reaches a blocked day of the vehicle. The blocked days are read
+	 * after the vehicle's meta cache is dropped: a list cached before the lock
+	 * was taken is not what the lock protects.
+	 *
+	 * Operator paths do not come here; they count bookings only.
 	 */
 	public static function count_overlaps_locked(int $vehicle_id, int $start_ts, int $end_ts, int $exclude_booking_id = 0): ?int
 	{
-		global $wpdb;
-
-		// Lock vehicle's postmeta records.
-		//
-		// prefix-rename:ignore-start
-		// The pattern must cover BOTH the pre- and post-6.0.0 spellings, for the
-		// reason Locker::withLock() spells out: on a site running this code before
-		// the 6.0.0 rename migration has run, every row is still '_mhm_*', so a
-		// '_mhmrentiva_%' pattern selects ZERO rows and FOR UPDATE locks nothing --
-		// silently, with no error and no failing test. '_mhm' covers both families;
-		// esc_like() keeps the leading underscore literal so it cannot widen further.
-		//
-		// Note that this statement only holds a lock when the caller has already
-		// opened a transaction (see create_booking_from_data(), which wraps this
-		// call in Locker::withLock()). Under autocommit MySQL releases the row lock
-		// as soon as the statement completes.
-		$wpdb->get_results(
-			$wpdb->prepare(
-				"SELECT meta_id FROM {$wpdb->postmeta}
-             WHERE post_id = %d AND meta_key LIKE %s
-             FOR UPDATE",
-				$vehicle_id,
-				$wpdb->esc_like('_mhm') . '%'
-			)
-		);
-		// prefix-rename:ignore-end
-
-		// Conflict check with accurate date interval handling
-		// ⭐ Exclude pending bookings with expired payment deadline
-
-		// BUFFER TIME
-		// ⭐ TIMEZONE SYNC
-		$gmt_offset    = (float) get_option('gmt_offset');
-		$offset_string = ( $gmt_offset >= 0 ? '+' : '-' ) . sprintf('%02d:%02d', abs( (int) $gmt_offset), abs(( $gmt_offset - (int) $gmt_offset ) * 60));
-		$wpdb->query($wpdb->prepare('SET time_zone = %s', $offset_string));
-
-		$current_time_gmt = current_time('mysql', 1);
-
-		$buffer_minutes = (int) \MHMRentiva\Admin\Settings\Core\SettingsCore::get('mhmrentiva_booking_buffer_time', '60');
-		$buffer_seconds = $buffer_minutes * 60;
-
-		// Run the COUNT with query() and read it only after a success: when
-		// query() returns false before flush() (e.g. a `query` filter emptied the
-		// SQL), get_var() would still hand back the PREVIOUS query's result.
-		$ran = $wpdb->query(
-			$wpdb->prepare(
-				"SELECT COUNT(*) FROM {$wpdb->posts} p
-             INNER JOIN {$wpdb->postmeta} pm_vid ON p.ID = pm_vid.post_id AND pm_vid.meta_key = '_mhmrentiva_vehicle_id'
-             INNER JOIN {$wpdb->postmeta} pm_status ON p.ID = pm_status.post_id AND pm_status.meta_key = '_mhmrentiva_status'
-             -- Date Source
-             INNER JOIN {$wpdb->postmeta} pm_date_s ON p.ID = pm_date_s.post_id AND pm_date_s.meta_key = '_mhmrentiva_pickup_date'
-             INNER JOIN {$wpdb->postmeta} pm_date_e ON p.ID = pm_date_e.post_id AND pm_date_e.meta_key = '_mhmrentiva_dropoff_date'
-             -- Time Source Fallbacks
-             LEFT JOIN {$wpdb->postmeta} pm_time_s ON p.ID = pm_time_s.post_id AND pm_time_s.meta_key IN ('_mhmrentiva_pickup_time', '_mhmrentiva_start_time')
-             LEFT JOIN {$wpdb->postmeta} pm_time_e ON p.ID = pm_time_e.post_id AND pm_time_e.meta_key IN ('_mhmrentiva_dropoff_time', '_mhmrentiva_end_time')
-             -- TS Source
-             LEFT JOIN {$wpdb->postmeta} pm_ts_s ON p.ID = pm_ts_s.post_id AND pm_ts_s.meta_key = '_mhmrentiva_start_ts'
-             LEFT JOIN {$wpdb->postmeta} pm_ts_e ON p.ID = pm_ts_e.post_id AND pm_ts_e.meta_key = '_mhmrentiva_end_ts'
-             -- Payment Deadline
-             LEFT JOIN {$wpdb->postmeta} pm_deadline ON p.ID = pm_deadline.post_id AND pm_deadline.meta_key = '_mhmrentiva_payment_deadline'
-             
-             WHERE p.post_type = 'mhmrentiva_booking'
-             AND p.post_status = 'publish'
-             AND p.ID <> %d
-             AND pm_vid.meta_value = %d
-             AND pm_status.meta_value IN ('pending_payment', 'pending', 'confirmed', 'in_progress')
-             AND (
-                 -- Symmetrical Overlap Logic
-                 COALESCE(CAST(pm_ts_s.meta_value AS UNSIGNED), UNIX_TIMESTAMP(CONCAT(pm_date_s.meta_value, ' ', COALESCE(pm_time_s.meta_value, '10:00')))) < (%d + %d)
-                 AND
-                 %d < (COALESCE(CAST(pm_ts_e.meta_value AS UNSIGNED), UNIX_TIMESTAMP(CONCAT(pm_date_e.meta_value, ' ', COALESCE(pm_time_e.meta_value, '10:00')))) + %d)
-             )
-             AND (
-                 pm_status.meta_value NOT IN ('pending_payment', 'pending') OR
-                 pm_deadline.meta_value IS NULL OR
-                 pm_deadline.meta_value = '' OR
-                 pm_deadline.meta_value > %s
-             )",
-				$exclude_booking_id, // 0 excludes nothing: post IDs start at 1.
-				$vehicle_id,
-				$end_ts,
-				$buffer_seconds,
-				$start_ts,
-				$buffer_seconds,
-				$current_time_gmt
-			)
-		);
-		// An ungrouped COUNT(*) yields exactly one row, zero matches included. Any
-		// other row count (false, or 0 after something reran a query on this
-		// connection mid-flight) means the result in hand is not this COUNT's.
-		if (1 !== $ran) {
+		$count = BookingConflicts::count_booking_overlaps_locked($vehicle_id, $start_ts, $end_ts, $exclude_booking_id);
+		if (null === $count) {
 			return null;
 		}
 
-		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- no SQL is passed; this reads the result of the prepared COUNT above.
-		$count = $wpdb->get_var();
+		wp_cache_delete($vehicle_id, 'post_meta');
 
-		return null === $count ? null : (int) $count;
+		return BookingConflicts::hits_blocked_day($vehicle_id, $start_ts, $end_ts) ? $count + 1 : $count;
 	}
 
 	/**
@@ -470,9 +253,27 @@ final class Util {
 		// 1. Check Primary Vehicle Availability
 		$primary_result = self::check_availability($vehicle_id, $pickup_date, $pickup_time, $dropoff_date, $dropoff_time);
 
-		// A vehicle that is not offered for rental at all is not a date problem: keep that
-		// refusal as it is instead of turning it into "not available, try these".
-		if ($primary_result['ok'] || 'service_unavailable' === ( $primary_result['code'] ?? '' )) {
+		// A vehicle that is not offered for rental at all is not a date problem, and
+		// dates that do not form a window have no alternatives: keep those refusals as
+		// they are instead of turning them into "not available, try these".
+		$code = (string) ( $primary_result['code'] ?? '' );
+		if (! $primary_result['ok'] && in_array($code, array( 'service_unavailable', 'invalid_dates' ), true)) {
+			return $primary_result;
+		}
+
+		// Customer surfaces only (this method's callers: booking form, vehicle
+		// details, public REST): a pickup that has passed cannot be booked. The
+		// operator's own check does not ask -- rentals are recorded after the fact.
+		$window = self::parse_datetimes($pickup_date, $pickup_time, $dropoff_date, $dropoff_time);
+		if (! is_wp_error($window) && self::pickup_has_passed( (int) $window['start_ts'])) {
+			return array(
+				'ok'      => false,
+				'code'    => 'past_pickup',
+				'message' => self::past_pickup_message(),
+			);
+		}
+
+		if ($primary_result['ok']) {
 			return $primary_result;
 		}
 
@@ -505,9 +306,14 @@ final class Util {
 	}
 
 	/**
-	 * Checks availability and returns result (with caching)
+	 * The refusal every rental availability check gives before it looks at
+	 * dates: no such vehicle, not offered for rental, not active, or a window
+	 * that does not parse. Null when none applies; otherwise the refusal,
+	 * else the parsed window under 'window'.
+	 *
+	 * @return array{ok: bool, code?: string, message?: string, window?: array{start_ts: int, end_ts: int}}
 	 */
-	public static function check_availability(int $vehicle_id, string $pickup_date, string $pickup_time, string $dropoff_date, string $dropoff_time): array
+	private static function availability_precheck(int $vehicle_id, string $pickup_date, string $pickup_time, string $dropoff_date, string $dropoff_time): array
 	{
 		// Validate vehicle existence
 		if (get_post_type($vehicle_id) !== 'mhmrentiva_vehicle') {
@@ -544,19 +350,96 @@ final class Util {
 		$datetime_result = self::parse_datetimes($pickup_date, $pickup_time, $dropoff_date, $dropoff_time);
 
 		if (is_wp_error($datetime_result)) {
+			// The parser's own reason ("Return date must be after pickup date."),
+			// not a generic "check your dates": the visitor and the operator both
+			// need to know WHICH rule the dates broke.
 			return array(
 				'ok'      => false,
-				'code'    => 'invalid_input',
-				'message' => __('Invalid date selection. Please check your pickup and return dates.', 'mhm-rentiva'),
+				'code'    => 'invalid_dates',
+				'message' => $datetime_result->get_error_message(),
 			);
 		}
+
+		return array(
+			'ok'     => true,
+			'window' => $datetime_result,
+		);
+	}
+
+	/**
+	 * The "free" answer: days and price for the window.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private static function available_result(int $vehicle_id, int $start_ts, int $end_ts): array
+	{
+		$days = self::rental_days($start_ts, $end_ts);
+
+		return array(
+			'ok'            => true,
+			'code'          => 'ok',
+			'message'       => (string) self::availability_message('ok'),
+			'days'          => $days,
+			'price_per_day' => \MHMRentiva\Admin\Vehicle\Helpers\VehicleDataHelper::get_price_per_day($vehicle_id),
+			'total_price'   => self::total_price($vehicle_id, $days, $start_ts),
+			'start_ts'      => $start_ts,
+			'end_ts'        => $end_ts,
+		);
+	}
+
+	/**
+	 * The operator's availability check (manual booking): the same refusals
+	 * as check_availability(), but bookings only and straight from the
+	 * database. A blocked day does not refuse the operator -- the booking is
+	 * saved and the days are named in a notice -- and a customer's cached
+	 * "booked" for the same window must not refuse them either, so this
+	 * neither reads nor writes the availability cache.
+	 *
+	 * @return array<string, mixed> check_availability()'s shape, plus 'blocked_days' (list of `Y-m-d`) on success.
+	 */
+	public static function check_availability_for_operator(int $vehicle_id, string $pickup_date, string $pickup_time, string $dropoff_date, string $dropoff_time): array
+	{
+		$precheck = self::availability_precheck($vehicle_id, $pickup_date, $pickup_time, $dropoff_date, $dropoff_time);
+		if (! $precheck['ok'] || ! isset($precheck['window'])) {
+			return $precheck;
+		}
+
+		$start_ts = $precheck['window']['start_ts'];
+		$end_ts   = $precheck['window']['end_ts'];
+
+		if (BookingConflicts::bookings_overlap($vehicle_id, $start_ts, $end_ts)) {
+			return self::unavailable_result();
+		}
+
+		$result                 = self::available_result($vehicle_id, $start_ts, $end_ts);
+		$result['blocked_days'] = BookingConflicts::blocked_days_in($vehicle_id, $start_ts, $end_ts);
+
+		return $result;
+	}
+
+	/**
+	 * Checks availability and returns result (with caching)
+	 *
+	 * The customer's check: a booking or a blocked day makes the window
+	 * unavailable (Util::has_overlap()). A cached "available" is re-verified;
+	 * a cached "unavailable" is served as it is, which is why every writer of
+	 * bookings or blocked days drops the vehicle's cache.
+	 */
+	public static function check_availability(int $vehicle_id, string $pickup_date, string $pickup_time, string $dropoff_date, string $dropoff_time): array
+	{
+		$precheck = self::availability_precheck($vehicle_id, $pickup_date, $pickup_time, $dropoff_date, $dropoff_time);
+		if (! $precheck['ok'] || ! isset($precheck['window'])) {
+			return $precheck;
+		}
+
+		$datetime_result = $precheck['window'];
 
 		$start_ts = $datetime_result['start_ts'];
 		$end_ts   = $datetime_result['end_ts'];
 
 		// ⭐ Check from cache (but with shorter TTL for critical checks)
 		// Cache is useful for performance but can show stale data
-		// For critical operations, we'll use has_overlap_locked instead
+		// Decisions that write a booking use the locked count instead (BookingConflicts / Util::count_overlaps_locked()).
 		$cached_result = \MHMRentiva\Admin\Booking\Helpers\Cache::getAvailability($vehicle_id, $start_ts, $end_ts);
 		if ($cached_result !== null) {
 			// ⚠️ Cache hit - but verify with real-time check if result is "available"
@@ -566,45 +449,73 @@ final class Util {
 				// This ensures we don't show stale "available" data
 				if (self::has_overlap($vehicle_id, $start_ts, $end_ts)) {
 					// Cache was stale - return unavailable
-					return array(
-						'ok'      => false,
-						'code'    => 'unavailable',
-						'message' => __('This vehicle is already booked for the selected dates. Please choose different dates or select another vehicle.', 'mhm-rentiva'),
-					);
+					return self::unavailable_result();
 				}
 			}
-			return $cached_result;
+			return self::worded($cached_result);
 		}
 
 		// Overlap detection
 		if (self::has_overlap($vehicle_id, $start_ts, $end_ts)) {
-			$result = array(
-				'ok'      => false,
-				'code'    => 'unavailable',
-				'message' => __('This vehicle is already booked for the selected dates. Please choose different dates or select another vehicle.', 'mhm-rentiva'),
-			);
+			$result = self::unavailable_result();
 		} else {
-			// Calculate days and pricing
-			$days          = self::rental_days($start_ts, $end_ts);
-			$price_per_day = \MHMRentiva\Admin\Vehicle\Helpers\VehicleDataHelper::get_price_per_day($vehicle_id);
-			$total_price   = self::total_price($vehicle_id, $days, $start_ts);
-
-			$result = array(
-				'ok'            => true,
-				'code'          => 'ok',
-				'message'       => __('✅ Great! This vehicle is available for your selected dates.', 'mhm-rentiva'),
-				'days'          => $days,
-				'price_per_day' => $price_per_day,
-				'total_price'   => $total_price,
-				'start_ts'      => $start_ts,
-				'end_ts'        => $end_ts,
-			);
+			$result = self::available_result($vehicle_id, $start_ts, $end_ts);
 		}
 
-		// Save result to cache
-		\MHMRentiva\Admin\Booking\Helpers\Cache::setAvailability($vehicle_id, $start_ts, $end_ts, $result);
+		// The cache holds one answer per vehicle and window for every visitor,
+		// so it holds no words: the message is written in the reader's language.
+		$cached = $result;
+		unset($cached['message']);
+		\MHMRentiva\Admin\Booking\Helpers\Cache::setAvailability($vehicle_id, $start_ts, $end_ts, $cached);
 
 		return $result;
+	}
+
+	/**
+	 * The message of an availability answer, in the language of the current
+	 * request. Null for a code this check does not answer with.
+	 */
+	private static function availability_message(string $code): ?string
+	{
+		switch ($code) {
+			case 'ok':
+				return __('✅ Great! This vehicle is available for your selected dates.', 'mhm-rentiva');
+			case 'unavailable':
+				return __('This vehicle is already booked for the selected dates. Please choose different dates or select another vehicle.', 'mhm-rentiva');
+		}
+
+		return null;
+	}
+
+	/**
+	 * A cached answer with its message written now. An entry cached before
+	 * messages were left out still carries one, in whatever language its first
+	 * reader had; it is replaced too.
+	 *
+	 * @param array<string, mixed> $answer
+	 * @return array<string, mixed>
+	 */
+	private static function worded(array $answer): array
+	{
+		$code    = (string) ( $answer['code'] ?? '' );
+		$message = self::availability_message($code);
+		if (null !== $message) {
+			$answer['message'] = $message;
+		}
+
+		return $answer;
+	}
+
+	/**
+	 * @return array{ok: false, code: string, message: string}
+	 */
+	private static function unavailable_result(): array
+	{
+		return array(
+			'ok'      => false,
+			'code'    => 'unavailable',
+			'message' => (string) self::availability_message('unavailable'),
+		);
 	}
 
 	/**
@@ -710,7 +621,7 @@ final class Util {
 			}
 		}
 
-		$all_vehicles = get_posts($query_args);
+		$all_vehicles = get_posts(\MHMRentiva\Admin\Vehicle\Helpers\VehicleDataHelper::prefilter_service_clause($query_args));
 
 		$all_vehicles = array_values(
 			array_filter(
@@ -940,7 +851,7 @@ final class Util {
 	// check_availability_locked() lived here until 6.0.3: a correctly built locked
 	// availability check that nothing ever called, in either edition. It was the
 	// only caller of Locker::withLock(), which is how the locking layer came to be
-	// entirely dead while the live booking path ran unprotected (finding C-01).
+	// entirely dead while the live booking path ran unprotected.
 	// The live path now locks for itself in
 	// WooCommerceBridge::create_booking_from_data(); this scaffolding is removed
 	// rather than left as a second, unexercised way to do the same thing.

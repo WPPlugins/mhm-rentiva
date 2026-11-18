@@ -42,7 +42,7 @@
         "check-i18n-placeholders": "php bin/check-i18n-placeholders.php",
         "check-i18n-markup": "php bin/check-i18n-markup.php",
         "check-po-untranslated": "php bin/check-po-untranslated.php",
-        "carve-gates": ["@phpstan", "@crippleware", "php bin/check-guarded-refs.php", "php bin/check-manifest.php", "php bin/check-shipped-surface.php", "php bin/check-icon-concepts.php", "php bin/check-unguarded-pro-refs.php", "php bin/check-external-http.php", "php bin/check-no-pro-refs.php", "php bin/check-refund-status-writers.php"],
+        "carve-gates": ["@phpstan", "@crippleware", "php bin/check-guarded-refs.php", "php bin/check-manifest.php", "php bin/check-shipped-surface.php", "php bin/check-icon-concepts.php", "php bin/check-unguarded-pro-refs.php", "php bin/check-external-http.php", "php bin/check-no-pro-refs.php", "php bin/check-refund-status-writers.php", "php bin/check-payment-view-writers.php"],
         "phpcs:release": "@php ./vendor/bin/phpcs --standard=phpcs.xml mhm-rentiva.php uninstall.php src templates assets/blocks",
         "phpcbf:release": "@php ./vendor/bin/phpcbf --standard=phpcs.xml mhm-rentiva.php uninstall.php src templates assets/blocks",
         "plugin-check:release": "php -d memory_limit=512M $(command -v wp) plugin check mhm-rentiva --path=/var/www/html --allow-root --format=json --ignore-codes=hidden_files --exclude-directories=tests,bin,website,.github,.ai,.agent,.agents,pcp,stubs,.intelephense,.vscode,build,docs,specs,.worktrees --exclude-files=.gitignore,.phpunit.result.cache,.tmp_scan.csv,.tmp_phpscan.csv,cookie_debug.php,generate-clean-pot.php,update-pot-ultimate.php,wp-stubs.php,AGENTS.md,PROJECT_GUIDE.md,PROJECT_MEMORIES.md,SHORTCODES.md,SKILLS.md,UI_CONTRACTS.md,README-tr.md,arac-kiralama-vip-transfer-theme-tasarim.md,phpunit.xml.dist,RELEASE_CHECKLIST.md",
@@ -75,9 +75,9 @@
     },
     "require-dev": {
         "dealerdirect/phpcodesniffer-composer-installer": "^1.1",
-        "phpunit/phpunit": "^9.6",
+        "phpunit/phpunit": "^9.6.33",
         "php-stubs/woocommerce-stubs": "^10.4",
-        "wp-coding-standards/wpcs": "^3.2",
+        "wp-coding-standards/wpcs": "^3.4.1",
         "yoast/phpunit-polyfills": "^2.0",
         "phpcompatibility/phpcompatibility-wp": "*",
         "phpstan/phpstan": "^2.0",
@@ -85,9 +85,10 @@
         "php-stubs/wordpress-stubs": "^6.7",
         "php-stubs/wp-cli-stubs": "^2.12",
         "composer/installers": "^2.3",
-        "wpackagist-plugin/elementor": "*"
+        "wpackagist-plugin/elementor": "*",
+        "squizlabs/php_codesniffer": "^3.13.6"
     },
     "require": {
-        "mhm/ui-core": "^0.17"
+        "mhm/ui-core": "^0.20"
     }
 }

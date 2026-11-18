@@ -72,7 +72,7 @@ final class BookingColumns {
 		'mhmrentiva_year',
 		'mhmrentiva_customer_email',
 		'mhmrentiva_customer_id',
-		// View engine (Faz 2): which face of the screen is active. Same
+		// View engine: which face of the screen is active. Same
 		// bookmarkable-display-parameter reasoning as the params above.
 		'mhmrentiva_view',
 	);
@@ -153,8 +153,8 @@ final class BookingColumns {
 		add_action( 'pre_get_posts', array( self::class, 'apply_custom_filters' ) );
 		add_action( 'admin_enqueue_scripts', array( self::class, 'enqueue_scripts' ) );
 		add_filter( 'the_title', array( self::class, 'modify_booking_title' ), 10, 2 );
-		// "Approve" row action (Faz 2 Task 7) -- the only per-row link
-		// surface this screen has (Faz 1a's in-place transform added no
+		// "Approve" row action -- the only per-row link
+		// surface this screen has (the in-place transform added no
 		// row-level links of its own), so it goes into the same native
 		// post_row_actions slot core's Edit/Quick Edit/Trash/View already
 		// use, rather than a second link location.
@@ -178,7 +178,7 @@ final class BookingColumns {
 		// answers the neutral seam, its actions — the flex row jQuery used to
 		// build with wrapAll() is server markup now.
 		add_action( ListScreenLayout::HEADER_ACTION, array( self::class, 'render_toolbar_row' ), 5 );
-		// Calendar face (Faz 2 view engine) — replaces the retired
+		// Calendar face (view engine) — replaces the retired
 		// add_booking_calendar(). Genuine always-on Lite functionality (a
 		// screen FACE, not a Pro teaser), so — like the toolbar row above —
 		// it is unconditional rather than gated behind the extras filter the
@@ -207,8 +207,8 @@ final class BookingColumns {
 
 	/**
 	 * `post_row_actions` filter callback -- adds the "Approve" link
-	 * (Faz 2 Task 7) for `pending` bookings only. Styling (green pill/button
-	 * look) lands in Task 8; this emits plain markup: `rv-bkl-approve` class
+	 * for `pending` bookings only. Styling (green pill/button
+	 * look) lives in the stylesheet; this emits plain markup: `rv-bkl-approve` class
 	 * + `data-booking-id`, consumed by assets/js/admin/booking-approve.js.
 	 *
 	 * Placed FIRST in the returned array (rather than appended) so it reads
@@ -320,7 +320,7 @@ final class BookingColumns {
 				\MHMRentiva\Admin\Core\AssetManager::get_file_version( 'assets/css/admin/booking-calendar.css' )
 			);
 
-			// Faz 2 Task 8 skin: toggle + occupancy matrix + approve action.
+			// Screen skin: toggle + occupancy matrix + approve action.
 			// Declared as a dependency of booking-list.css below so it loads
 			// after the base calendar files but before the screen skin.
 			wp_enqueue_style(
@@ -331,8 +331,8 @@ final class BookingColumns {
 			);
 
 			// Refined skin — now declares its dependency chain explicitly
-			// (Faz 2 Task 8; it used to declare none, unlike vehicle-list.css's
-			// equivalent, so load order relied on call order alone).
+			// (it used to declare none, unlike vehicle-list.css's equivalent,
+			// so load order relied on call order alone).
 			wp_enqueue_style(
 				'mhm-rentiva-booking-list',
 				MHMRENTIVA_PLUGIN_URL . 'assets/css/admin/booking-list.css',
@@ -340,8 +340,8 @@ final class BookingColumns {
 				\MHMRentiva\Admin\Core\AssetManager::get_file_version( 'assets/css/admin/booking-list.css' )
 			);
 
-			// assets/js/admin/booking-calendar.js is NOT enqueued here (Faz 2
-			// Task 5 retirement): it drove the old aggregate grid's month-nav
+			// assets/js/admin/booking-calendar.js is NOT enqueued here
+			// (retired): it drove the old aggregate grid's month-nav
 			// by querying DOM ids (`monthYear`/`calendarDays`/`prevMonth`/
 			// `nextMonth`) that renderer never actually printed — the markup
 			// used `.calendar-nav-btn`/`.calendar-current` instead, so the
@@ -390,10 +390,10 @@ final class BookingColumns {
 				)
 			);
 
-			// "Approve" row action (Faz 2 Task 7). Own small script rather
+			// "Approve" row action. Own small script rather
 			// than folded into booking-list-filters.js: that file is layout/
 			// filter-submit plumbing with no AJAX writes in it anywhere, and
-			// this is the one new write endpoint in this round -- keeping it
+			// this is the one write endpoint on this screen -- keeping it
 			// in its own file keeps the guard-carrying network call isolated
 			// and easy to find/remove independently of the layout script.
 			wp_enqueue_script(
@@ -424,7 +424,7 @@ final class BookingColumns {
 	public static function add_body_class( string $classes ): string {
 		$classes .= ' mhm-booking-list';
 
-		// Faz 2 view engine: face-scoped visibility CSS keys off this class
+		// View engine: face-scoped visibility CSS keys off this class
 		// (booking-list.css); 'list' carries no face class at all.
 		$view = self::get_current_view();
 		if ( 'calendar' === $view ) {
@@ -562,7 +562,10 @@ final class BookingColumns {
 
 			case 'mhmrentiva_booking_payment':
 				// Check both old and new meta keys
-				$status    = (string) ( get_post_meta( $post_id, '_mhmrentiva_booking_payment_status', true ) ?: get_post_meta( $post_id, '_mhmrentiva_payment_status', true ) );
+				// The derived payment view (PaymentView): a paid deposit that still
+				// owes reads "Partially paid"; the current key wins over the legacy
+				// one (the old order here read the legacy key first).
+				$status    = \MHMRentiva\Admin\Booking\Core\PaymentView::status( $post_id );
 				$amount    = \MHMRentiva\Admin\Payment\Core\PaymentState::forBooking( $post_id )->paid();
 				$currency  = (string) ( get_post_meta( $post_id, '_mhmrentiva_booking_payment_currency', true ) ?: get_post_meta( $post_id, '_mhmrentiva_payment_currency', true ) );
 				$gateway   = (string) ( get_post_meta( $post_id, '_mhmrentiva_booking_payment_gateway', true ) ?: get_post_meta( $post_id, '_mhmrentiva_payment_gateway', true ) );
@@ -573,8 +576,8 @@ final class BookingColumns {
 				}
 
 				echo '<div class="payment-info">';
-				$label       = $status ? self::get_payment_status_label( $status ) : __( 'Unpaid', 'mhm-rentiva' );
-				$status_slug = sanitize_html_class( $status ?: 'unpaid' );
+				$label       = \MHMRentiva\Admin\Booking\Core\PaymentView::label( $status );
+				$status_slug = sanitize_html_class( $status );
 				echo '<span class="badge payment-status-' . esc_attr( $status_slug ) . '">' . esc_html( $label ) . '</span>';
 
 				if ( $amount > 0 ) {
@@ -658,7 +661,7 @@ final class BookingColumns {
 			);
 			$q->set( 'orderby', 'meta_value_num' );
 		} elseif ( $orderby === 'mhmrentiva_booking_payment' ) {
-			// A derived amount has no column to sort on. Spec §4.4: the sort
+			// A derived amount has no column to sort on. The sort
 			// moves to _mhmrentiva_total_price, which IS stored. Sorting by the
 			// retired key produced an empty result set on every site, so this
 			// is a repair, not a behaviour change.
@@ -786,7 +789,7 @@ final class BookingColumns {
 	}
 
 	/**
-	 * Segmented view-switch control (List | Calendar) — Faz 2 view engine.
+	 * Segmented view-switch control (List | Calendar) — view engine.
 	 *
 	 * Its own block rather than folded into toolbar_actions(): that method's
 	 * neutral-seam contract is a house rule pinned by BookingToolbarSeamTest
@@ -799,7 +802,7 @@ final class BookingColumns {
 	 * all, and the toggle simply stands alone.
 	 *
 	 * Markup only (`rv-view-toggle` / `rv-view-toggle__btn` / `is-active`);
-	 * styling lands in Task 8.
+	 * styling lives in the stylesheet.
 	 */
 	public static function render_view_toggle(): void {
 		global $pagenow, $post_type;
@@ -925,12 +928,17 @@ final class BookingColumns {
 		// The status dropdown that used to render here became the chip strip
 		// (status_chips()) — same registered query var, one filter UI.
 
-		// Payment status filter
-		$pcur = self::get_query_text( 'mhmrentiva_payment_status' );
+		// Payment status filter — offers the statuses the row badges show
+		// (PaymentView::status()), only those some booking actually has.
+		$pcur   = self::get_query_text( 'mhmrentiva_payment_status' );
+		$in_use = self::get_payment_statuses_in_use( 'trash' === get_query_var( 'post_status' ) );
 		echo '<select name="mhmrentiva_payment_status" class="postform">';
 		echo '  <option value="">' . esc_html__( 'All payments', 'mhm-rentiva' ) . '</option>';
-		foreach ( array( 'unpaid', 'paid', 'refunded', 'failed' ) as $s ) {
-			$label = self::get_payment_status_label( $s );
+		foreach ( \MHMRentiva\Admin\Booking\Core\PaymentView::statuses() as $s ) {
+			if ( ! in_array( $s, $in_use, true ) && $pcur !== $s ) {
+				continue;
+			}
+			$label = \MHMRentiva\Admin\Booking\Core\PaymentView::label( $s );
 			echo '  <option value="' . esc_attr( $s ) . '"' . selected( $pcur, $s, false ) . '>' . esc_html( $label ) . '</option>';
 		}
 		echo '</select>';
@@ -951,6 +959,79 @@ final class BookingColumns {
 			}
 			echo '</select>';
 		}
+	}
+
+	/**
+	 * Derived payment statuses (PaymentView::status()) some booking has.
+	 *
+	 * @return array<int, string>
+	 */
+	private static function get_payment_statuses_in_use( bool $trash = false ): array {
+		return array_values( array_unique( self::payment_status_by_booking( $trash ) ) );
+	}
+
+	/**
+	 * PaymentView::status() of every booking, resolved in one query:
+	 * booking ID => derived payment status.
+	 *
+	 * Mirrors status(): the current key wins over the legacy one, none is
+	 * 'unpaid', the legacy values completed / processing / on-hold read as
+	 * paid / pending / pending (PaymentView::LEGACY), and a paid deposit
+	 * booking with a balance is partially paid. BookingPaymentFilterTest pins
+	 * that the two agree. Each key is a key-restricted LEFT JOIN, so the cost
+	 * is linear in the number of bookings; a meta_query OR over the two
+	 * status keys is not (see the status chip note in apply_status_filter()).
+	 * Auto-drafts are left out, and trash unless $trash (the Trash view lists
+	 * only trashed bookings).
+	 *
+	 * @return array<int, string>
+	 */
+	private static function payment_status_by_booking( bool $trash ): array {
+		global $wpdb;
+
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT b.ID, CASE
+                    WHEN b.status = 'paid'
+                        AND b.payment_type = 'deposit'
+                        AND CAST(COALESCE(NULLIF(b.remaining, ''), '0') AS DECIMAL(20,6)) > 0
+                    THEN 'partially_paid'
+                    ELSE b.status
+                END AS payment_status
+                FROM (
+                    SELECT p.ID,
+                        CASE COALESCE(NULLIF(ps1.meta_value, ''), NULLIF(ps2.meta_value, ''), 'unpaid')
+                            WHEN 'completed' THEN 'paid'
+                            WHEN 'processing' THEN 'pending'
+                            WHEN 'on-hold' THEN 'pending'
+                            ELSE COALESCE(NULLIF(ps1.meta_value, ''), NULLIF(ps2.meta_value, ''), 'unpaid')
+                        END AS status,
+                        pt.meta_value AS payment_type,
+                        pr.meta_value AS remaining
+                    FROM {$wpdb->posts} p
+                    LEFT JOIN {$wpdb->postmeta} ps1 ON ps1.post_id = p.ID AND ps1.meta_key = %s
+                    LEFT JOIN {$wpdb->postmeta} ps2 ON ps2.post_id = p.ID AND ps2.meta_key = %s
+                    LEFT JOIN {$wpdb->postmeta} pt ON pt.post_id = p.ID AND pt.meta_key = %s
+                    LEFT JOIN {$wpdb->postmeta} pr ON pr.post_id = p.ID AND pr.meta_key = %s
+                    WHERE p.post_type = %s
+                    AND p.post_status <> 'auto-draft' AND ( p.post_status = 'trash' ) = %d
+                ) b",
+				'_mhmrentiva_payment_status',
+				'_mhmrentiva_booking_payment_status',
+				'_mhmrentiva_payment_type',
+				'_mhmrentiva_remaining_amount',
+				'mhmrentiva_booking',
+				$trash ? 1 : 0
+			),
+			ARRAY_A
+		);
+
+		$by_booking = array();
+		foreach ( (array) $rows as $row ) {
+			$by_booking[ (int) $row['ID'] ] = (string) $row['payment_status'];
+		}
+
+		return $by_booking;
 	}
 
 	/**
@@ -1019,10 +1100,12 @@ final class BookingColumns {
                     LEFT JOIN {$wpdb->postmeta} pm_s1 ON p.ID = pm_s1.post_id AND pm_s1.meta_key = %s
                     LEFT JOIN {$wpdb->postmeta} pm_s2 ON p.ID = pm_s2.post_id AND pm_s2.meta_key = %s
                     WHERE p.post_type = %s
+                    AND p.post_status <> 'auto-draft' AND ( p.post_status = 'trash' ) = %d
                     AND COALESCE(NULLIF(pm_s1.meta_value, ''), NULLIF(pm_s2.meta_value, ''), 'pending') = %s",
 					\MHMRentiva\Admin\Core\MetaKeys::BOOKING_STATUS,
 					'_mhmrentiva_booking_status',
 					'mhmrentiva_booking',
+					'trash' === $q->get( 'post_status' ) ? 1 : 0,
 					$booking_status_filter
 				)
 			);
@@ -1033,24 +1116,24 @@ final class BookingColumns {
 			$q->set( 'post__in', ! empty( $status_ids ) ? $status_ids : array( 0 ) );
 		}
 		$payment_status_filter = self::get_query_text( 'mhmrentiva_payment_status' );
-		if ( '' !== $payment_status_filter ) {
-			$val = $payment_status_filter;
-			if ( in_array( $val, array( 'unpaid', 'paid', 'refunded', 'failed' ), true ) ) {
-				// Check both the old and the new meta keys
-				$meta[] = array(
-					'relation' => 'OR',
-					array(
-						'key'     => '_mhmrentiva_booking_payment_status',
-						'value'   => $val,
-						'compare' => '=',
-					),
-					array(
-						'key'     => '_mhmrentiva_payment_status',
-						'value'   => $val,
-						'compare' => '=',
-					),
-				);
+		if ( in_array( $payment_status_filter, \MHMRentiva\Admin\Booking\Core\PaymentView::statuses(), true ) ) {
+			// Same derivation as the row badge (PaymentView::status()), resolved
+			// to IDs in one pass. Not a meta_query: an OR over the two status
+			// keys compiles to unrestricted postmeta self-joins (see the status
+			// chip note above).
+			$payment_ids = array_keys(
+				array_filter(
+					self::payment_status_by_booking( 'trash' === $q->get( 'post_status' ) ),
+					static fn ( string $status ): bool => $status === $payment_status_filter
+				)
+			);
+
+			// Narrow the status chip's set instead of replacing it.
+			$current = array_map( 'intval', (array) $q->get( 'post__in' ) );
+			if ( ! empty( $current ) ) {
+				$payment_ids = array_values( array_intersect( $current, $payment_ids ) );
 			}
+			$q->set( 'post__in', ! empty( $payment_ids ) ? $payment_ids : array( 0 ) );
 		}
 		$payment_gateway_filter = self::get_query_text( 'mhmrentiva_payment_gateway' );
 		if ( '' !== $payment_gateway_filter ) {
@@ -1072,26 +1155,6 @@ final class BookingColumns {
 			$meta['relation'] = 'AND';
 			$q->set( 'meta_query', $meta );
 		}
-	}
-
-	/**
-	 * Return localized label for payment status.
-	 */
-	private static function get_payment_status_label( string $status ): string {
-		$labels = array(
-			'unpaid'               => __( 'Unpaid', 'mhm-rentiva' ),
-			'paid'                 => __( 'Paid', 'mhm-rentiva' ),
-			'refunded'             => __( 'Refunded', 'mhm-rentiva' ),
-			'failed'               => __( 'Failed', 'mhm-rentiva' ),
-			'pending_verification' => __( 'Pending Verification', 'mhm-rentiva' ),
-			'pending'              => __( 'Pending', 'mhm-rentiva' ),
-			'cancelled'            => __( 'Cancelled', 'mhm-rentiva' ),
-			'processing'           => __( 'Processing', 'mhm-rentiva' ),
-			'on-hold'              => __( 'On Hold', 'mhm-rentiva' ),
-			'completed'            => __( 'Paid', 'mhm-rentiva' ),
-		);
-
-		return $labels[ $status ] ?? ucfirst( $status );
 	}
 
 	/**
@@ -1213,7 +1276,7 @@ final class BookingColumns {
 				),
 			),
 			array(
-				'label' => __( 'Monthly Revenue', 'mhm-rentiva' ),
+				'label' => __( 'Bookings Value This Month', 'mhm-rentiva' ),
 				'value' => self::format_price( $stats['monthly_revenue'] ),
 				'icon'  => 'revenue',
 				'delta' => array(
@@ -1344,8 +1407,6 @@ final class BookingColumns {
 	 * Calculate revenue trend.
 	 */
 	private static function calculate_revenue_trend( int $trend_range_days ): float {
-		global $wpdb;
-
 		// Current period: full current calendar month
 		$current_period_start = gmdate( 'Y-m-01' );
 		$current_period_end   = gmdate( 'Y-m-t' ) . ' 23:59:59'; // last day of current month, end of day
@@ -1354,43 +1415,10 @@ final class BookingColumns {
 		$previous_period_start = gmdate( 'Y-m-01', strtotime( 'first day of last month' ) );
 		$previous_period_end   = gmdate( 'Y-m-t', strtotime( 'last day of last month' ) ) . ' 23:59:59'; // last day of previous month, end of day
 
-		// Current period revenue - ONLY COMPLETED AND CONFIRMED BOOKINGS
-		$current_revenue = (float) $wpdb->get_var(
-			$wpdb->prepare(
-				"SELECT SUM(CAST(pm.meta_value AS DECIMAL(10,2))) 
-             FROM {$wpdb->posts} p
-             INNER JOIN {$wpdb->postmeta} pm ON p.ID = pm.post_id
-             INNER JOIN {$wpdb->postmeta} pm_status ON p.ID = pm_status.post_id
-             WHERE p.post_type = %s AND p.post_status IN ('publish', 'private', 'pending') AND p.post_status != 'trash'
-             AND pm.meta_key = %s
-             AND pm_status.meta_key = '_mhmrentiva_status'
-             AND pm_status.meta_value IN ('completed', 'confirmed')
-             AND p.post_date >= %s AND p.post_date <= %s",
-				'mhmrentiva_booking',
-				'_mhmrentiva_total_price',
-				$current_period_start,
-				$current_period_end
-			)
-		);
-
-		// Previous period revenue - ONLY COMPLETED AND CONFIRMED BOOKINGS
-		$previous_revenue = (float) $wpdb->get_var(
-			$wpdb->prepare(
-				"SELECT SUM(CAST(pm.meta_value AS DECIMAL(10,2))) 
-             FROM {$wpdb->posts} p
-             INNER JOIN {$wpdb->postmeta} pm ON p.ID = pm.post_id
-             INNER JOIN {$wpdb->postmeta} pm_status ON p.ID = pm_status.post_id
-             WHERE p.post_type = %s AND p.post_status IN ('publish', 'private', 'pending') AND p.post_status != 'trash'
-             AND pm.meta_key = %s
-             AND pm_status.meta_key = '_mhmrentiva_status'
-             AND pm_status.meta_value IN ('completed', 'confirmed')
-             AND p.post_date >= %s AND p.post_date <= %s",
-				'mhmrentiva_booking',
-				'_mhmrentiva_total_price',
-				$previous_period_start,
-				$previous_period_end
-			)
-		);
+		// The canonical booking value (confirmed, in progress, completed) --
+		// the same figure the dashboard and the vehicles list show.
+		$current_revenue  = \MHMRentiva\Admin\Utilities\Dashboard\DashboardService::booking_value_between( $current_period_start . ' 00:00:00', $current_period_end );
+		$previous_revenue = \MHMRentiva\Admin\Utilities\Dashboard\DashboardService::booking_value_between( $previous_period_start . ' 00:00:00', $previous_period_end );
 
 		// Calculate revenue trend.
 		if ( $previous_revenue > 0 ) {
@@ -1404,13 +1432,13 @@ final class BookingColumns {
 	}
 
 	/**
-	 * Calendar face (Faz 2 view engine). Replaces the retired
+	 * Calendar face (view engine). Replaces the retired
 	 * add_booking_calendar()/get_booking_calendar_days() below-table
 	 * aggregate grid: rows are the vehicles with an "occupied" booking (see
 	 * OccupancyMapService's docblock for that definition) overlapping the
 	 * requested month, AFTER the screen's active filters (status chip,
 	 * gateway, search) are applied — painted through the same
-	 * FleetOccupancyMatrix renderer the Vehicles Calendar face (Task 4)
+	 * FleetOccupancyMatrix renderer the Vehicles Calendar face
 	 * uses.
 	 *
 	 * Prints from ListScreenLayout's face slot
@@ -1431,14 +1459,17 @@ final class BookingColumns {
 		}
 
 		// Month/year bounds: current year ± 10, same rule the old renderer
-		// used (and VehicleColumns' Calendar face converged on in Task 4).
-		$current_month = self::get_query_int( 'mhmrentiva_month', (int) gmdate( 'n' ) );
-		$current_year  = self::get_query_int( 'mhmrentiva_year', (int) gmdate( 'Y' ) );
+		// used (and VehicleColumns' Calendar face converged on).
+		// The site's month and year, not UTC's.
+		$today         = \MHMRentiva\Admin\Booking\Helpers\SiteTime::today();
+		$this_month    = (int) substr( $today, 5, 2 );
+		$this_year     = (int) substr( $today, 0, 4 );
+		$current_month = self::get_query_int( 'mhmrentiva_month', $this_month );
+		$current_year  = self::get_query_int( 'mhmrentiva_year', $this_year );
 
 		if ( $current_month < 1 || $current_month > 12 ) {
-			$current_month = (int) gmdate( 'n' );
+			$current_month = $this_month;
 		}
-		$this_year = (int) gmdate( 'Y' );
 		if ( $current_year < ( $this_year - 10 ) || $current_year > ( $this_year + 10 ) ) {
 			$current_year = $this_year;
 		}
@@ -1506,7 +1537,7 @@ final class BookingColumns {
 
 		$status_filter = self::get_query_text( 'mhmrentiva_booking_status' );
 
-		// Fix round 1, Finding 2: an active status chip outside the
+		// An active status chip outside the
 		// occupied-status set (cancelled/refunded/no_show/draft/
 		// pending_payment) makes get_calendar_row_source()'s own HAVING
 		// unsatisfiable -- ANY status = that chip on top of the base
@@ -1592,8 +1623,7 @@ final class BookingColumns {
 	 *
 	 * That get_map() call is not reusable here: it aggregates rows into a
 	 * per-day-per-vehicle map with no row-level filter hook, so this
-	 * mirrors its SQL shape instead of calling it (the brief's fallback
-	 * option). Runs as ONE query returning every in-scope booking's
+	 * mirrors its SQL shape instead of calling it. Runs as ONE query returning every in-scope booking's
 	 * resolved vehicle id (0/empty included) rather than two, so the
 	 * vehicle-less count below is a by-product of the same result set the
 	 * row ids come from, not a second query.
@@ -1641,7 +1671,7 @@ final class BookingColumns {
 		// but it was still a shape -- Plugin Check's
 		// PluginCheck.Security.DirectDB.UnescapedDBParameter fires on the
 		// concatenation itself, and a documented suppression is input to a
-		// human WP.org reviewer. Eliminate the shape, not the finding.
+		// human WP.org reviewer. Eliminate the shape, not the warning.
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT b.ID AS booking_id,
@@ -1768,8 +1798,7 @@ final class BookingColumns {
 		//
 		// The Customers screen's own queries count a booking toward a
 		// customer when it is linked by user ID OR by e-mail
-		// (CustomerIdentity's ownership predicate — Task 1 of the
-		// customer-booking-link tour). Matching on e-mail meta alone here
+		// (CustomerIdentity's ownership predicate). Matching on e-mail meta alone here
 		// would make this link disagree with that count: a booking linked
 		// only by user ID shows in the row's total but not behind "View
 		// Bookings". Resolving the e-mail to its account and reusing the
@@ -1871,7 +1900,7 @@ final class BookingColumns {
 	 * Build the admin Title column's text for a booking, unescaped.
 	 *
 	 * This used to escape its own return and was called get_booking_title_display().
-	 * WordPress.org's T8 review flagged the caller, modify_booking_title(), for
+	 * WordPress.org's review flagged the caller, modify_booking_title(), for
 	 * returning unescaped data into the `the_title` filter -- the escaping was
 	 * real, but it happened one call deep, where neither their scanner nor a
 	 * reader of the filter callback can see it. Escaping a callback's return has
