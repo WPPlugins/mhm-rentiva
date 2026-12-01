@@ -131,9 +131,26 @@
    its own notebook, not papered over here.
 
    0.15.0: tabs, page header and detail layout join the list; they are spaced
-   only as DIRECT children of the shell. */
-.mhmui-front-page > * + :is( .mhmui-stats-grid, .mhmui-widget, .mhmui-pagination, .mhmui-notice, .mhmui-tabs, .mhmui-page-header, .mhmui-detail-layout ) {
+   only as DIRECT children of the shell. 0.24.0: the toolbar and the
+   DataTable card join too (the table under a toolbar was spaced 0px).
+   0.27.0: the tabs bar joins (it was a direct child spaced by nothing the
+   package owns: 20px on one screen, 24px on the next), and so does
+   `.mhmui-section` -- a class with no rule of its own, for a block of the
+   app's own (a filter bar, a two-column layout, a card) to take the same
+   rhythm without a local margin. */
+.mhmui-front-page > * + :is( .mhmui-stats-grid, .mhmui-widget, .mhmui-pagination, .mhmui-notice, .mhmui-tabs, .mhmui-page-header, .mhmui-detail-layout, .mhmui-toolbar, .mhmui-table-card, .mhmui-tabs-bar, .mhmui-section ) {
 	margin-block-start: var( --mhmui-space-3 );
+}
+
+/* Toolbar (0.24.0): a row of actions between two blocks of the page -- the
+   buttons under a KPI band, above a table. A rhythm member like the rest, so
+   it carries no outer margin; the shell spaces it. Wraps instead of
+   overflowing on a narrow screen. */
+.mhmui-front .mhmui-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var( --mhmui-space-2 );
 }
 
 /* Key-figure grid -- same ceiling formula as admin.css. */
@@ -142,6 +159,12 @@
 	display: grid;
 	gap: var( --mhmui-gap );
 	grid-template-columns: repeat( auto-fit, minmax( max( var( --mhmui-card-min ), calc( ( 100% - ( var( --mhmui-columns ) - 1 ) * var( --mhmui-gap ) ) / var( --mhmui-columns ) ) ), 1fr ) );
+}
+
+/* "4 or 2, never 3" -- same rule and formula as admin.css (read the comment
+   there); the front-end selector is one class heavier, like its base. */
+.mhmui-front .mhmui-stats-grid.mhmui-stats-grid--pairs {
+	grid-template-columns: repeat( auto-fit, minmax( max( var( --mhmui-card-min ), calc( ( 100% - ( var( --mhmui-columns ) - 1 ) * var( --mhmui-gap ) ) / var( --mhmui-columns ) ), clamp( 0px, calc( ( var( --mhmui-columns ) * var( --mhmui-card-min ) + ( var( --mhmui-columns ) - 1 ) * var( --mhmui-gap ) - 100% ) * 100000 ), calc( ( 100% - ( var( --mhmui-columns ) / 2 - 1 ) * var( --mhmui-gap ) ) / ( var( --mhmui-columns ) / 2 ) ) ) ), 1fr ) );
 }
 
 /* Card structure. Sizes follow the approved vendor-panel card, not admin. */

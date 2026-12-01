@@ -192,6 +192,9 @@ final class AccountController {
 		// Printable booking summary
 		BookingSummaryPage::register();
 
+		// Sign-in-free answer links nobody answers
+		AnswerLinkFallback::register();
+
 		// Remaining payment AJAX handler
 		\MHMRentiva\Admin\Payment\WooCommerce\RemainingPaymentHandler::register();
 	}
@@ -727,6 +730,11 @@ final class AccountController {
 			return false;
 		}
 
+		// A remainder collected online is paid through the site, never by a slip.
+		if (\MHMRentiva\Admin\Payment\Remaining\RemainingPolicy::ONLINE === \MHMRentiva\Admin\Payment\Remaining\RemainingPolicy::of_booking($booking_id)) {
+			return false;
+		}
+
 		$status = \MHMRentiva\Admin\Booking\Core\Status::get($booking_id);
 		if (! in_array($status, array( \MHMRentiva\Admin\Booking\Core\Status::PENDING_PAYMENT, \MHMRentiva\Admin\Booking\Core\Status::PENDING ), true)) {
 			return false;
@@ -1146,7 +1154,7 @@ final class AccountController {
 			$first_name   = isset($_POST['first_name']) ? sanitize_text_field(wp_unslash( (string) $_POST['first_name'])) : '';
 			$last_name    = isset($_POST['last_name']) ? sanitize_text_field(wp_unslash( (string) $_POST['last_name'])) : '';
 			$phone        = isset($_POST['phone']) ? sanitize_text_field(wp_unslash( (string) $_POST['phone'])) : '';
-			$address      = isset($_POST['address']) ? sanitize_textarea_field(wp_unslash($_POST['address'])) : '';
+			$address      = \MHMRentiva\Admin\Core\Security\VerifiedRequest::from($_POST)->textarea('address');
 
 			// Update user information
 			$user_data = array(
@@ -1304,7 +1312,7 @@ final class AccountController {
 		}
 
 		// Get cancellation reason (optional)
-		$reason = isset($_POST['reason']) ? sanitize_textarea_field(wp_unslash($_POST['reason'])) : '';
+		$reason = \MHMRentiva\Admin\Core\Security\VerifiedRequest::from($_POST)->textarea('reason');
 
 		// Get current user ID
 		$user_id = get_current_user_id();

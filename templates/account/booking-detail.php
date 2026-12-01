@@ -22,13 +22,14 @@ if (! defined('ABSPATH')) {
 use MHMRentiva\Admin\Booking\Core\Status;
 use MHMRentiva\Admin\Booking\Meta\BookingMeta;
 use MHMRentiva\Admin\Booking\Pricing\PriceDisplay;
-use MHMRentiva\Admin\Core\LocationContext;
+use MHMRentiva\Admin\Frontend\Account\BookingPlaces;
 use MHMRentiva\Admin\Core\Utilities\Templates;
 use MHMRentiva\Admin\Frontend\Account\AccountController;
 use MHMRentiva\Admin\Frontend\Account\AccountPaymentSummary;
 use MHMRentiva\Admin\Frontend\Account\BookingSummaryPage;
 use MHMRentiva\Admin\Frontend\Account\BookingTimeline;
 use MHMRentiva\Admin\Frontend\Account\CancellationView;
+use MHMRentiva\Admin\Payment\Remaining\RemainingCopy;
 use MHMRentiva\Admin\Frontend\Shortcodes\Core\AbstractShortcode;
 use MHMRentiva\Admin\Frontend\Shortcodes\Rvs\RvsBreakdown;
 use MHMRentiva\Admin\Frontend\Shortcodes\Rvs\RvsStatus;
@@ -53,9 +54,9 @@ $vehicle_image = $vehicle_id ? get_the_post_thumbnail_url($vehicle_id, 'medium_l
 if (! $vehicle_image) {
 	$vehicle_image = \MHMRentiva\Admin\Vehicle\Helpers\VehicleDataHelper::get_placeholder_image_url();
 }
-// The vehicle's pickup point today: no location is stored on the booking (m17).
-$location = $vehicle_id ? LocationContext::for_vehicle($vehicle_id) : null;
-$planned  = BookingTimeline::planned($booking_id);
+// Where the trip starts and ends: the vehicle's point for a rental, origin and destination for a transfer.
+$places  = BookingPlaces::for_booking($booking_id);
+$planned = BookingTimeline::planned($booking_id);
 
 // Money.
 $payment_state    = PaymentState::forBooking($booking_id);
@@ -78,10 +79,16 @@ switch (AccountPaymentSummary::for_booking($booking_id, $booking_status)['kind']
 		$payment_line = sprintf(__('%s refunded', 'mhm-rentiva'), wp_strip_all_tags($minor_html($payment_state->refunded())));
 		break;
 	case AccountPaymentSummary::DEPOSIT:
-		$payment_line = RvsBreakdown::is_closed($booking_id)
-			? __('Deposit paid', 'mhm-rentiva')
+		$remainder_due = RemainingCopy::due_label($booking_id);
+		if (RvsBreakdown::is_closed($booking_id)) {
+			$payment_line = __('Deposit paid', 'mhm-rentiva');
+		} elseif (null !== $remainder_due) {
+			/* translators: 1: remaining amount, 2: "Online by {date}". */
+			$payment_line = sprintf(__('Deposit paid, %1$s remaining. %2$s', 'mhm-rentiva'), $money_text($remaining_amount), $remainder_due);
+		} else {
 			/* translators: %s: amount due at pickup. */
-			: sprintf(__('Deposit paid, %s due at pickup', 'mhm-rentiva'), $money_text($remaining_amount));
+			$payment_line = sprintf(__('Deposit paid, %s due at pickup', 'mhm-rentiva'), $money_text($remaining_amount));
+		}
 		break;
 	case AccountPaymentSummary::PAID:
 		$payment_line = __('Paid in full', 'mhm-rentiva');
@@ -102,8 +109,12 @@ $paid_rows = BookingSummaryPage::paid_rows($booking_id, $breakdown);
 // Pay the balance -- today's condition, unchanged (m21): never while the
 // deposit order itself is unpaid (that would open a second order).
 $pay_remaining = null;
-if ('deposit' === $payment_type && $deposit_amount > 0
-	&& $remaining_amount > 0 && ! ( $wc_order_id && ! $money_received ) && in_array($booking_status, array( 'pending', 'confirmed' ), true)
+// An online booking owes what its orders have not paid, of any payment type.
+$online_debt = \MHMRentiva\Admin\Payment\Remaining\RemainingPolicy::ONLINE === \MHMRentiva\Admin\Payment\Remaining\RemainingPolicy::of_booking($booking_id);
+$has_debt    = $online_debt
+	? null === \MHMRentiva\Admin\Payment\WooCommerce\RemainingPaymentHandler::online_link_refusal($booking_id)
+	: ( 'deposit' === $payment_type && $deposit_amount > 0 && $remaining_amount > 0 );
+if ($has_debt && ! ( $wc_order_id && ! $money_received ) && in_array($booking_status, array( 'pending', 'confirmed' ), true)
 ) {
 	$pay_remaining = \MHMRentiva\Admin\Payment\WooCommerce\RemainingPaymentHandler::is_hybrid_booking($booking_id)
 		? array( 'hybrid' => true )
@@ -146,11 +157,15 @@ $view = array(
 	'status'       => RvsStatus::for($booking_status),
 	'payment_line' => $payment_line,
 	'vehicle'      => array(
-		'name'     => $vehicle ? $vehicle->post_title : __('Unknown Vehicle', 'mhm-rentiva'),
-		'image'    => (string) $vehicle_image,
-		'pickup'   => BookingTimeline::moment_text($planned['pickup']),
-		'return'   => BookingTimeline::moment_text($planned['return']),
-		'location' => $location ? (string) $location->name : '',
+		'name'         => $vehicle ? $vehicle->post_title : __('Unknown Vehicle', 'mhm-rentiva'),
+		'image'        => (string) $vehicle_image,
+		'pickup'       => BookingTimeline::moment_text($planned['pickup']),
+		'return'       => BookingTimeline::moment_text($planned['return']),
+		'transfer'     => $places['transfer'],
+		'pickup_place' => (string) ( $places['pickup'] ?? '' ),
+		'return_place' => (string) ( $places['return'] ?? '' ),
+		// Older template copies print this one place under both rows.
+		'location'     => $places['transfer'] ? '' : (string) ( $places['pickup'] ?? '' ),
 	),
 	'steps'        => $steps,
 	'cancel'       => CancellationView::for_booking($booking_id, get_current_user_id()),

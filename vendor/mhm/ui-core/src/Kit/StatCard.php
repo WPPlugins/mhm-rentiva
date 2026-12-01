@@ -33,7 +33,7 @@ final class StatCard {
 
 	public const DIRECTIONS = array( 'up', 'down', 'flat' );
 
-	private const DATA_KEY = '/^[a-z0-9-]{1,32}$/';
+	private const DATA_KEY = '/^(?=.{1,32}$)[a-z0-9]+(?:-[a-z0-9]+)*$/D';
 
 	/**
 	 * Render one stat card to an HTML string.
@@ -113,6 +113,10 @@ final class StatCard {
 	 */
 	private static function line( array $props ): string {
 		$delta = $props['delta'] ?? null;
+		// A json_decode() card carries its delta as a stdClass too (0.26.0).
+		if ( $delta instanceof \stdClass ) {
+			$delta = get_object_vars( $delta );
+		}
 		if ( is_array( $delta ) ) {
 			$direction = self::text( $delta['direction'] ?? '' );
 			if ( array_key_exists( $direction, self::DIRECTION_MARKS ) ) {
@@ -164,12 +168,17 @@ final class StatCard {
 	 * @param mixed $data Key/value map.
 	 */
 	private static function data_attributes( $data ): string {
+		if ( $data instanceof \stdClass ) {
+			$data = get_object_vars( $data );
+		}
 		if ( ! is_array( $data ) ) {
 			return '';
 		}
 		$out = '';
 		foreach ( $data as $key => $value ) {
-			if ( ! is_string( $key ) || 1 !== preg_match( self::DATA_KEY, $key ) || ! ( is_string( $value ) || is_int( $value ) || is_float( $value ) ) ) {
+			// PHP stores a digit-only key ('7') as int 7; the JSX twin sees '7'.
+			$key = (string) $key;
+			if ( 1 !== preg_match( self::DATA_KEY, $key ) || ! ( is_string( $value ) || is_int( $value ) || is_float( $value ) ) ) {
 				continue;
 			}
 			$out .= ' data-' . $key . '="' . esc_attr( (string) $value ) . '"';

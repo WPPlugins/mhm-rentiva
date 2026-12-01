@@ -376,7 +376,7 @@ final class AddonScreen {
 			return self::create_failure( __( 'You do not have permission for this action.', 'mhm-rentiva' ) );
 		}
 
-		$title = isset( $request['title'] ) ? sanitize_text_field( (string) $request['title'] ) : '';
+		$title = isset( $request['title'] ) ? \MHMRentiva\Admin\Core\Helpers\Sanitizer::line( $request['title'] ) : '';
 		$title = trim( $title );
 
 		if ( '' === $title ) {
@@ -390,7 +390,7 @@ final class AddonScreen {
 		}
 
 		$description = isset( $request['description'] )
-			? sanitize_textarea_field( (string) $request['description'] )
+			? \MHMRentiva\Admin\Core\Helpers\Sanitizer::lines( $request['description'] )
 			: '';
 
 		$pricing_type = AddonPricingType::sanitize(
@@ -752,17 +752,17 @@ final class AddonScreen {
 		echo '<span class="rv-addon-bulk-actions">';
 
 		printf(
-			'<button type="button" class="button rv-addon-bulk-action" data-bulk="enable" disabled>%s</button>',
+			'<button type="button" class="button button-small rv-addon-bulk-action" data-bulk="enable" disabled>%s</button>',
 			esc_html__( 'Activate', 'mhm-rentiva' )
 		);
 
 		printf(
-			'<button type="button" class="button rv-addon-bulk-action" data-bulk="disable" disabled>%s</button>',
+			'<button type="button" class="button button-small rv-addon-bulk-action" data-bulk="disable" disabled>%s</button>',
 			esc_html__( 'Deactivate', 'mhm-rentiva' )
 		);
 
 		printf(
-			'<button type="button" class="button rv-addon-bulk-action rv-addon-bulk-delete" data-bulk="delete" disabled>%s</button>',
+			'<button type="button" class="button button-small rv-addon-bulk-action rv-addon-bulk-delete" data-bulk="delete" disabled>%s</button>',
 			esc_html__( 'Delete', 'mhm-rentiva' )
 		);
 

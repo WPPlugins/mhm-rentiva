@@ -101,7 +101,9 @@ final class BookingTimeline {
 
 		$planned = self::planned($booking_id);
 		$steps[] = self::step('pickup', __('Pickup', 'mhm-rentiva'), null, $planned['pickup'], in_array($status, array( Status::IN_PROGRESS, Status::COMPLETED ), true));
-		$steps[] = self::step('return', __('Return', 'mhm-rentiva'), null, $planned['return'], Status::COMPLETED === $status);
+		// A transfer ends where the customer gets out: no vehicle comes back.
+		$end_label = BookingMeta::is_transfer_booking($booking_id) ? __('Arrival', 'mhm-rentiva') : __('Return', 'mhm-rentiva');
+		$steps[]   = self::step('return', $end_label, null, $planned['return'], Status::COMPLETED === $status);
 
 		if (Status::COMPLETED === $status) {
 			$steps[] = self::step('completed', __('Completed', 'mhm-rentiva'), null, $changes[ Status::COMPLETED ] ?? null, true);
@@ -145,8 +147,41 @@ final class BookingTimeline {
 
 		return array(
 			'pickup' => AccountBookingsView::is_day($pickup_day) ? SiteTime::instant($pickup_day, $pickup_time) : null,
-			'return' => '' !== $return_day ? SiteTime::instant($return_day, $return_time) : null,
+			'return' => self::shown_end('' !== $return_day ? SiteTime::instant($return_day, $return_time) : null, $booking_id),
 		);
+	}
+
+	/**
+	 * The end instant a customer is shown for a booking. Usually the end the
+	 * booking keeps; an add-on may hold the vehicle past the moment the trip
+	 * itself ends and print that moment instead.
+	 *
+	 * @param ?int $end_ts     The booking's own end instant, null when unknown.
+	 * @param int  $booking_id Booking post ID.
+	 * @return ?int The instant to print; the booking's own end (null when
+	 *              unknown) unless a subscriber returned another instant.
+	 */
+	public static function shown_end(?int $end_ts, int $booking_id): ?int
+	{
+		/**
+		 * Filters the end instant printed to the customer for a booking (My
+		 * Account, the printable summary, the booking e-mails). The calendar
+		 * and availability keep the booking's own end. A subscriber may
+		 * replace the end, not hide it: anything but a positive integer keeps
+		 * the booking's own end.
+		 *
+		 * The booking detail and the e-mails pass `_mhmrentiva_end_ts`; the
+		 * timeline passes the return date and time it reads from the dropoff
+		 * meta. A subscriber that moves the end returns its own instant
+		 * rather than an offset of `$end_ts`, so every screen prints the same
+		 * moment.
+		 *
+		 * @param ?int $end_ts     The booking's own end instant, null when unknown.
+		 * @param int  $booking_id Booking post ID.
+		 */
+		$shown = apply_filters('mhmrentiva_booking_shown_end', $end_ts, $booking_id);
+
+		return is_int($shown) && $shown > 0 ? $shown : $end_ts;
 	}
 
 	/**

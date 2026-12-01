@@ -193,7 +193,7 @@ final class RentalMoneyLabels {
 	 */
 	public static function order_state(\WC_Order $order): string
 	{
-		if ($order->has_status(array( 'failed', 'cancelled', 'refunded' ))) {
+		if (CheckoutJourney::ended_without_booking($order)) {
 			return self::STATE_DUE;
 		}
 
@@ -268,6 +268,11 @@ final class RentalMoneyLabels {
 			case self::STATE_TO_SEND:
 				return $is_deposit ? __('Deposit to send:', 'mhm-rentiva') : __('To send:', 'mhm-rentiva');
 			case self::STATE_AT_PICKUP:
+				$due = \MHMRentiva\Admin\Payment\Remaining\RemainingCopy::due_label(CheckoutJourney::booking_id_of($order));
+				if (null !== $due) {
+					return $due . ':';
+				}
+
 				return $is_deposit ? __('Deposit due at pickup:', 'mhm-rentiva') : __('Due at pickup:', 'mhm-rentiva');
 			default:
 				return '';

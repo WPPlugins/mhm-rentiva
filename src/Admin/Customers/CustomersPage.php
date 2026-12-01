@@ -336,21 +336,17 @@ final class CustomersPage {
 			wp_die(esc_html__('Customer not found.', 'mhm-rentiva'));
 		}
 
-		$buttons = array(
-			array(
-				'text'  => esc_html__('Customers List', 'mhm-rentiva'),
-				'url'   => admin_url('admin.php?page=mhm-rentiva-customers'),
-				'class' => 'button',
-			),
-		);
-
 		list( $av_bg, $av_color ) = self::avatar_colors( $customer_id );
 		$status_label             = self::status_label( (string) ( $detail['status'] ?? '' ) );
 
-		echo '<div class="wrap mhm-customer-view-wrap">';
-		$this->render_admin_header(esc_html__('Customer Details', 'mhm-rentiva'), $buttons);
+		echo '<div class="wrap mhm-customer-view-wrap mhmui-admin mhmui-admin-page">';
+		CustomerSubpageHeader::render(
+			__('Customer Details', 'mhm-rentiva'),
+			__('All customers', 'mhm-rentiva'),
+			CustomerSubpageHeader::list_url()
+		);
 
-		echo '<div class="rv-cust-scope"><div class="rv-cust rv-cust-detail-page">';
+		echo '<div class="rv-cust-scope mhmui-section"><div class="rv-cust rv-cust-detail-page">';
 		echo '<div class="rv-cust-panel__card">';
 
 		// Header: avatar + name + registered/status.
@@ -434,19 +430,19 @@ final class CustomersPage {
 			$base_url = admin_url( 'admin.php?page=mhm-rentiva-customers&action=view&customer_id=' . $customer_id );
 			echo '<div class="rv-cust-panel__paging">';
 			if ( $bookings_page > 1 ) {
-				echo '<a class="rv-cust-btn" href="' . esc_url( $base_url . '&bookings_page=' . ( $bookings_page - 1 ) ) . '">‹ ' . esc_html__( 'Previous', 'mhm-rentiva' ) . '</a>';
+				echo '<a class="button button-small rv-cust-btn" href="' . esc_url( $base_url . '&bookings_page=' . ( $bookings_page - 1 ) ) . '">‹ ' . esc_html__( 'Previous', 'mhm-rentiva' ) . '</a>';
 			}
 			/* translators: 1: current page, 2: total pages */
 			echo '<span class="rv-cust-panel__paging-info">' . esc_html( sprintf( __( '%1$d / %2$d', 'mhm-rentiva' ), $bookings_page, $total_pages ) ) . '</span>';
 			if ( $bookings_page < $total_pages ) {
-				echo '<a class="rv-cust-btn" href="' . esc_url( $base_url . '&bookings_page=' . ( $bookings_page + 1 ) ) . '">' . esc_html__( 'Next', 'mhm-rentiva' ) . ' ›</a>';
+				echo '<a class="button button-small rv-cust-btn" href="' . esc_url( $base_url . '&bookings_page=' . ( $bookings_page + 1 ) ) . '">' . esc_html__( 'Next', 'mhm-rentiva' ) . ' ›</a>';
 			}
 			echo '</div>';
 		}
 		echo '<div class="rv-cust-panel__actions">';
-		echo '<a href="' . esc_url(admin_url('admin.php?page=mhm-rentiva-customers&action=edit&customer_id=' . $customer_id)) . '" class="rv-cust-btn is-primary">' . esc_html__('Edit', 'mhm-rentiva') . '</a>';
-		echo '<a href="' . esc_url(admin_url('edit.php?post_type=mhmrentiva_booking&mhmrentiva_customer_email=' . rawurlencode( (string) $detail['email'] ) . '&mhmrentiva_customer_id=' . $customer_id)) . '" class="rv-cust-btn">' . esc_html__('View Bookings', 'mhm-rentiva') . '</a>';
-		echo '<a href="' . esc_url(admin_url('admin.php?page=mhm-rentiva-customers')) . '" class="rv-cust-btn">' . esc_html__('Go Back', 'mhm-rentiva') . '</a>';
+		echo '<a href="' . esc_url(admin_url('admin.php?page=mhm-rentiva-customers&action=edit&customer_id=' . $customer_id)) . '" class="button button-primary rv-cust-btn is-primary">' . esc_html__('Edit', 'mhm-rentiva') . '</a>';
+		echo '<a href="' . esc_url(admin_url('edit.php?post_type=mhmrentiva_booking&mhmrentiva_customer_email=' . rawurlencode( (string) $detail['email'] ) . '&mhmrentiva_customer_id=' . $customer_id)) . '" class="button rv-cust-btn">' . esc_html__('View Bookings', 'mhm-rentiva') . '</a>';
+		echo '<a href="' . esc_url(admin_url('admin.php?page=mhm-rentiva-customers')) . '" class="button rv-cust-btn">' . esc_html__('Go Back', 'mhm-rentiva') . '</a>';
 		echo '</div>';
 		echo '</div>';
 
@@ -498,7 +494,7 @@ final class CustomersPage {
 			$customer_name    = isset($_POST['customer_name']) ? sanitize_text_field(wp_unslash( (string) $_POST['customer_name'])) : '';
 			$customer_email   = sanitize_email(wp_unslash($_POST['customer_email'] ?? ''));
 			$customer_phone   = isset($_POST['customer_phone']) ? sanitize_text_field(wp_unslash( (string) $_POST['customer_phone'])) : '';
-			$customer_address = sanitize_textarea_field(wp_unslash($_POST['customer_address'] ?? ''));
+			$customer_address = \MHMRentiva\Admin\Core\Security\VerifiedRequest::from($_POST)->textarea('customer_address');
 
 			// Phone is required alongside name and e-mail: bookings need a way to
 			// reach the customer, and the HTML `required` attribute alone is not
@@ -540,18 +536,14 @@ final class CustomersPage {
 			}
 		}
 
-		$buttons = array(
-			array(
-				'text'  => esc_html__('View', 'mhm-rentiva'),
-				'url'   => admin_url('admin.php?page=mhm-rentiva-customers&action=view&customer_id=' . $customer_id),
-				'class' => 'button',
-			),
+		echo '<div class="wrap mhm-customer-edit-wrap mhmui-admin mhmui-admin-page">';
+		CustomerSubpageHeader::render(
+			__('Edit Customer', 'mhm-rentiva'),
+			__('Back to customer details', 'mhm-rentiva'),
+			admin_url('admin.php?page=mhm-rentiva-customers&action=view&customer_id=' . $customer_id)
 		);
 
-		echo '<div class="wrap mhm-customer-edit-wrap">';
-		$this->render_admin_header(esc_html__('Edit Customer', 'mhm-rentiva'), $buttons);
-
-		echo '<div class="rv-cust-scope"><div class="rv-cust rv-cust-detail-page">';
+		echo '<div class="rv-cust-scope mhmui-section"><div class="rv-cust rv-cust-detail-page">';
 		echo '<form method="post" action="" class="rv-cust-panel__card rv-cust-form">';
 		wp_nonce_field('mhmrentiva_edit_customer', 'mhmrentiva_edit_customer_nonce');
 
@@ -576,8 +568,8 @@ final class CustomersPage {
 		echo '</div>';
 
 		echo '<div class="rv-cust-form__actions">';
-		echo '<button type="submit" name="submit" id="submit" class="rv-cust-btn is-primary">' . esc_html__('Update', 'mhm-rentiva') . '</button>';
-		echo '<a href="' . esc_url(admin_url('admin.php?page=mhm-rentiva-customers&action=view&customer_id=' . $customer_id)) . '" class="rv-cust-btn">' . esc_html__('Cancel', 'mhm-rentiva') . '</a>';
+		echo '<button type="submit" name="submit" id="submit" class="button button-primary rv-cust-btn is-primary">' . esc_html__('Update', 'mhm-rentiva') . '</button>';
+		echo '<a href="' . esc_url(admin_url('admin.php?page=mhm-rentiva-customers&action=view&customer_id=' . $customer_id)) . '" class="button rv-cust-btn">' . esc_html__('Cancel', 'mhm-rentiva') . '</a>';
 		echo '</div>';
 
 		echo '</form>';

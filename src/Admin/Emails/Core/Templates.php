@@ -63,6 +63,25 @@ final class Templates {
 				'subject' => __( 'Complete Your Payment - {{site.name}}', 'mhm-rentiva' ),
 				'file'    => 'remaining-payment-link-customer',
 			),
+			// An online remainder: the reminder a day before its deadline, the
+			// cancellation at the deadline, and a change the customer did not ask for.
+			'remaining_reminder_customer'     => array(
+				'subject' => __( 'Your remaining payment is due by {{remaining.deadline}}', 'mhm-rentiva' ),
+				'file'    => 'remaining-reminder-customer',
+			),
+			'remaining_expired_customer'      => array(
+				'subject' => __( 'Your booking was cancelled', 'mhm-rentiva' ),
+				'file'    => 'remaining-expired-customer',
+			),
+			'remaining_hold_customer'         => array(
+				'subject' => __( 'Your booking changed', 'mhm-rentiva' ),
+				'file'    => 'remaining-hold-customer',
+			),
+			// A remaining payment that arrived after its booking was cancelled.
+			'remaining_late_payment_customer' => array(
+				'subject' => __( 'We received your payment after your booking was cancelled', 'mhm-rentiva' ),
+				'file'    => 'remaining-late-payment-customer',
+			),
 			// Welcome Email (One-time)
 			'welcome_customer'                => array(
 				'subject' => __( 'Welcome to {{site.name}}', 'mhm-rentiva' ),
@@ -120,6 +139,10 @@ final class Templates {
 			'refund_customer'                 => __( 'Refund Notification (Customer)', 'mhm-rentiva' ),
 			'refund_admin'                    => __( 'Refund Alert (Admin)', 'mhm-rentiva' ),
 			'remaining_payment_link_customer' => __( 'Remaining Payment Link (Customer)', 'mhm-rentiva' ),
+			'remaining_reminder_customer'     => __( 'Remaining Payment Reminder (Customer)', 'mhm-rentiva' ),
+			'remaining_expired_customer'      => __( 'Cancelled: Remaining Payment Not Received (Customer)', 'mhm-rentiva' ),
+			'remaining_hold_customer'         => __( 'Booking Changed: Remaining Payment (Customer)', 'mhm-rentiva' ),
+			'remaining_late_payment_customer' => __( 'Payment Received After Cancellation (Customer)', 'mhm-rentiva' ),
 		);
 
 		/**
@@ -355,46 +378,13 @@ final class Templates {
 
 		// Ensure some contrast logic if needed, but for now just use base color
 
-		// Basic sanitized inner HTML (allow common tags)
-		$allowed = array(
-			'a'      => array(
-				'href'   => array(),
-				'title'  => array(),
-				'target' => array(),
-				'rel'    => array(),
-			),
-			'b'      => array(),
-			'strong' => array(),
-			'em'     => array(),
-			'i'      => array(),
-			'u'      => array(),
-			'p'      => array( 'style' => array() ),
-			'br'     => array(),
-			'span'   => array( 'style' => array() ),
-			'ul'     => array(),
-			'ol'     => array(),
-			'li'     => array(),
-			'h1'     => array(),
-			'h2'     => array(),
-			'h3'     => array(),
-			'table'  => array(
-				'border'      => array(),
-				'cellpadding' => array(),
-				'cellspacing' => array(),
-				'width'       => array(),
-				'style'       => array(),
-			),
-			'tr'     => array(),
-			'td'     => array( 'style' => array() ),
-			'th'     => array( 'style' => array() ),
-			'img'    => array(
-				'src'    => array(),
-				'alt'    => array(),
-				'width'  => array(),
-				'height' => array(),
-				'style'  => array(),
-			),
-		);
+		// The template body is filtered with WordPress's post list: e-mail
+		// templates are built from boxes (div), styled button links and small
+		// print, which all need class and style. Scripts, event handlers and
+		// script URLs are still removed, and style values pass core's safe-CSS
+		// filter. Filter callbacks return e-mail body markup: never add script
+		// tags or event-handler attributes.
+		$allowed = (array) apply_filters( 'mhmrentiva_email_layout_allowed_html', wp_kses_allowed_html( 'post' ) );
 		// Compute a darker gradient end-stop from the base color
 		$gradientEnd = $baseColor;
 		$hexVal      = ltrim( $baseColor, '#' );

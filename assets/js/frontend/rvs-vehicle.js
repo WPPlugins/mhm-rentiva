@@ -189,6 +189,10 @@
 		$root.find( '[data-rvs-vd-daily-amount]' ).html( taken ? data.daily_html || '' : '' );
 		$root.find( '[data-rvs-vd-breakdown]' ).prop( 'hidden', taken ).html( taken ? '' : data.breakdown_html || '' );
 		$root.find( '[data-rvs-vd-breakdown-dialog] details' ).prop( 'open', true );
+		// The deposit bullet follows the same quote as the breakdown above it.
+		if ( typeof data.deposit_text === 'string' && data.deposit_text !== '' ) {
+			$root.find( '[data-rvs-vd-deposit-text]' ).text( data.deposit_text );
+		}
 		if ( data.months_html ) {
 			$root.find( '[data-rvs-vd-months]' ).html( data.months_html );
 			setMonthsFrom( $root, state );
@@ -287,6 +291,18 @@
 		}
 	}
 
+	// Only http(s) addresses reach the viewer's src; relative ones resolve against the page.
+	function safeImageUrl( value ) {
+		const raw = String( value || '' );
+		let href = '';
+		try {
+			href = new URL( raw, window.location.href ).href;
+		} catch ( e ) {
+			return '';
+		}
+		return /^https?:\/\//i.test( href ) ? href : '';
+	}
+
 	function showImage( $root, index ) {
 		const state = stateOf( $root );
 		const images = galleryImages( $root );
@@ -296,7 +312,7 @@
 		state.gallery = ( index + images.length ) % images.length;
 		const image = images[ state.gallery ];
 		const $viewer = $root.find( '[data-rvs-gallery-viewer]' );
-		$viewer.find( '[data-rvs-gallery-img]' ).attr( { src: image.src, alt: image.alt || '' } );
+		$viewer.find( '[data-rvs-gallery-img]' ).attr( { src: safeImageUrl( image.src ), alt: String( image.alt || '' ) } );
 		$viewer.find( '[data-rvs-gallery-count]' ).text( ( state.gallery + 1 ) + ' / ' + images.length );
 	}
 

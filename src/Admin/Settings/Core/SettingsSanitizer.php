@@ -189,7 +189,7 @@ final class SettingsSanitizer {
 	}
 
 	/**
-	 * Keys a tab stores with sanitize_textarea_field().
+	 * Keys a tab stores as multi-line text (Sanitizer::lines()).
 	 *
 	 * The programmatic branch below sees the whole settings array on every
 	 * write (the setup wizard saves it in full), so without this list those
@@ -209,7 +209,7 @@ final class SettingsSanitizer {
 		/**
 		 * Filters the settings keys a programmatic write treats as multi-line text.
 		 *
-		 * @param string[] $keys Keys sanitized with sanitize_textarea_field().
+		 * @param string[] $keys Keys stored with their line breaks.
 		 */
 		$filtered = apply_filters( 'mhmrentiva_settings_textarea_keys', $keys );
 
@@ -254,8 +254,8 @@ final class SettingsSanitizer {
 			}
 
 			$out[ $key ] = in_array( $key, $textarea, true )
-				? \sanitize_textarea_field( (string) $value )
-				: \sanitize_text_field( (string) $value );
+				? \MHMRentiva\Admin\Core\Helpers\Sanitizer::lines( $value )
+				: \MHMRentiva\Admin\Core\Helpers\Sanitizer::line( $value );
 		}
 
 		return $out;
@@ -288,7 +288,7 @@ final class SettingsSanitizer {
 		if ( null === $value || '' === $value || \is_array( $value ) ) {
 			return '';
 		}
-		return \sanitize_text_field( (string) $value );
+		return \MHMRentiva\Admin\Core\Helpers\Sanitizer::line( $value );
 	}
 
 	/**
@@ -616,10 +616,16 @@ final class SettingsSanitizer {
 	}
 
 	private static function sanitize_booking_settings( array $input, array $defaults ): array {
+		$remaining_policy = self::validate_enum( (string) ( $input['mhmrentiva_booking_remaining_payment_policy'] ?? '' ), array( 'pickup', 'online' ), 'pickup' );
+		if ( 'online' === $remaining_policy ) {
+			self::warn_remaining_online();
+		}
+
 		return array(
 			'mhmrentiva_booking_cancellation_deadline_hours' => self::get_int( $input, 'mhmrentiva_booking_cancellation_deadline_hours', 24, 1, 168 ),
 			'mhmrentiva_booking_payment_deadline_minutes' => self::get_int( $input, 'mhmrentiva_booking_payment_deadline_minutes', 30, 0, 1440 ),
 			'mhmrentiva_booking_auto_cancel_enabled'      => self::get_bool( $input, 'mhmrentiva_booking_auto_cancel_enabled' ),
+			'mhmrentiva_booking_remaining_payment_policy' => $remaining_policy,
 			'mhmrentiva_booking_buffer_time'              => self::get_int( $input, 'mhmrentiva_booking_buffer_time', 60, 0, 1440 ),
 			'mhmrentiva_booking_send_confirmation_emails' => self::get_bool( $input, 'mhmrentiva_booking_send_confirmation_emails' ),
 			'mhmrentiva_booking_send_reminder_emails'     => self::get_bool( $input, 'mhmrentiva_booking_send_reminder_emails' ),
@@ -627,11 +633,36 @@ final class SettingsSanitizer {
 			'mhmrentiva_send_auto_cancel_email'           => self::get_bool( $input, 'mhmrentiva_send_auto_cancel_email' ),
 			'mhmrentiva_default_rental_days'              => self::get_int( $input, 'mhmrentiva_default_rental_days', 1, 1, 365 ),
 			// Shown on the vehicle page's rental conditions.
-			'mhmrentiva_booking_security_deposit_note'    => sanitize_textarea_field( (string) ( $input['mhmrentiva_booking_security_deposit_note'] ?? '' ) ),
-			'mhmrentiva_booking_fuel_policy_note'         => sanitize_textarea_field( (string) ( $input['mhmrentiva_booking_fuel_policy_note'] ?? '' ) ),
+			'mhmrentiva_booking_security_deposit_note'    => \MHMRentiva\Admin\Core\Helpers\Sanitizer::lines( $input['mhmrentiva_booking_security_deposit_note'] ?? '' ),
+			'mhmrentiva_booking_fuel_policy_note'         => \MHMRentiva\Admin\Core\Helpers\Sanitizer::lines( $input['mhmrentiva_booking_fuel_policy_note'] ?? '' ),
 			// Rental agreement on the booking form; an empty text uses the template.
 			'mhmrentiva_rental_agreement_enabled'         => self::get_bool( $input, 'mhmrentiva_rental_agreement_enabled' ),
-			'mhmrentiva_rental_agreement_text'            => sanitize_textarea_field( (string) ( $input['mhmrentiva_rental_agreement_text'] ?? '' ) ),
+			'mhmrentiva_rental_agreement_text'            => \MHMRentiva\Admin\Core\Helpers\Sanitizer::lines( $input['mhmrentiva_rental_agreement_text'] ?? '' ),
+		);
+	}
+
+	/**
+	 * Saved with the remainder collected online: what that changes, one line
+	 * each, shown once however many times the save runs the sanitizer.
+	 */
+	private static function warn_remaining_online(): void {
+		foreach ( \get_settings_errors( 'mhmrentiva_settings' ) as $error ) {
+			if ( 'mhmrentiva_remaining_online_saved' === ( $error['code'] ?? '' ) ) {
+				return;
+			}
+		}
+
+		$lines = array(
+			\__( 'Remaining payments are now collected online: you can no longer mark a remainder as paid in cash for your own vehicles; it is paid through a payment link.', 'mhm-rentiva' ),
+			\__( 'Manual bookings on these vehicles are created in full, with a payment link instead of an offline payment.', 'mhm-rentiva' ),
+			\__( 'When pickup is less than the cancellation period plus 24 hours away, the deposit option is not offered.', 'mhm-rentiva' ),
+		);
+
+		\add_settings_error(
+			'mhmrentiva_settings',
+			'mhmrentiva_remaining_online_saved',
+			implode( '<br />', array_map( 'esc_html', $lines ) ),
+			'warning'
 		);
 	}
 
@@ -741,7 +772,7 @@ final class SettingsSanitizer {
 			}
 		}
 
-		$out['mhmrentiva_text_login_required'] = \sanitize_textarea_field( $input['mhmrentiva_text_login_required'] ?? '' );
+		$out['mhmrentiva_text_login_required'] = \MHMRentiva\Admin\Core\Helpers\Sanitizer::lines( $input['mhmrentiva_text_login_required'] ?? '' );
 
 		return array_merge( $out, self::sanitize_accent_settings( $input ) );
 	}
@@ -889,7 +920,7 @@ final class SettingsSanitizer {
 		return array(
 			'mhmrentiva_transfer_deposit_type' => self::validate_enum( $input['mhmrentiva_transfer_deposit_type'] ?? '', array( 'full_payment', 'percentage' ), 'full_payment' ),
 			'mhmrentiva_transfer_deposit_rate' => self::get_int( $input, 'mhmrentiva_transfer_deposit_rate', 20, 1, 100 ),
-			'mhmrentiva_transfer_custom_types' => \sanitize_textarea_field( $input['mhmrentiva_transfer_custom_types'] ?? '' ),
+			'mhmrentiva_transfer_custom_types' => \MHMRentiva\Admin\Core\Helpers\Sanitizer::lines( $input['mhmrentiva_transfer_custom_types'] ?? '' ),
 		);
 	}
 

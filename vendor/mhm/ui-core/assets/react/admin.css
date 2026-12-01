@@ -331,12 +331,37 @@
 	grid-template-columns: repeat( auto-fit, minmax( max( var( --mhmui-card-min ), calc( ( 100% - ( var( --mhmui-columns ) - 1 ) * var( --mhmui-gap ) ) / var( --mhmui-columns ) ) ), 1fr ) );
 }
 
+/* "4 or 2, never 3" (0.21.0, spec 2026-11-10). The renderer adds --pairs only
+   when the cards fill whole rows of a ceiling N of 4 or 6. A third lower
+   bound on the track is then half the row whenever N tracks cannot fit:
+   clamp( 0, (N*card-min + (N-1)*gap - 100%) * 100000, half-row ) is the full
+   half-row below that threshold and 0 at or above it (the large factor
+   leaves no sub-pixel band where it is in between), so the grid draws N or
+   N/2 columns, and below N/2 the card-min floor (2 or 1 for these ceilings,
+   which never orphans). Not 8+: once N/2 stops fitting, auto-fit falls back
+   to in-between counts again (8 cards of 8 -> 3+3+2) -- the renderer does
+   not ask for it there. No container query: one cannot query its own box,
+   and the threshold derives from the same three variables, so it follows a
+   20px root or a consumer's card-min by itself. Measured in Chrome
+   2026-11-10, four cards of four, 16px root: 364-739px -> 2+2 (was 3+1 from
+   552px), 740px+ -> 4; 20px root: 2+2 at 740, 4 at 920 (threshold derived:
+   4 x 220 + 36 = 916px). */
+.mhmui-stats-grid.mhmui-stats-grid--pairs {
+	grid-template-columns: repeat( auto-fit, minmax( max( var( --mhmui-card-min ), calc( ( 100% - ( var( --mhmui-columns ) - 1 ) * var( --mhmui-gap ) ) / var( --mhmui-columns ) ), clamp( 0px, calc( ( var( --mhmui-columns ) * var( --mhmui-card-min ) + ( var( --mhmui-columns ) - 1 ) * var( --mhmui-gap ) - 100% ) * 100000 ), calc( ( 100% - ( var( --mhmui-columns ) / 2 - 1 ) * var( --mhmui-gap ) ) / ( var( --mhmui-columns ) / 2 ) ) ) ), 1fr ) );
+}
+
 /* Base = the quiet bordered box (what KpiBox used to be). A tone modifier
    fills it. Colour is opt-in so a screen cannot go coloured by default --
    that default is how one screen ended up blue and the next one neutral. */
+/* flex-wrap + the body's 8rem basis (0.27.5): when the body cannot keep 8rem
+   beside the icon, it takes its own line under it. At 390px the two-column
+   grid left the body 94px and "152.050,00 ₺" overflowed it by 24px
+   (rentiva-dev 2026-11-28). */
 .mhmui-stat-card {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
+	align-content: center;
 	gap: 14px;
 	padding: 18px 20px;
 	border-radius: var( --mhmui-radius );
@@ -355,9 +380,19 @@
 .mhmui-stat-card--danger  { background: linear-gradient( 135deg, var( --mhmui-danger ),  var( --mhmui-danger-strong )  ); }
 .mhmui-stat-card--neutral { background: linear-gradient( 135deg, var( --mhmui-neutral ), var( --mhmui-neutral-strong ) ); }
 .mhmui-stat-card .dashicons { font-size: 28px; width: 28px; height: 28px; opacity: .9; color: var( --mhmui-accent ); }
-.mhmui-stat-card__body { flex: 1; min-width: 0; }
+/* The body is an inline-size container so the value can scale with it. In a
+   StatsGrid track the card's width comes from the track. Outside a grid, in a
+   parent that sizes to its content (a flex row item with no width, inline-
+   block, float, fit-content), containment counts the body as empty: the card
+   fell to 84px, 42px with no icon, and the value overflowed by 50-92px (Fable
+   0.27.5, measured). contain-intrinsic-inline-size gives it --mhmui-card-min
+   instead, so such a card is as wide as a 24px value needs. The value: 24px
+   from a 172px body up, down to 16px; the fixed 24px stays as the fallback
+   where cqi is unknown. The front-end card (front.css) is not covered: it
+   is a one-column grid with a fixed 1.75rem value. */
+.mhmui-stat-card__body { flex: 1 1 8rem; min-width: 0; container-type: inline-size; contain-intrinsic-inline-size: var( --mhmui-card-min ); }
 .mhmui-stat-card__label { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; opacity: .9; }
-.mhmui-stat-card__value { margin: 2px 0 0; font-size: 24px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.mhmui-stat-card__value { margin: 2px 0 0; font-size: 24px; font-size: clamp( 16px, 14cqi, 24px ); font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .mhmui-stat-card__sub,
 .mhmui-stat-card__delta { margin: 4px 0 0; font-size: 12px; opacity: .9; }
 .mhmui-stat-card__delta--up { color: var( --mhmui-success-strong ); }
@@ -458,9 +493,26 @@
    its own notebook, not papered over here.
 
    0.15.0: tabs, page header and detail layout join the list; they are spaced
-   only as DIRECT children of the shell. */
-.mhmui-admin-page > * + :is( .mhmui-stats-grid, .mhmui-widget, .mhmui-pagination, .mhmui-notice, .mhmui-tabs, .mhmui-page-header, .mhmui-detail-layout ) {
+   only as DIRECT children of the shell. 0.24.0: the toolbar and the
+   DataTable card join too (the table under a toolbar was spaced 0px).
+   0.27.0: the tabs bar joins (it was a direct child spaced by nothing the
+   package owns: 20px on one screen, 24px on the next), and so does
+   `.mhmui-section` -- a class with no rule of its own, for a block of the
+   app's own (a filter bar, a two-column layout, a card) to take the same
+   rhythm without a local margin. */
+.mhmui-admin-page > * + :is( .mhmui-stats-grid, .mhmui-widget, .mhmui-pagination, .mhmui-notice, .mhmui-tabs, .mhmui-page-header, .mhmui-detail-layout, .mhmui-toolbar, .mhmui-table-card, .mhmui-tabs-bar, .mhmui-section ) {
 	margin-block-start: var( --mhmui-space-3 );
+}
+
+/* Toolbar (0.24.0): a row of actions between two blocks of the page -- the
+   buttons under a KPI band, above a table. A rhythm member like the rest, so
+   it carries no outer margin; the shell spaces it. Wraps instead of
+   overflowing on a narrow screen. */
+.mhmui-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var( --mhmui-space-2 );
 }
 
 .mhmui-measure { max-width: var( --mhmui-measure ); }
@@ -831,8 +883,10 @@ h1.mhmui-page-header__title.mhmui-page-header__title {
 /* DetailLayout (0.15.0). Wraps below ~800px of container: main basis 420px +
    aside basis 360px + gap. min-width: 0 so an unbroken IBAN/URL cannot grow a
    column's basis and force the wrap early. The sticky top is the 32px admin
-   bar; at <= 782px the bar is 46px, but the columns are already stacked there
-   and sticky has no effect -- so a fixed 32px is enough. */
+   bar. At <= 782px the columns are stacked and the aside does not pin at all
+   (below): stacked there is nothing to pin beside, and an aside placed BEFORE
+   main stayed sticky and covered what scrolled under it (rentiva-dev
+   2026-11-26). So the 46px narrow admin bar never needs its own offset. */
 .mhmui-detail-layout {
 	display: flex;
 	flex-wrap: wrap;
@@ -858,6 +912,19 @@ h1.mhmui-page-header__title.mhmui-page-header__title {
 	   and focus landing there is not scrolled into view. It scrolls itself. */
 	max-height: calc( 100vh - 32px - 2 * var( --mhmui-space-4 ) );
 	overflow-y: auto;
+	/* Above what scrolls under it. Where the columns stack at a viewport
+	   above 782px (a narrow container), the pinned aside overlaps main, and
+	   a positioned box there -- `.mhmui-table-wrap` since 0.27.3 -- would
+	   paint over it without this. */
+	z-index: 1;
+}
+/* After the base rule on purpose: same selector, so order is the override. */
+@media ( max-width: 782px ) {
+	.mhmui-detail-layout__aside {
+		position: static;
+		max-height: none;
+		overflow-y: visible;
+	}
 }
 .mhmui-detail-layout .mhmui-widget {
 	margin-top: 0;
@@ -1169,7 +1236,13 @@ h1.mhmui-page-header__title.mhmui-page-header__title {
 	border-radius: var( --mhmui-radius );
 	overflow: hidden;
 }
+/* position: relative makes the scroll box the containing block of what is
+   absolutely positioned inside it -- WP core's `.screen-reader-text` in a
+   header cell above all. Without it that text is placed against the page,
+   past the box, and a table wider than the screen scrolled the whole page
+   sideways (rentiva-dev 2026-11-28: 360px scrollX 45). */
 .mhmui-table-wrap {
+	position: relative;
 	overflow-x: auto;
 }
 .mhmui-table-wrap--stack {
@@ -1182,7 +1255,7 @@ h1.mhmui-page-header__title.mhmui-page-header__title {
 	font-variant-numeric: tabular-nums;
 }
 .mhmui-table__caption {
-	text-align: left;
+	text-align: start;
 	padding: 14px 16px;
 	font-size: 14px;
 	font-weight: 600;
@@ -1209,9 +1282,13 @@ h1.mhmui-page-header__title.mhmui-page-header__title {
 .mhmui-table thead tr {
 	border-bottom: 1px solid var( --mhmui-border );
 }
+/* A plain header cell is as tall as a sortable one (0.27.1): the row used to
+   take its height from the sort buttons alone, so a table with no SortHeader
+   drew a ~20px header. `height` on a table cell is a minimum. */
 .mhmui-table thead th {
+	height: 40px;
 	padding: 0 12px;
-	text-align: left;
+	text-align: start;
 	font-weight: 400;
 	color: var( --mhmui-text-secondary );
 	vertical-align: middle;
@@ -1237,12 +1314,18 @@ h1.mhmui-page-header__title.mhmui-page-header__title {
 .mhmui-table tbody td,
 .mhmui-table tbody th {
 	padding: 10px 12px;
-	text-align: left;
+	text-align: start;
 	vertical-align: middle;
 }
 .mhmui-table td.mhmui-table__num {
-	text-align: right;
+	text-align: end;
 	font-variant-numeric: tabular-nums;
+}
+/* A plain (unsortable) head cell over a number column: the label sits over
+   the figures. (0,2,2) beats the (0,1,2) `thead th` start rule; a sortable
+   head cell aligns through SortHeader's align="end" instead (0.27.2). */
+.mhmui-table thead th.mhmui-table__num {
+	text-align: end;
 }
 /* Sortable header: the whole cell is the button. */
 .mhmui-table thead th.mhmui-table__th--sortable {
@@ -1259,7 +1342,7 @@ h1.mhmui-page-header__title.mhmui-page-header__title {
 	background: transparent;
 	font: inherit;
 	color: inherit;
-	text-align: left;
+	text-align: start;
 	cursor: pointer;
 }
 .mhmui-table__th--end .mhmui-table__sort {
@@ -1361,6 +1444,9 @@ h1.mhmui-page-header__title.mhmui-page-header__title {
 	.mhmui-table__sort {
 		min-height: 44px;
 	}
+	.mhmui-table thead th {
+		height: 44px;
+	}
 	.mhmui-table__select-hit {
 		min-width: 44px;
 		min-height: 44px;
@@ -1397,6 +1483,7 @@ h1.mhmui-page-header__title.mhmui-page-header__title {
 	}
 	.mhmui-table--stack thead th {
 		display: block;
+		height: auto;
 		padding: 0;
 		width: auto;
 	}
@@ -1452,36 +1539,64 @@ h1.mhmui-page-header__title.mhmui-page-header__title {
 		row-gap: 6px;
 		padding: 14px 16px;
 	}
+	/* overflow-wrap + min-width (0.27.4): an unbroken value (an e-mail with
+	   no hyphen, a URL) breaks inside the card. Without them it overflowed
+	   its cell by 118px at 320px and the whole stacked card scrolled
+	   sideways (break-ui 2026-11-28) -- the one thing stacking is for. */
 	.mhmui-table--stack tbody td,
 	.mhmui-table--stack tbody th {
 		display: flex;
 		justify-content: space-between;
 		gap: 12px;
 		grid-column: 2;
+		min-width: 0;
 		padding: 0;
-		text-align: right;
+		text-align: end;
+		overflow-wrap: anywhere;
 	}
 	/* Value rows run the full card width (Narrow artboard); the title cell
 	   stays beside the checkbox. */
 	.mhmui-table--stack tbody td:not( .mhmui-table__select ):not( .mhmui-table__primary ) {
 		grid-column: 1 / -1;
 	}
+	/* overflow-wrap: normal (0.27.4): the cell's `anywhere` is for the value;
+	   inherited by the label it split "IBAN" into "IBA / N" at 320px. The
+	   label still wraps between words. */
 	.mhmui-table--stack td[data-label]::before {
 		content: attr( data-label );
 		color: var( --mhmui-text-secondary );
 		font-size: 13px;
-		text-align: left;
+		text-align: start;
+		overflow-wrap: normal;
+	}
+	/* Same reset for a figure and a status pill (Fable 0.27.4): with the
+	   cell's `anywhere` a squeezed "₺1.284.950,00" could split between
+	   digits and a pill mid-word. No nowrap, so a value with a space still
+	   wraps there; one with no break point ("₺12.345.678.901,99" has none)
+	   overflows rather than split -- a split amount is misread. Long codes
+	   and ids do not go in a number cell. */
+	.mhmui-table--stack tbody td.mhmui-table__num,
+	.mhmui-table--stack tbody .mhmui-status {
+		overflow-wrap: normal;
 	}
 	.mhmui-table--stack tbody .mhmui-table__select {
 		grid-column: 1;
 		grid-row: 1;
 		width: auto;
-		margin: -10px 0 0 -12px;
+		margin: -10px 0 0;
+		margin-inline-start: -12px;
 	}
 	.mhmui-table--stack tbody .mhmui-table__primary,
 	.mhmui-table--stack tbody .mhmui-table__actions {
 		display: block;
-		text-align: left;
+		text-align: start;
+	}
+	/* The title sits beside the checkbox whatever the cell order (0.27.4).
+	   Placed by order, a labelled cell written before it (Rentiva Pro's
+	   "Request" column) took row 2 at full width and pushed the title to
+	   row 3, leaving the checkbox alone on row 1. */
+	.mhmui-table--stack tbody .mhmui-table__primary {
+		grid-row: 1;
 	}
 	.mhmui-table--stack tbody .mhmui-table__select::before {
 		content: none;
