@@ -2,7 +2,7 @@
 # This file is distributed under the GPL v2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: MHM Rentiva 6.5.0\n"
+"Project-Id-Version: MHM Rentiva 6.5.1\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/mhm-rentiva\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18594,4 +18594,16 @@ msgstr ""
 #: assets/blocks/vehicles-list/block.json
 msgctxt "block description"
 msgid "Display vehicles in a list layout."
+msgstr ""
+
+#: src/Admin/Booking/Helpers/CancellationHandler.php:992
+msgid "A booking has been cancelled."
+msgstr ""
+
+#: src/Admin/Booking/Helpers/CancellationHandler.php:977
+msgid "Cancelled by:"
+msgstr ""
+
+#: src/Admin/Booking/Helpers/CancellationHandler.php:1000
+msgid "View Booking"
 msgstr ""
