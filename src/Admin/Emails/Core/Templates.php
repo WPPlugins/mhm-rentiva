@@ -220,15 +220,60 @@ final class Templates {
 		return $sub;
 	}
 
+	/**
+	 * Under the booking confirmation of a bank-transfer rental: the time the
+	 * transfer must be approved by, or the booking is cancelled (the same time
+	 * the thank-you page shows, RentalCheckoutLook::transfer_send_by()). It is
+	 * added after the body, so a body the operator edited keeps it. Empty for
+	 * any other e-mail, payment method, or a booking nothing will cancel.
+	 *
+	 * @param array<string, mixed> $context Template context.
+	 */
+	private static function transfer_deadline_notice( string $key, array $context ): string {
+		if ( 'booking_created_customer' !== $key || ! function_exists( 'wc_get_order' ) ) {
+			return '';
+		}
+		$booking_id = (int) ( $context['booking']['id'] ?? 0 );
+		if ( $booking_id <= 0 ) {
+			return '';
+		}
+		$order = wc_get_order( \MHMRentiva\Admin\Core\Utilities\BookingQueryHelper::resolve_wc_order_id( $booking_id ) );
+		if ( ! $order instanceof \WC_Order || 'bacs' !== $order->get_payment_method() ) {
+			return '';
+		}
+		$by = \MHMRentiva\Admin\Payment\WooCommerce\RentalCheckoutLook::transfer_send_by( $order, true );
+		if ( '' === $by ) {
+			return '';
+		}
+
+		return '
+<div style="background: #fff8e1; padding: 15px; border-radius: 6px; border-left: 4px solid #f9a825; margin: 20px 0;">
+    <p style="margin: 0; font-weight: bold;">' . esc_html(
+			sprintf(
+				/* translators: %s: date and time the bank transfer must be approved by. */
+				__( 'Send your transfer by: %s', 'mhm-rentiva' ),
+				$by
+			)
+		) . '</p>
+    <p style="margin: 5px 0 0 0; font-size: 13px;">' . esc_html__( 'If the payment is not approved by then, the booking is cancelled automatically.', 'mhm-rentiva' ) . '</p>
+</div>';
+	}
+
 	public static function render_body( string $key, array $context ): string {
 		// Body override from settings if available (HTML)
 		$override = self::getBodyOverride( $key, $context );
 		if ( $override !== null && $override !== '' ) {
 			$html = (string) $override;
 			// If override is only a fragment (no full HTML), wrap with standard layout
+			$notice = self::transfer_deadline_notice( $key, $context );
 			if ( stripos( $html, '<html' ) === false && stripos( $html, '<body' ) === false ) {
+				$html   .= $notice;
 				$subject = self::compile_subject( $key, $context );
 				$html    = self::wrapWithLayout( $context, $subject, $html );
+			} elseif ( '' !== $notice ) {
+				// A full document the operator saved: inside its body, last.
+				$end  = strripos( $html, '</body>' );
+				$html = false === $end ? $html . $notice : substr( $html, 0, $end ) . $notice . substr( $html, $end );
 			}
 			$html = apply_filters( 'mhmrentiva_email_body', $html, $key, $context );
 			$html = apply_filters( 'mhmrentiva_email_body_' . $key, $html, $context );
@@ -283,14 +328,17 @@ final class Templates {
 	 * send_body() wraps it the way render_body() would for the same branch.
 	 */
 	public static function editable_body( string $key, array $context ): string {
+		// The transfer deadline is part of the fragment the operator edits, as
+		// render_body() adds it to the automatic send: kept unless they take it out.
+		$notice   = self::transfer_deadline_notice( $key, $context );
 		$override = self::getBodyOverride( $key, $context );
 		if ( $override !== null && $override !== '' ) {
-			return self::inner_html( (string) $override );
+			return self::inner_html( (string) $override ) . $notice;
 		}
 
 		$ctx = self::filtered_context( $key, $context );
 
-		return self::inner_html( (string) apply_filters( 'mhmrentiva_email_body', self::file_body( $key, $ctx ), $key, $ctx ) );
+		return self::inner_html( (string) apply_filters( 'mhmrentiva_email_body', self::file_body( $key, $ctx ), $key, $ctx ) ) . $notice;
 	}
 
 	/**
@@ -649,7 +697,7 @@ final class Templates {
 		if ( $opt !== '' ) {
 			$raw = get_option( $opt, '' );
 			if ( is_string( $raw ) && trim( $raw ) !== '' ) {
-				$html = self::replace_placeholders( trim( $raw ), $context );
+				$html = self::replace_placeholders( trim( $raw ), $context, true );
 				return $html;
 			}
 		}
@@ -657,7 +705,7 @@ final class Templates {
 		// Fallback to EmailSettings centralized defaults
 		$default = self::get_default_body_for_key( $key );
 		if ( $default !== null ) {
-			$html = self::replace_placeholders( $default, $context );
+			$html = self::replace_placeholders( $default, $context, true );
 			return $html;
 		}
 
@@ -692,7 +740,20 @@ final class Templates {
 		}
 	}
 
-	public static function replace_placeholders( string $tpl, array $context ): string {
+	/**
+	 * Fill a template's {{dot.path}} and {single_brace} tokens from the context.
+	 *
+	 * The values are data -- a customer's name, a vehicle title, a message --
+	 * never markup. In an HTML body ($for_html) each one is escaped, and a token
+	 * whose name ends in "url" is escaped as a URL, so a value typed by a
+	 * customer cannot add a link, an image or a script to the e-mail. A
+	 * subject is plain text and gets the value as it is.
+	 *
+	 * @param string               $tpl      The template.
+	 * @param array<string, mixed> $context  The e-mail's context.
+	 * @param bool                 $for_html The result goes into an HTML body.
+	 */
+	public static function replace_placeholders( string $tpl, array $context, bool $for_html = false ): string {
 		// A greeting reads customer.salutation_name; a context that
 		// does not carry it (Pro's message e-mails) greets by the name.
 		if ( isset( $context['customer'] ) && is_array( $context['customer'] ) && ! isset( $context['customer']['salutation_name'] ) ) {
@@ -702,19 +763,14 @@ final class Templates {
 		// Pass 1: {{dot.path}} format
 		$out = preg_replace_callback(
 			'/\{\{\s*([a-zA-Z0-9_\.\-]+)\s*\}\}/',
-			function ( $m ) use ( $context ) {
+			function ( $m ) use ( $context, $for_html ) {
 				$path = (string) $m[1];
 				$val  = self::get_context_value( $context, $path );
 				if ( self::is_money_path( $path ) && self::is_renderable_amount( $val ) ) {
-					return self::format_price( \MHMRentiva\Admin\Core\CurrencyHelper::to_amount( $val ) );
+					return self::placeholder_out( self::format_price( \MHMRentiva\Admin\Core\CurrencyHelper::to_amount( $val ) ), $path, $for_html );
 				}
-				if ( is_scalar( $val ) ) {
-					return (string) $val;
-				}
-				if ( is_object( $val ) && method_exists( $val, '__toString' ) ) {
-					return (string) $val;
-				}
-				return '';
+
+				return self::placeholder_out( self::placeholder_text( $val ), $path, $for_html );
 			},
 			$tpl
 		);
@@ -755,13 +811,13 @@ final class Templates {
 
 		$out = preg_replace_callback(
 			'/\{\s*([a-zA-Z0-9_\.\-]+)\s*\}/',
-			function ( $m ) use ( $context, $map ) {
+			function ( $m ) use ( $context, $map, $for_html ) {
 				$token = (string) $m[1];
 				$path  = $map[ $token ] ?? str_replace( '_', '.', $token );
 
 				// Special handling for my_account_url
 				if ( $token === 'my_account_url' ) {
-					return self::get_my_account_url();
+					return self::placeholder_out( self::get_my_account_url(), $token, $for_html );
 				}
 
 				$val = self::get_context_value( $context, $path );
@@ -772,21 +828,51 @@ final class Templates {
 				// fell straight through and the email printed the amount with NO
 				// currency symbol at all. Coerce instead of skipping.
 				if ( $token === 'total_price' && self::is_renderable_amount( $val ) ) {
-					return self::format_price( \MHMRentiva\Admin\Core\CurrencyHelper::to_amount( $val ) );
+					return self::placeholder_out( self::format_price( \MHMRentiva\Admin\Core\CurrencyHelper::to_amount( $val ) ), $token, $for_html );
 				}
 
-				if ( is_scalar( $val ) ) {
-					return (string) $val;
-				}
-				if ( is_object( $val ) && method_exists( $val, '__toString' ) ) {
-					return (string) $val;
-				}
-				return '';
+				return self::placeholder_out( self::placeholder_text( $val ), $token, $for_html );
 			},
 			$out
 		);
 
 		return $out;
+	}
+
+	/**
+	 * A context value as text; anything that is not text-like gives ''.
+	 *
+	 * @param mixed $val Raw context value.
+	 */
+	private static function placeholder_text( $val ): string {
+		if ( is_scalar( $val ) ) {
+			return (string) $val;
+		}
+		if ( is_object( $val ) && method_exists( $val, '__toString' ) ) {
+			return (string) $val;
+		}
+
+		return '';
+	}
+
+	/**
+	 * A filled-in value, escaped for an HTML body. A token named "...url"
+	 * (my_account_url, vehicle.url, panel.profile_url) is escaped as a URL;
+	 * esc_url() gives '' for a scheme WordPress does not allow.
+	 *
+	 * @param string $text     The value as text.
+	 * @param string $token    The token or path it was read for.
+	 * @param bool   $for_html The result goes into an HTML body.
+	 */
+	private static function placeholder_out( string $text, string $token, bool $for_html ): string {
+		if ( ! $for_html ) {
+			return $text;
+		}
+		if ( 1 === preg_match( '/url$/i', $token ) ) {
+			return esc_url( $text );
+		}
+
+		return esc_html( $text );
 	}
 
 	/**
