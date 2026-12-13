@@ -109,6 +109,20 @@ final class Templates {
 				'subject' => __( 'Refund Alert: Booking #{{booking.order_id}}', 'mhm-rentiva' ),
 				'file'    => 'refund-admin',
 			),
+
+			// Legal documents, sent by staff from the booking screen.
+			'rental_agreement_copy_customer'  => array(
+				'subject' => __( 'Your copy of the rental agreement — booking #{{booking.order_id}}', 'mhm-rentiva' ),
+				'file'    => 'rental-agreement-copy-customer',
+			),
+			'handover_pickup_customer'        => array(
+				'subject' => __( 'Vehicle handover record — booking #{{booking.order_id}}', 'mhm-rentiva' ),
+				'file'    => 'handover-pickup-customer',
+			),
+			'handover_return_customer'        => array(
+				'subject' => __( 'Vehicle return record — booking #{{booking.order_id}}', 'mhm-rentiva' ),
+				'file'    => 'handover-return-customer',
+			),
 		);
 
 		return apply_filters( 'mhmrentiva_email_registry', $registry );
@@ -143,6 +157,9 @@ final class Templates {
 			'remaining_expired_customer'      => __( 'Cancelled: Remaining Payment Not Received (Customer)', 'mhm-rentiva' ),
 			'remaining_hold_customer'         => __( 'Booking Changed: Remaining Payment (Customer)', 'mhm-rentiva' ),
 			'remaining_late_payment_customer' => __( 'Payment Received After Cancellation (Customer)', 'mhm-rentiva' ),
+			'rental_agreement_copy_customer'  => __( 'Rental Agreement Copy (Customer)', 'mhm-rentiva' ),
+			'handover_pickup_customer'        => __( 'Vehicle Handover Record (Customer)', 'mhm-rentiva' ),
+			'handover_return_customer'        => __( 'Vehicle Return Record (Customer)', 'mhm-rentiva' ),
 		);
 
 		/**
@@ -238,7 +255,7 @@ final class Templates {
 			return '';
 		}
 		$order = wc_get_order( \MHMRentiva\Admin\Core\Utilities\BookingQueryHelper::resolve_wc_order_id( $booking_id ) );
-		if ( ! $order instanceof \WC_Order || 'bacs' !== $order->get_payment_method() ) {
+		if ( ! $order instanceof \WC_Order || ! \MHMRentiva\Admin\Payment\Core\PaymentDeadline::is_transfer( (string) $order->get_payment_method() ) ) {
 			return '';
 		}
 		$by = \MHMRentiva\Admin\Payment\WooCommerce\RentalCheckoutLook::transfer_send_by( $order, true );

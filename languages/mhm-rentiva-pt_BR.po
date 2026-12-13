@@ -1,7 +1,7 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: MHM Rentiva 6.5.2\n"
+"Project-Id-Version: MHM Rentiva 6.6.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/mhm-rentiva\n"
 "POT-Creation-Date: 2026-11-24T18:36:41+00:00\n"
 "PO-Revision-Date: 2026-11-21 01:21+0000\n"
@@ -17,6 +17,7 @@ msgstr ""
 
 #. Plugin Name of the plugin
 #: mhm-rentiva.php mhm-rentiva.php:628 src/Admin/About/Tabs/GeneralTab.php:128 src/Admin/About/Tabs/GeneralTab.php:268 src/Admin/Utilities/Menu/Menu.php:30 src/Admin/Utilities/Menu/Menu.php:31 src-react/admin/dashboard/DashboardPage.jsx:71
+#: src/Admin/Frontend/Widgets/Elementor/ElementorIntegration.php:110 src/Blocks/BlockRegistry.php:542
 msgid "MHM Rentiva"
 msgstr "MHM Rentiva"
 
@@ -2222,8 +2223,10 @@ msgid "Customer Contact"
 msgstr "Contato com o cliente"
 
 #: src/Admin/Booking/Meta/BookingMeta.php:894
-msgid "Rentiva writes the status, payment and system rows itself."
-msgstr "O Rentiva registra automaticamente as linhas de status, pagamento e sistema."
+msgid "MHM Rentiva writes the status, payment and system rows itself."
+msgstr ""
+"O MHM Rentiva registra automaticamente as linhas de status, pagamento e "
+"sistema."
 
 #: src/Admin/Booking/Meta/BookingMeta.php:909 src/Admin/Privacy/BookingExporter.php:120
 msgid "History"
@@ -5968,8 +5971,15 @@ msgid "Preview: the notice a customer will see."
 msgstr "Pré-visualização: o aviso que o cliente verá."
 
 #: src/Admin/Frontend/Shortcodes/Account/UserDashboard.php:102
-msgid "Rentiva: this customer dashboard is deprecated and will be removed in 7.0. Remove the shortcode, block or widget from this page; customers use the WooCommerce account page instead. Only administrators see this notice."
-msgstr "Rentiva: este painel do cliente está obsoleto e será removido na versão 7.0. Remova o shortcode, bloco ou widget desta página; os clientes passam a usar a página de conta do WooCommerce. Somente administradores veem este aviso."
+msgid ""
+"MHM Rentiva: this customer dashboard is deprecated and will be removed in "
+"7.0. Remove the shortcode, block or widget from this page; customers use the "
+"WooCommerce account page instead. Only administrators see this notice."
+msgstr ""
+"MHM Rentiva: este painel do cliente está obsoleto e será removido na versão "
+"7.0. Remova o shortcode, bloco ou widget desta página; os clientes passam a "
+"usar a página de conta do WooCommerce. Somente administradores veem este "
+"aviso."
 
 #: src/Admin/Frontend/Shortcodes/Account/UserDashboard.php:139
 msgid "Your account has moved. Everything you had here — bookings, favorites and payments — is now on your account page."
@@ -8051,10 +8061,6 @@ msgstr "Cor do botão ao passar o mouse"
 msgid "Displays contact form."
 msgstr "Exibe o formulário de contato."
 
-#: src/Admin/Frontend/Widgets/Elementor/ElementorIntegration.php:110 src/Blocks/BlockRegistry.php:542
-msgid "Rentiva"
-msgstr "Rentiva"
-
 #: src/Admin/Frontend/Widgets/Elementor/FeaturedVehiclesWidget.php:28 src/Admin/Settings/ShortcodePages/ShortcodePageActions.php:121
 msgid "Featured Vehicles"
 msgstr "Veículos em destaque"
@@ -8544,8 +8550,8 @@ msgid "Refund not attempted: this request was not attributed to a user allowed t
 msgstr "Reembolso não tentado: esta solicitação não foi atribuída a um usuário com permissão para movimentar valores."
 
 #: src/Admin/Payment/Refunds/Service.php:386
-msgid "Refund processed from Rentiva panel"
-msgstr "Reembolso processado pelo painel do Rentiva"
+msgid "Refund processed from MHM Rentiva panel"
+msgstr "Reembolso processado pelo painel do MHM Rentiva"
 
 #: src/Admin/Payment/Refunds/Service.php:409
 msgid "Failed to create WooCommerce refund"
@@ -8838,8 +8844,20 @@ msgid "Your booking is received"
 msgstr "Sua reserva foi recebida"
 
 #: src/Admin/Payment/WooCommerce/CheckoutJourney.php:405
-msgid "Your cart or checkout page uses a WooCommerce block. Rentiva shows the classic cart, and the classic checkout whenever a booking is in the cart, so the booking steps and the payment-type choice keep working. An order without a booking still uses the Checkout block. To keep the Cart block, turn off \"Classic cart page\" in the Payment tab of the Rentiva settings."
-msgstr "Sua página de carrinho ou de finalização de compra usa um bloco do WooCommerce. O Rentiva exibe o carrinho clássico, e a finalização de compra clássica sempre que houver uma reserva no carrinho, para que as etapas da reserva e a escolha do tipo de pagamento continuem funcionando. Um pedido sem reserva continua usando o bloco de finalização de compra. Para manter o bloco do carrinho, desative \"Página de carrinho clássica\" na aba Pagamento das configurações do Rentiva."
+msgid ""
+"Your cart or checkout page uses a WooCommerce block. MHM Rentiva shows the "
+"classic cart, and the classic checkout whenever a booking is in the cart, so "
+"the booking steps and the payment-type choice keep working. An order without "
+"a booking still uses the Checkout block. To keep the Cart block, turn off "
+"\"Classic cart page\" in the Payment tab of the MHM Rentiva settings."
+msgstr ""
+"Sua página de carrinho ou de finalização de compra usa um bloco do "
+"WooCommerce. O MHM Rentiva exibe o carrinho clássico, e a finalização de "
+"compra clássica sempre que houver uma reserva no carrinho, para que as "
+"etapas da reserva e a escolha do tipo de pagamento continuem funcionando. Um "
+"pedido sem reserva continua usando o bloco de finalização de compra. Para "
+"manter o bloco do carrinho, desative \"Página de carrinho clássica\" na aba "
+"Pagamento das configurações do MHM Rentiva."
 
 #: src/Admin/Payment/WooCommerce/CheckoutJourney.php:407
 msgid "Got it, do not show this again"
@@ -9108,8 +9126,12 @@ msgid "Payment method refused: cash on delivery is not available for a booking. 
 msgstr "Método de pagamento recusado: o pagamento na entrega não está disponível para reservas. Nenhuma reserva foi feita e nenhum pagamento foi cobrado."
 
 #: src/Admin/Payment/WooCommerce/WooCommerceBridge.php:2730
-msgid "Rentiva booking created from the block checkout. The customer could not change the payment type there."
-msgstr "Reserva do Rentiva criada a partir da finalização de compra em blocos. O cliente não pôde alterar o tipo de pagamento ali."
+msgid ""
+"MHM Rentiva booking created from the block checkout. The customer could not "
+"change the payment type there."
+msgstr ""
+"Reserva do MHM Rentiva criada a partir da finalização de compra em blocos. O "
+"cliente não pôde alterar o tipo de pagamento ali."
 
 #: src/Admin/Payment/WooCommerce/WooCommerceBridge.php:2895
 msgid "Cash on delivery is not offered for rentals, and no other payment method is set up yet. Please contact us to complete your booking."
@@ -9406,12 +9428,12 @@ msgid "No logs found in Trash."
 msgstr "Nenhum registro encontrado na lixeira."
 
 #: src/Admin/PostTypes/Maintenance/AutoCancel.php:89
-msgid "Every 5 Minutes (Rentiva)"
-msgstr "A cada 5 minutos (Rentiva)"
+msgid "Every 5 Minutes (MHM Rentiva)"
+msgstr "A cada 5 minutos (MHM Rentiva)"
 
 #: src/Admin/PostTypes/Maintenance/AutoCancel.php:96 src/Admin/PostTypes/Maintenance/AutoComplete.php:32
-msgid "Every 15 Minutes (Rentiva)"
-msgstr "A cada 15 minutos (Rentiva)"
+msgid "Every 15 Minutes (MHM Rentiva)"
+msgstr "A cada 15 minutos (MHM Rentiva)"
 
 #. translators: 1: the custom cron schedule slug that is missing, 2: the schedule slugs that ARE registered.
 #: src/Admin/PostTypes/Maintenance/AutoCancel.php:122
@@ -9451,23 +9473,11 @@ msgstr "O cancelamento automático ignorou uma reserva: %s"
 msgid "Booking auto-cancelled — orphan WC order backfill."
 msgstr "Reserva cancelada automaticamente — preenchimento retroativo de pedido WC órfão."
 
-#. translators: %s: the surface (e.g. sync_orphan_wc_orders) that found paid money it could not park for review.
-#: src/Admin/PostTypes/Maintenance/AutoCancel.php:1085
-#, php-format
-msgid "Refund lock refused (surface: %s): the booking holds paid money and was not parked for review."
-msgstr "Bloqueio de reembolso recusado (origem: %s): a reserva retém valores pagos e não foi colocada em revisão."
-
 #. translators: 1: the surface, 2: the booking's current refund_status, which has no outgoing edge to NEEDS_REVIEW.
 #: src/Admin/PostTypes/Maintenance/AutoCancel.php:1111
 #, php-format
 msgid "Refund NEEDS_REVIEW could not be recorded (surface: %1$s): current refund_status is '%2$s'."
 msgstr "Não foi possível registrar o NEEDS_REVIEW do reembolso (origem: %1$s): o refund_status atual é '%2$s'."
-
-#. translators: %s: the surface that parked this booking for review.
-#: src/Admin/PostTypes/Maintenance/AutoCancel.php:1138
-#, php-format
-msgid "Refund review notification failed (surface: %s): the booking is parked in needs_review but no one was told."
-msgstr "Falha na notificação de revisão de reembolso (origem: %s): a reserva está retida em needs_review, mas ninguém foi informado."
 
 #. translators: %s: the throwable message that interrupted this booking's auto-complete.
 #: src/Admin/PostTypes/Maintenance/AutoComplete.php:158
@@ -10022,10 +10032,6 @@ msgstr "Horas antes do início da reserva em que os clientes podem cancelar."
 #: src/Admin/Settings/Groups/BookingSettings.php:193
 msgid "Payment Deadline (Minutes)"
 msgstr "Prazo para pagamento (minutos)"
-
-#: src/Admin/Settings/Groups/BookingSettings.php:196
-msgid "Minutes allowed for payment completion. Set to 0 to disable deadline."
-msgstr "Minutos permitidos para concluir o pagamento. Defina como 0 para desativar o prazo."
 
 #: src/Admin/Settings/Groups/BookingSettings.php:204
 msgid "Remaining payment"
@@ -10706,8 +10712,8 @@ msgid "theme color palette (theme.json: %s)"
 msgstr "paleta de cores do tema (theme.json: %s)"
 
 #: src/Admin/Settings/Groups/FrontendColorsSection.php:156
-msgid "Rentiva default"
-msgstr "Padrão do Rentiva"
+msgid "MHM Rentiva default"
+msgstr "Padrão do MHM Rentiva"
 
 #. translators: %s: filter hook name
 #: src/Admin/Settings/Groups/FrontendColorsSection.php:163
@@ -11902,16 +11908,26 @@ msgid "Setup Wizard"
 msgstr "Assistente de configuração"
 
 #: src/Admin/Setup/SetupWizard.php:162
-msgid "Follow the steps below to prepare Rentiva on a fresh WordPress installation. You can re-open this wizard later from the MHM Rentiva menu."
-msgstr "Siga as etapas abaixo para preparar o Rentiva em uma nova instalação do WordPress. Você pode reabrir este assistente mais tarde pelo menu MHM Rentiva."
+msgid ""
+"Follow the steps below to prepare MHM Rentiva on a fresh WordPress "
+"installation. You can re-open this wizard later from the MHM Rentiva menu."
+msgstr ""
+"Siga as etapas abaixo para preparar o MHM Rentiva em uma nova instalação do "
+"WordPress. Você pode reabrir este assistente mais tarde pelo menu MHM "
+"Rentiva."
 
 #: src/Admin/Setup/SetupWizard.php:226
 msgid "Step 1: System Requirements"
 msgstr "Etapa 1: Requisitos do sistema"
 
 #: src/Admin/Setup/SetupWizard.php:227
-msgid "We scanned your WordPress environment to ensure Rentiva can run reliably. Resolve any item marked as required before continuing."
-msgstr "Verificamos seu ambiente WordPress para garantir que o Rentiva funcione de forma confiável. Resolva qualquer item marcado como obrigatório antes de continuar."
+msgid ""
+"We scanned your WordPress environment to ensure MHM Rentiva can run "
+"reliably. Resolve any item marked as required before continuing."
+msgstr ""
+"Verificamos seu ambiente WordPress para garantir que o MHM Rentiva funcione "
+"de forma confiável. Resolva qualquer item marcado como obrigatório antes de "
+"continuar."
 
 #: src/Admin/Setup/SetupWizard.php:232
 msgid "Requirement"
@@ -11938,8 +11954,14 @@ msgid "Step 2: Required Pages"
 msgstr "Etapa 2: Páginas obrigatórias"
 
 #: src/Admin/Setup/SetupWizard.php:270
-msgid "Rentiva uses dedicated WordPress pages for booking, confirmation and customer account screens. Create missing pages automatically or link existing ones."
-msgstr "O Rentiva usa páginas dedicadas do WordPress para as telas de reserva, confirmação e conta do cliente. Crie automaticamente as páginas ausentes ou vincule páginas existentes."
+msgid ""
+"MHM Rentiva uses dedicated WordPress pages for booking, confirmation and "
+"customer account screens. Create missing pages automatically or link "
+"existing ones."
+msgstr ""
+"O MHM Rentiva usa páginas dedicadas do WordPress para as telas de reserva, "
+"confirmação e conta do cliente. Crie automaticamente as páginas ausentes ou "
+"vincule páginas existentes."
 
 #: src/Admin/Setup/SetupWizard.php:275 src-react/admin/contact-messages/ContactMessagesList.jsx:262 src-react/admin/customers/components/Pagination.jsx:17 src-react/admin/shortcode-pages/components/ShortcodeTable.jsx:14
 msgid "Page"
@@ -13370,9 +13392,13 @@ msgstr "Esta imagem não é exibida no site e será removida quando a galeria fo
 msgid "Add images for vehicle gallery"
 msgstr "Adicionar imagens à galeria do veículo"
 
-#: src/Admin/Vehicle/Templates/vehicle-gallery.php:103
-msgid "You can add up to 10 images. You can drag and drop images to reorder them."
-msgstr "Você pode adicionar até 10 imagens. Você pode arrastar e soltar as imagens para reordená-las."
+#. translators: %d: how many images one vehicle's gallery may hold.
+#: src/Admin/Vehicle/Templates/vehicle-gallery.php:108
+#, php-format
+msgid "You can add up to %d image. You can drag and drop images to reorder them."
+msgid_plural "You can add up to %d images. You can drag and drop images to reorder them."
+msgstr[0] "Você pode adicionar até %d imagem. Você pode arrastar e soltar as imagens para reordená-las."
+msgstr[1] "Você pode adicionar até %d imagens. Você pode arrastar e soltar as imagens para reordená-las."
 
 #: src/Admin/Vehicle/Templates/vehicle-meta.php:29
 msgid "VEHICLE DETAILS"
@@ -16354,3 +16380,1224 @@ msgstr "Envie sua transferência até: %s"
 #, php-format
 msgid "The receipt is too large. The maximum size is %s."
 msgstr "O comprovante é muito grande. O tamanho máximo é %s."
+
+#: src/Admin/Settings/Groups/BookingSettings.php:321
+msgid "Business details and booking records"
+msgstr "Dados da empresa e registros de reservas"
+
+#: src/Admin/Settings/Groups/BookingSettings.php:322
+msgid "The rental business as booking documents name it, and how long those documents are kept."
+msgstr "A empresa de locação como os documentos de reserva a nomeiam, e por quanto tempo esses documentos são guardados."
+
+#: src/Admin/Settings/Groups/BookingSettings.php:326
+msgid "Legal business name"
+msgstr "Razão social"
+
+#: src/Admin/Settings/Groups/BookingSettings.php:326
+msgid "The registered name of the business that rents the vehicles out."
+msgstr "O nome registrado da empresa que aluga os veículos."
+
+#: src/Admin/Settings/Groups/BookingSettings.php:331
+msgid "Business address"
+msgstr "Endereço da empresa"
+
+#: src/Admin/Settings/Groups/BookingSettings.php:337
+msgid "Tax number"
+msgstr "Número fiscal"
+
+#: src/Admin/Settings/Groups/BookingSettings.php:338
+msgid "Trade registry number"
+msgstr "Número de registro comercial"
+
+#: src/Admin/Settings/Groups/BookingSettings.php:339
+msgid "Business phone"
+msgstr "Telefone da empresa"
+
+#: src/Admin/Settings/Groups/BookingSettings.php:340
+msgid "Business e-mail"
+msgstr "E-mail da empresa"
+
+#: src/Admin/Settings/Groups/BookingSettings.php:341
+msgid "Breakdown and accident contact"
+msgstr "Contato para panes e acidentes"
+
+#: src/Admin/Settings/Groups/BookingSettings.php:341
+msgid "Who the renter calls after a breakdown or an accident, e.g. a phone number reachable at all hours."
+msgstr "Quem o locatário chama após uma pane ou um acidente, por exemplo um telefone disponível a qualquer hora."
+
+#: src/Admin/Settings/Groups/BookingSettings.php:346
+msgid "Keep booking documents (years)"
+msgstr "Guardar documentos de reserva (anos)"
+
+#: src/Admin/Settings/Groups/BookingSettings.php:349
+msgid "Bookings that carry documents cannot be deleted or anonymised for this many years. 0 = lock off. Lowering the number does not shorten the date already set for existing documents."
+msgstr "Reservas com documentos não podem ser excluídas nem anonimizadas por este número de anos. 0 = bloqueio desligado. Reduzir o número não encurta a data já definida para documentos existentes."
+
+#: src/Admin/Settings/Groups/BookingSettings.php:358
+msgid "Country profile"
+msgstr "Perfil de país"
+
+#: src/Admin/Settings/Groups/BookingSettings.php:360
+msgid "Adds the document fields of a country and shows the settings it suggests. Nothing changes until you apply them."
+msgstr "Adiciona os campos de documento de um país e mostra as configurações que ele sugere. Nada muda até que sejam aplicadas."
+
+#. translators: %s: the identifier of a country profile whose plugin is not active.
+#: src/Admin/Settings/Groups/BookingSettings.php:360
+#, php-format
+msgid "%s (plugin not active)"
+msgstr "%s (plugin inativo)"
+
+#. translators: {prepayment_amount} is replaced with the amount, keep it as it is.
+#: src/Admin/Payment/Notice/PrepaymentNotice.php:81
+msgid "When you confirm the booking you agree to make a prepayment of {prepayment_amount}."
+msgstr "Ao confirmar a reserva, você concorda em fazer um pagamento antecipado de {prepayment_amount}."
+
+#: src/Admin/Payment/Notice/PrepaymentNotice.php:189
+msgid "I agree to make this prepayment."
+msgstr "Concordo em fazer este pagamento antecipado."
+
+#: src/Admin/Payment/Notice/PrepaymentNotice.php:190
+msgid "required"
+msgstr "obrigatório"
+
+#: src/Admin/Payment/Notice/PrepaymentNotice.php:443
+msgid "To place your booking, please confirm the prepayment."
+msgstr "Para concluir sua reserva, confirme o pagamento antecipado."
+
+#: src/Admin/Settings/Groups/BookingSettings.php:328
+msgid "Prepayment notice"
+msgstr "Aviso de pagamento antecipado"
+
+#: src/Admin/Settings/Groups/BookingSettings.php:329
+msgid "Tells the customer, before they place a booking, the amount they agree to prepay. Each confirmation is saved with the booking."
+msgstr "Informa ao cliente, antes de concluir a reserva, o valor que ele concorda em pagar antecipadamente. Cada confirmação é salva com a reserva."
+
+#: src/Admin/Settings/Groups/BookingSettings.php:336
+msgid "Show the prepayment notice"
+msgstr "Mostrar o aviso de pagamento antecipado"
+
+#: src/Admin/Settings/Groups/BookingSettings.php:337
+msgid "Shown above the button that confirms the booking at checkout, and on the payment page when a booking is paid later. Not shown when the remaining amount is paid."
+msgstr "Mostrado acima do botão que confirma a reserva no checkout e na página de pagamento quando uma reserva é paga depois. Não aparece no pagamento do valor restante."
+
+#: src/Admin/Settings/Groups/BookingSettings.php:344
+msgid "How it is confirmed"
+msgstr "Como é confirmado"
+
+#: src/Admin/Settings/Groups/BookingSettings.php:346
+msgid "Shown as text"
+msgstr "Mostrado como texto"
+
+#: src/Admin/Settings/Groups/BookingSettings.php:347
+msgid "The customer ticks a box"
+msgstr "O cliente marca uma caixa"
+
+#: src/Admin/Settings/Groups/BookingSettings.php:349
+msgid "With the box, a booking cannot be placed until it is ticked."
+msgstr "Com a caixa, a reserva só pode ser concluída depois que ela for marcada."
+
+#: src/Admin/Settings/Groups/BookingSettings.php:356
+msgid "Notice text"
+msgstr "Texto do aviso"
+
+#. translators: %s: the built-in notice sentence.
+#: src/Admin/Settings/Groups/BookingSettings.php:360
+#, php-format
+msgid "Leave empty to use: \"%s\" {prepayment_amount} is replaced with the amount due when the booking is placed."
+msgstr "Deixe vazio para usar: \"%s\" {prepayment_amount} é substituído pelo valor devido ao concluir a reserva."
+
+#. translators: 1: document name, 2: booking number
+#: src/Admin/Booking/Legal/LegalPrintEndpoint.php:118
+#, php-format
+msgid "%1$s — booking #%2$d"
+msgstr "%1$s — reserva nº %2$d"
+
+#: src/Admin/Booking/Legal/LegalDocRenderer.php:82
+msgid "Changes after acceptance"
+msgstr "Alterações após a aceitação"
+
+#. translators: 1: hash algorithm name, 2: document hash (in full or its first characters)
+#. translators: 1: hash algorithm name, 2: document hash
+#: src/Admin/Booking/Legal/LegalDocRenderer.php:47
+#: src/Admin/Privacy/BookingExporter.php:179
+#, php-format
+msgid "Document fingerprint (%1$s): %2$s"
+msgstr "Impressão digital do documento (%1$s): %2$s"
+
+#: src/Admin/Booking/Legal/LegalDocRenderer.php:56
+msgid "Handed over by (signature)"
+msgstr "Entregue por (assinatura)"
+
+#. translators: %s: date
+#: src/Admin/Privacy/BookingExporter.php:176
+#, php-format
+msgid "Kept until: %s"
+msgstr "Mantido até: %s"
+
+#. translators: 1: document name, 2: version number
+#: src/Admin/Privacy/BookingExporter.php:185
+#, php-format
+msgid "Booking document: %1$s (version %2$d)"
+msgstr "Documento da reserva: %1$s (versão %2$d)"
+
+#: src/Admin/Booking/Legal/LegalPrintEndpoint.php:132
+msgid "Print"
+msgstr "Imprimir"
+
+#: src/Admin/Booking/Legal/LegalDocRenderer.php:55
+msgid "Received by (signature)"
+msgstr "Recebido por (assinatura)"
+
+#. translators: %s: date and time
+#: src/Admin/Privacy/BookingExporter.php:172
+#, php-format
+msgid "Sealed: %s"
+msgstr "Selado: %s"
+
+#: src/Admin/Booking/Legal/LegalDelivery.php:69
+msgid "The delivery could not be recorded."
+msgstr "Não foi possível registrar a entrega."
+
+#: src/Admin/Booking/Legal/LegalRecord.php:160
+#: src/Admin/Booking/Legal/LegalRecord.php:209
+#: src/Admin/Booking/Legal/LegalRecord.php:217
+msgid "The document could not be stored."
+msgstr "Não foi possível armazenar o documento."
+
+#: src/Admin/Booking/Legal/LegalRecord.php:64
+msgid "The document request is incomplete."
+msgstr "A solicitação do documento está incompleta."
+
+#: src/Admin/Booking/Legal/LegalRecord.php:187
+msgid "The document to correct was not found on this booking."
+msgstr "O documento a ser corrigido não foi encontrado nesta reserva."
+
+#: src/Admin/Booking/Legal/LegalDelivery.php:45
+#: src/Admin/Booking/Legal/LegalPrintEndpoint.php:102
+msgid "The document was not found on this booking."
+msgstr "O documento não foi encontrado nesta reserva."
+
+#: src/Admin/Booking/Legal/LegalRecord.php:74
+msgid "This booking is being changed in another window. Try again in a moment."
+msgstr "Esta reserva está sendo alterada em outra janela. Tente novamente em instantes."
+
+#: src/Admin/Booking/Legal/LegalRecord.php:176
+msgid "This request was already used for another document."
+msgstr "Esta solicitação já foi usada para outro documento."
+
+#: src/Admin/Booking/Legal/LegalDelivery.php:50
+msgid "Unknown delivery method."
+msgstr "Método de entrega desconhecido."
+
+#: src/Admin/Booking/Legal/LegalDocRenderer.php:83
+msgid "Vehicle handover record"
+msgstr "Termo de entrega do veículo"
+
+#: src/Admin/Booking/Legal/LegalDocRenderer.php:84
+msgid "Vehicle return record"
+msgstr "Termo de devolução do veículo"
+
+#. translators: 1: document version number, 2: date and time the document was sealed
+#: src/Admin/Booking/Legal/LegalDocRenderer.php:36
+#, php-format
+msgid "Version %1$d · sealed %2$s"
+msgstr "Versão %1$d · selado %2$s"
+
+#: src/Admin/Booking/Legal/AgreementCopy.php:48
+msgid "The accepted text was not kept on this booking (it was made before the text was stored), so there is no copy to give."
+msgstr "O texto aceito não foi guardado nesta reserva (ela foi feita antes de o texto ser armazenado), então não há cópia para entregar."
+
+#: src/Admin/Booking/Legal/AgreementCopy.php:50
+msgid "The accepted agreement text is not sealed yet. Seal it first."
+msgstr "O texto do contrato aceito ainda não foi selado. Sele-o primeiro."
+
+#: src/Admin/Booking/Legal/AgreementCopy.php:52
+msgid "This booking has no agreement acceptance record (the agreement was switched off, or the booking was entered by staff)."
+msgstr "Esta reserva não tem registro de aceite do contrato (o contrato estava desativado ou a reserva foi lançada pela equipe)."
+
+#: src/Admin/Booking/Legal/AgreementCopy.php:125
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:225
+msgid "This booking has no e-mail address. Give a printed copy."
+msgstr "Esta reserva não tem endereço de e-mail. Entregue uma cópia impressa."
+
+#: src/Admin/Booking/Legal/AgreementCopy.php:189
+msgid "Give a reason to continue without it."
+msgstr "Informe um motivo para continuar sem ela."
+
+#: src/Admin/Booking/Legal/AgreementCopy.php:209
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:114
+msgid "The e-mail could not be sent. Hand over a printed copy or try again."
+msgstr "Não foi possível enviar o e-mail. Entregue uma cópia impressa ou tente novamente."
+
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:39
+msgid "Documents"
+msgstr "Documentos"
+
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:72
+msgid "The request failed. Please try again."
+msgstr "A solicitação falhou. Tente novamente."
+
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:112
+msgid "Recorded: the printed copy was handed to the renter."
+msgstr "Registrado: a cópia impressa foi entregue ao locatário."
+
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:116
+msgid "Sent in test mode — it did not reach the renter."
+msgstr "Enviado em modo de teste — não chegou ao locatário."
+
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:118
+msgid "The copy was sent by e-mail."
+msgstr "A cópia foi enviada por e-mail."
+
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:136
+msgid "The agreement text could not be sealed. Please try again."
+msgstr "Não foi possível selar o texto do contrato. Tente novamente."
+
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:142
+msgid "The accepted agreement text was sealed."
+msgstr "O texto do contrato aceito foi selado."
+
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:157
+msgid "Shown on the payment page"
+msgstr "Exibido na página de pagamento"
+
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:158
+msgid "Confirmed; showing it on the page was not verified"
+msgstr "Confirmado; a exibição na página não foi verificada"
+
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:181
+msgid "The agreement text could not be sealed when the booking was made. The accepted text is on the booking; seal it now."
+msgstr "Não foi possível selar o texto do contrato quando a reserva foi feita. O texto aceito está na reserva; sele-o agora."
+
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:183
+msgid "Seal"
+msgstr "Selar"
+
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:185
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:219
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:220
+msgid "Give copy"
+msgstr "Entregar cópia"
+
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:192
+#: src/Admin/Booking/Legal/LegalDocRenderer.php:119
+msgid "Signed on paper"
+msgstr "Assinado em papel"
+
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:192
+#: src/Admin/Booking/Legal/LegalDocRenderer.php:120
+msgid "Accepted online"
+msgstr "Aceito on-line"
+
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:202
+msgid "The vehicle, dates or total changed after acceptance. The copy carries the changes as an addendum."
+msgstr "O veículo, as datas ou o total mudaram após o aceite. A cópia traz as alterações como aditivo."
+
+#. translators: 1: version number, 2: short fingerprint
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:208
+#, php-format
+msgid "Changes after acceptance: version %1$d · fingerprint %2$s"
+msgstr "Alterações após a aceitação: versão %1$d · impressão digital %2$s"
+
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:219
+msgid "Send again"
+msgstr "Enviar novamente"
+
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:222
+msgid "Mark as handed over"
+msgstr "Marcar como entregue"
+
+#. translators: %d: document version number
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:231
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:252
+#, php-format
+msgid "version %d"
+msgstr "versão %d"
+
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:263
+msgid "Copy not given"
+msgstr "Cópia não entregue"
+
+#. translators: 1: date and time, 2: staff member's name
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:268
+#, php-format
+msgid "Handed over on paper %1$s (%2$s)"
+msgstr "Entregue em papel %1$s (%2$s)"
+
+#. translators: %s: date and time
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:270
+#, php-format
+msgid "Handed over on paper %s"
+msgstr "Entregue em papel %s"
+
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:272
+msgid "Sent in test mode — it did not reach the renter"
+msgstr "Enviado em modo de teste — não chegou ao locatário"
+
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:274
+msgid "The e-mail could not be sent — hand over a printed copy or try again"
+msgstr "Não foi possível enviar o e-mail — entregue uma cópia impressa ou tente novamente"
+
+#. translators: 1: date and time, 2: masked e-mail address
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:277
+#, php-format
+msgid "Sent by e-mail %1$s → %2$s"
+msgstr "Enviada por e-mail %1$s → %2$s"
+
+#. translators: %s: short document fingerprint
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:286
+#, php-format
+msgid "Fingerprint %s"
+msgstr "Impressão digital %s"
+
+#. translators: %s: date until which the document is kept
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:293
+#, php-format
+msgid "kept until %s"
+msgstr "guardado até %s"
+
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:310
+msgid "This vehicle belongs to a vendor. The business details on its documents are the site's own."
+msgstr "Este veículo pertence a um fornecedor. Os dados da empresa em seus documentos são os do próprio site."
+
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:323
+msgid "No record."
+msgstr "Nenhum registro."
+
+#. translators: 1: how the agreement was accepted ("Accepted online"), 2: date and time, 3: short version code of the text
+#: src/Admin/Booking/Legal/LegalDocRenderer.php:125
+#, php-format
+msgid "%1$s · %2$s · text version %3$s"
+msgstr "%1$s · %2$s · versão do texto %3$s"
+
+#: src/Admin/Booking/Legal/LegalDocRenderer.php:139
+msgid "Business"
+msgstr "Empresa"
+
+#: src/Admin/Booking/Legal/LegalDocRenderer.php:140
+msgid "Renter"
+msgstr "Locatário"
+
+#: src/Admin/Booking/Legal/LegalDocRenderer.php:144
+msgid "Services"
+msgstr "Serviços adicionais"
+
+#: src/Admin/Booking/Legal/LegalDocRenderer.php:146
+msgid "Prepayment"
+msgstr "Pagamento antecipado"
+
+#. translators: %d: version number of the rental agreement the changes refer to
+#: src/Admin/Booking/Legal/LegalDocRenderer.php:171
+#, php-format
+msgid "These details of rental agreement version %d changed after the renter accepted it:"
+msgstr "Estes dados da versão %d do contrato de aluguel mudaram depois que o locatário o aceitou:"
+
+#: src/Admin/Booking/Legal/LegalDocRenderer.php:175
+msgid "At acceptance"
+msgstr "No aceite"
+
+#: src/Admin/Booking/Legal/LegalDocRenderer.php:175
+msgid "Now"
+msgstr "Agora"
+
+#: src/Admin/Booking/Meta/BookingPortalMetaBox.php:141
+msgid "Text copy: kept"
+msgstr "Cópia do texto: guardada"
+
+#: src/Admin/Booking/Meta/BookingPortalMetaBox.php:142
+msgid "Text copy: none (older booking)"
+msgstr "Cópia do texto: nenhuma (reserva antiga)"
+
+#: src/Admin/Emails/Core/Templates.php:115
+msgid "Your copy of the rental agreement — booking #{{booking.order_id}}"
+msgstr "Sua cópia do contrato de aluguel — reserva #{{booking.order_id}}"
+
+#: src/Admin/Emails/Core/Templates.php:152
+msgid "Rental Agreement Copy (Customer)"
+msgstr "Cópia do contrato de aluguel (Cliente)"
+
+#. translators: %s: booking number.
+#: templates/emails/rental-agreement-copy-customer.html.php:28
+#, php-format
+msgid "Here is your copy of the rental agreement for booking #%s, as you accepted it. Please keep it."
+msgstr "Aqui está sua cópia do contrato de aluguel da reserva #%s, como você o aceitou. Guarde-a."
+
+#: templates/emails/rental-agreement-copy-customer.html.php:37
+msgid "Some details of your booking changed after you accepted the agreement. The changes are listed below."
+msgstr "Alguns dados da sua reserva mudaram depois que você aceitou o contrato. As alterações estão listadas abaixo."
+
+#: src/Admin/Booking/Handover/HandoverAjax.php:130
+msgid "Recorded: the printed copies were handed to the renter."
+msgstr "Registrado: as cópias impressas foram entregues ao locatário."
+
+#: src/Admin/Booking/Handover/HandoverAjax.php:304
+msgid "This record was already issued. To change it, make a correction."
+msgstr "Este termo já foi emitido. Para alterá-lo, faça uma correção."
+
+#: src/Admin/Booking/Handover/HandoverAjax.php:307
+msgid "A newer version of this record exists. Reload the page."
+msgstr "Existe uma versão mais recente deste termo. Recarregue a página."
+
+#: src/Admin/Booking/Handover/HandoverAjax.php:311
+msgid "The renter has not received a handover record for this booking. Give a reason to issue the return record without one."
+msgstr "O locatário não recebeu um termo de entrega desta reserva. Informe um motivo para emitir o termo de devolução sem ele."
+
+#: src/Admin/Booking/Handover/HandoverAjax.php:323
+msgid "Enter the date and time."
+msgstr "Informe a data e a hora."
+
+#: src/Admin/Booking/Handover/HandoverAjax.php:330
+msgid "Some details are empty. Fill them in, or give a reason to issue the record without them."
+msgstr "Alguns dados estão vazios. Preencha-os ou informe um motivo para emitir o termo sem eles."
+
+#. translators: 1: document name, 2: version number
+#: src/Admin/Booking/Handover/HandoverAjax.php:388
+#, php-format
+msgid "%1$s version %2$d issued."
+msgstr "%1$s versão %2$d emitida."
+
+#. translators: 1: document name, 2: staff member's name
+#: src/Admin/Booking/Handover/HandoverAjax.php:529
+#, php-format
+msgid "%1$s: printed copy handed to the renter (confirmed by %2$s)."
+msgstr "%1$s: cópia impressa entregue ao locatário (confirmado por %2$s)."
+
+#. translators: %s: document name
+#: src/Admin/Booking/Handover/HandoverAjax.php:532
+#, php-format
+msgid "%s: sent in test mode; it did not reach the renter."
+msgstr "%s: enviado em modo de teste; não chegou ao locatário."
+
+#. translators: %s: document name
+#: src/Admin/Booking/Handover/HandoverAjax.php:535
+#, php-format
+msgid "%s: sent to the renter by e-mail."
+msgstr "%s: enviado por e-mail ao locatário."
+
+#. translators: %s: document name
+#: src/Admin/Booking/Handover/HandoverAjax.php:538
+#, php-format
+msgid "%s: the e-mail could not be sent."
+msgstr "%s: não foi possível enviar o e-mail."
+
+#: src/Admin/Booking/Handover/HandoverAjax.php:561
+msgid "Print the copy, hand it to the renter, then confirm it below."
+msgstr "Imprima a cópia, entregue-a ao locatário e confirme abaixo."
+
+#: src/Admin/Booking/Handover/HandoverAjax.php:572
+msgid "The record was sent to the renter by e-mail."
+msgstr "O termo foi enviado ao locatário por e-mail."
+
+#: src/Admin/Booking/Handover/HandoverAjax.php:580
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:130
+msgid "This booking is cancelled or refunded; no record can be issued for it."
+msgstr "Esta reserva está cancelada ou reembolsada; não é possível emitir um termo para ela."
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:39
+msgid "Handover and return"
+msgstr "Entrega e devolução"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:63
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:431
+msgid "Where on the vehicle"
+msgstr "Onde no veículo"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:64
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:431
+msgid "What it looks like"
+msgstr "Qual é a aparência"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:65
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:431
+msgid "Fault"
+msgstr "Defeito"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:66
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:496
+msgid "Additional driver's name"
+msgstr "Nome do condutor adicional"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:67
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:497
+msgid "Licence seen"
+msgstr "Habilitação vista"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:68
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:498
+msgid "Licence class fits the vehicle"
+msgstr "A categoria da habilitação serve para o veículo"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:69
+msgid "Choose at least one way to give the record."
+msgstr "Escolha pelo menos uma forma de entregar o termo."
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:125
+msgid "Handover"
+msgstr "Entrega"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:125
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:126
+msgid "Not given"
+msgstr "Não entregue"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:126
+msgid "Waiting for the handover record"
+msgstr "Aguardando o termo de entrega"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:150
+msgid "Sealed, not given to the renter yet"
+msgstr "Selado, ainda não entregue ao locatário"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:161
+msgid "This booking has no agreement acceptance record (the agreement was switched off, or the booking was entered by staff), so there is no copy to give."
+msgstr "Esta reserva não tem registro de aceitação do contrato (o contrato estava desativado ou a reserva foi lançada pela equipe), portanto não há cópia para entregar."
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:162
+msgid "The renter has not received a handover record for this booking. Without one, the condition the vehicle was handed over in is not on record."
+msgstr "O locatário não recebeu um termo de entrega desta reserva. Sem ele, o estado em que o veículo foi entregue não fica registrado."
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:163
+msgid "The renter was not there when the vehicle was returned, and the record is not being e-mailed to them."
+msgstr "O locatário não estava presente quando o veículo foi devolvido e o termo não está sendo enviado a ele por e-mail."
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:164
+msgid "Items found in the vehicle are listed on the record."
+msgstr "Os objetos encontrados no veículo estão listados no termo."
+
+#. translators: %s: booking status
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:188
+#, php-format
+msgid "Status: %s"
+msgstr "Status: %s"
+
+#. translators: %s: date and time
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:191
+#, php-format
+msgid "Pickup %s"
+msgstr "Retirada %s"
+
+#. translators: 1: version number, 2: short fingerprint
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:213
+#: src/Admin/Booking/Handover/HandoverRenderer.php:222
+#, php-format
+msgid "version %1$d · fingerprint %2$s"
+msgstr "versão %1$d · impressão digital %2$s"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:227
+msgid "Mark as handed over on paper"
+msgstr "Marcar como entregue em papel"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:229
+msgid "Send by e-mail"
+msgstr "Enviar por e-mail"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:234
+msgid "The renter does not have this record yet. Send it by e-mail, or print it, hand it over and confirm it here."
+msgstr "O locatário ainda não tem este termo. Envie-o por e-mail ou imprima-o, entregue-o e confirme aqui."
+
+#. translators: %d: the version number a correction opens
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:245
+#, php-format
+msgid "Make a correction (opens version %d)"
+msgstr "Fazer uma correção (abre a versão %d)"
+
+#. translators: 1: the new version number, 2: the current version number
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:251
+#, php-format
+msgid "Version %2$d stays valid until version %1$d is issued."
+msgstr "A versão %2$d continua válida até que a versão %1$d seja emitida."
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:270
+msgid "Rental agreement copy"
+msgstr "Cópia do contrato de aluguel"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:275
+msgid "Vehicle and time"
+msgstr "Veículo e horário"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:277
+#: src/Admin/Booking/Handover/HandoverRenderer.php:76
+msgid "Handed over at"
+msgstr "Entregue em"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:278
+msgid "Place"
+msgstr "Local"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:279
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:326
+msgid "Odometer (km)"
+msgstr "Odômetro (km)"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:286
+msgid "Damage and faults already on the vehicle"
+msgstr "Danos e defeitos já existentes no veículo"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:287
+msgid "Add damage"
+msgstr "Adicionar dano"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:287
+#: src/Admin/Booking/Handover/HandoverRenderer.php:152
+msgid "No damage recorded."
+msgstr "Nenhum dano registrado."
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:288
+#: src/Admin/Booking/Handover/HandoverRenderer.php:84
+msgid "Faults"
+msgstr "Defeitos"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:289
+msgid "Add fault"
+msgstr "Adicionar defeito"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:289
+#: src/Admin/Booking/Handover/HandoverRenderer.php:84
+msgid "No fault recorded."
+msgstr "Nenhum defeito registrado."
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:292
+msgid "Equipment check"
+msgstr "Verificação dos equipamentos"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:293
+#: src/Admin/Booking/Handover/HandoverRenderer.php:209
+msgid "Drivers"
+msgstr "Condutores"
+
+#. translators: %s: booking status name
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:296
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:358
+#, php-format
+msgid "Set the booking status to \"%s\""
+msgstr "Definir o status da reserva como \"%s\""
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:300
+msgid "Give the agreement and the handover record"
+msgstr "Entregar o contrato e o termo de entrega"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:301
+msgid "Issue the handover record"
+msgstr "Emitir o termo de entrega"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:301
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:360
+msgid "Issue the correction"
+msgstr "Emitir a correção"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:302
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:360
+msgid "Give it to the renter"
+msgstr "Entregar ao locatário"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:320
+msgid "Reason to issue the return record without it"
+msgstr "Motivo para emitir o termo de devolução sem ele"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:324
+msgid "At handover"
+msgstr "Na entrega"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:324
+msgid "At return"
+msgstr "Na devolução"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:325
+#: src/Admin/Booking/Handover/HandoverRenderer.php:71
+msgid "Taken back at"
+msgstr "Recebido de volta em"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:329
+msgid "At handover and at return"
+msgstr "Na entrega e na devolução"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:334
+#: src/Admin/Booking/Handover/HandoverRenderer.php:147
+msgid "at handover"
+msgstr "na entrega"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:340
+#: src/Admin/Booking/Handover/HandoverRenderer.php:82
+msgid "Damage"
+msgstr "Dano"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:342
+msgid "Add new damage"
+msgstr "Adicionar novo dano"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:342
+msgid "No new damage recorded."
+msgstr "Nenhum dano novo registrado."
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:349
+msgid "Return details"
+msgstr "Dados da devolução"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:350
+msgid "Contactless return (the renter left the vehicle)"
+msgstr "Devolução sem contato (o locatário deixou o veículo)"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:351
+msgid "When the renter left it"
+msgstr "Quando o locatário o deixou"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:353
+#: src/Admin/Booking/Handover/HandoverRenderer.php:88
+msgid "Items found in the vehicle"
+msgstr "Objetos encontrados no veículo"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:360
+msgid "Issue the return record"
+msgstr "Emitir o termo de devolução"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:372
+msgid "A copy signed on paper was received (not available in this version)"
+msgstr "Uma cópia assinada em papel foi recebida (não disponível nesta versão)"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:373
+msgid "Continue without the agreement copy"
+msgstr "Continuar sem a cópia do contrato"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:374
+msgid "The reason is written on the record."
+msgstr "O motivo é anotado no termo."
+
+#. translators: %s: how the copy reached the renter
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:382
+#, php-format
+msgid "The renter has the agreement copy: %s."
+msgstr "O locatário tem a cópia do contrato: %s."
+
+#. translators: 1: date and time the renter accepted, 2: agreement version number
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:391
+#, php-format
+msgid "The renter accepted the agreement online on %1$s (version %2$d). The copy has not been given yet; the action below gives the copy first, then the handover record."
+msgstr "O locatário aceitou o contrato online em %1$s (versão %2$d). A cópia ainda não foi entregue; a ação abaixo entrega primeiro a cópia e depois o termo de entrega."
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:405
+msgid "Full"
+msgstr "Cheio"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:414
+#: src/Admin/Booking/Handover/HandoverRenderer.php:50
+msgid "Charge level"
+msgstr "Nível de carga"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:414
+#: src/Admin/Booking/Handover/HandoverRenderer.php:50
+msgid "Fuel level"
+msgstr "Nível de combustível"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:451
+msgid "No equipment is listed for this vehicle."
+msgstr "Não há equipamentos listados para este veículo."
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:467
+msgid "The list comes from the vehicle's equipment. An unticked item is recorded as missing at handover."
+msgstr "A lista vem dos equipamentos do veículo. Um item desmarcado é registrado como ausente na entrega."
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:495
+#: src/Admin/Booking/Handover/HandoverRenderer.php:200
+msgid "renter"
+msgstr "locatário"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:502
+msgid "Add an additional driver"
+msgstr "Adicionar um condutor adicional"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:504
+msgid "The licence number is not recorded in this version; only that the licence was seen."
+msgstr "O número da habilitação não é registrado nesta versão; apenas que a habilitação foi vista."
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:514
+#: src/Admin/Booking/Handover/HandoverRenderer.php:92
+msgid "Staff member"
+msgstr "Membro da equipe"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:515
+msgid "Note (optional)"
+msgstr "Observação (opcional)"
+
+#. translators: %s: masked e-mail address
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:529
+#, php-format
+msgid "Send by e-mail → %s"
+msgstr "Enviar por e-mail → %s"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:533
+msgid "Send by e-mail — the booking has no e-mail address"
+msgstr "Enviar por e-mail — a reserva não tem endereço de e-mail"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:534
+msgid "Printed copy (print it and hand it over)"
+msgstr "Cópia impressa (imprima e entregue)"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:542
+msgid "Reason for leaving them empty"
+msgstr "Motivo para deixá-los vazios"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:543
+msgid "The record is not blocked; the reason stays on it."
+msgstr "O termo não é bloqueado; o motivo permanece nele."
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:546
+msgid "An issued record cannot be changed; a correction opens a new version."
+msgstr "Um termo emitido não pode ser alterado; uma correção abre uma nova versão."
+
+#. translators: %d: number of damage items
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:584
+#, php-format
+msgid "%d damage item"
+msgid_plural "%d damage items"
+msgstr[0] "%d dano"
+msgstr[1] "%d danos"
+
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:586
+msgid "contactless return"
+msgstr "devolução sem contato"
+
+#. translators: %s: staff member's name
+#: src/Admin/Booking/Handover/HandoverMetaBox.php:590
+#, php-format
+msgid "by %s"
+msgstr "por %s"
+
+#: src/Admin/Booking/Handover/HandoverRenderer.php:52
+msgid "Intermediary platform"
+msgstr "Plataforma intermediária"
+
+#: src/Admin/Booking/Legal/LegalDocRenderer.php:140
+msgid "Vehicle owner"
+msgstr "Proprietário do veículo"
+
+#: src/Admin/Booking/Handover/HandoverRenderer.php:73
+msgid "Contactless return: left by the renter at"
+msgstr "Devolução sem contato: deixado pelo locatário em"
+
+#: src/Admin/Booking/Handover/HandoverRenderer.php:78
+msgid "Odometer"
+msgstr "Odômetro"
+
+#: src/Admin/Booking/Handover/HandoverRenderer.php:94
+msgid "Report damage or a fault to"
+msgstr "Informe danos ou defeitos a"
+
+#: src/Admin/Booking/Handover/HandoverRenderer.php:96
+msgid "Handover record"
+msgstr "Termo de entrega"
+
+#: src/Admin/Booking/Handover/HandoverRenderer.php:100
+msgid "Issued without the agreement copy, because"
+msgstr "Emitido sem a cópia do contrato, porque"
+
+#: src/Admin/Booking/Handover/HandoverRenderer.php:101
+msgid "Issued without a handover record, because"
+msgstr "Emitido sem termo de entrega, porque"
+
+#: src/Admin/Booking/Handover/HandoverRenderer.php:102
+msgid "Some details left empty, because"
+msgstr "Alguns dados deixados vazios, porque"
+
+#. translators: %s: the business's contact for damage and faults
+#: src/Admin/Booking/Handover/HandoverRenderer.php:114
+#, php-format
+msgid "If you disagree with anything on this record, tell us through %s."
+msgstr "Se você discordar de algo neste termo, avise-nos por %s."
+
+#: src/Admin/Booking/Handover/HandoverRenderer.php:147
+msgid "new"
+msgstr "novo"
+
+#: src/Admin/Booking/Handover/HandoverRenderer.php:157
+msgid "No damage was recorded other than what was listed at handover."
+msgstr "Nenhum dano foi registrado além dos listados na entrega."
+
+#: src/Admin/Booking/Handover/HandoverRenderer.php:184
+msgid "present"
+msgstr "presente"
+
+#: src/Admin/Booking/Handover/HandoverRenderer.php:184
+msgid "missing"
+msgstr "ausente"
+
+#: src/Admin/Booking/Handover/HandoverRenderer.php:203
+msgid "licence seen"
+msgstr "habilitação vista"
+
+#: src/Admin/Booking/Handover/HandoverRenderer.php:203
+msgid "licence not seen"
+msgstr "habilitação não vista"
+
+#: src/Admin/Booking/Handover/HandoverRenderer.php:204
+msgid "class fits the vehicle"
+msgstr "a categoria serve para o veículo"
+
+#: src/Admin/Booking/Handover/HandoverRenderer.php:204
+msgid "class not checked"
+msgstr "categoria não verificada"
+
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:254
+msgid "Not yet — issued from the Handover and return box."
+msgstr "Ainda não — emitido na caixa «Entrega e devolução»."
+
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:125
+msgid "Save the booking first: documents are issued for a saved booking."
+msgstr "Salve a reserva primeiro: os documentos são emitidos para uma reserva salva."
+
+#: src/Admin/Booking/Legal/LegalPrintEndpoint.php:154
+msgid "The booking changed after the renter accepted the agreement, and the list of changes could not be stored. Do not hand over this copy; try again."
+msgstr "A reserva mudou depois que o locatário aceitou o contrato e a lista de alterações não pôde ser salva. Não entregue esta cópia; tente novamente."
+
+#: src/Admin/Emails/Core/Templates.php:119
+msgid "Vehicle handover record — booking #{{booking.order_id}}"
+msgstr "Termo de entrega do veículo — reserva #{{booking.order_id}}"
+
+#: src/Admin/Emails/Core/Templates.php:123
+msgid "Vehicle return record — booking #{{booking.order_id}}"
+msgstr "Termo de devolução do veículo — reserva #{{booking.order_id}}"
+
+#: src/Admin/Emails/Core/Templates.php:161
+msgid "Vehicle Handover Record (Customer)"
+msgstr "Termo de entrega do veículo (Cliente)"
+
+#: src/Admin/Emails/Core/Templates.php:162
+msgid "Vehicle Return Record (Customer)"
+msgstr "Termo de devolução do veículo (Cliente)"
+
+#. translators: %s: booking number.
+#: templates/emails/handover-pickup-customer.html.php:27
+#, php-format
+msgid "Here is the record of the vehicle as it was handed to you for booking #%s. Please check it and keep it."
+msgstr "Aqui está o termo do veículo como foi entregue a você na reserva #%s. Confira e guarde."
+
+#. translators: %s: booking number.
+#: templates/emails/handover-return-customer.html.php:27
+#, php-format
+msgid "Here is the record of the vehicle as it was returned for booking #%s. Please check it and keep it."
+msgstr "Aqui está o termo do veículo como foi devolvido na reserva #%s. Confira e guarde."
+
+msgid "The record is too long."
+msgstr "O termo é longo demais."
+
+msgid "Mark the printed agreement and record as handed over"
+msgstr "Marcar o contrato e o termo impressos como entregues"
+
+#, php-format
+msgid "The values at handover are from version %1$d, the one the renter received. Version %2$d has not been given to the renter."
+msgstr "Os valores na entrega são da versão %1$d, a que o locatário recebeu. A versão %2$d não foi entregue ao locatário."
+
+msgid "The e-mail is being sent by another request, or could not be started. Check again in a moment."
+msgstr "O e-mail está sendo enviado por outra solicitação ou não pôde ser iniciado. Verifique novamente em instantes."
+
+msgctxt "handover box tab: the vehicle coming back"
+msgid "Return"
+msgstr "Devolução"
+
+msgctxt "written justification for going on without something"
+msgid "Reason"
+msgstr "Justificativa"
+
+#. translators: a percentage, 0 to 100
+#, php-format
+msgid "%d %%"
+msgstr "%d%%"
+
+msgid "The renter does not have this record yet. Print it, hand it over and confirm it here."
+msgstr "O locatário ainda não tem este termo. Imprima-o, entregue-o e confirme aqui."
+
+#: src/Admin/Booking/Legal/DocumentsMetaBox.php:124
+msgid "Retention"
+msgstr "Retenção"
+
+#: src/Admin/Booking/Legal/LegalLockGuard.php:54
+msgid "Booking kept"
+msgstr "Reserva mantida"
+
+#. translators: %s: date the retention period ends
+#: src/Admin/Booking/Legal/LegalLockGuard.php:99
+#, php-format
+msgid "This booking cannot be deleted until the retention period you set ends (%s)."
+msgstr "Esta reserva não pode ser excluída até o fim do prazo de retenção que você definiu (%s)."
+
+#: src/Admin/Booking/Legal/LegalLockUnlock.php:75
+msgid "Write why the retention lock is lifted."
+msgstr "Escreva por que o bloqueio de retenção está sendo removido."
+
+#: src/Admin/Booking/Legal/LegalLockUnlock.php:82
+msgid "The rental is in progress. The retention lock can be lifted after the vehicle is returned."
+msgstr "A locação está em andamento. O bloqueio de retenção pode ser removido depois que o veículo for devolvido."
+
+#: src/Admin/Booking/Legal/LegalLockUnlock.php:95
+msgid "The retention lock could not be lifted. Try again."
+msgstr "Não foi possível remover o bloqueio de retenção. Tente novamente."
+
+#. translators: %s: the administrator's reason
+#: src/Admin/Booking/Legal/LegalLockUnlock.php:105
+#, php-format
+msgid "Retention lock lifted. Reason: %s"
+msgstr "Bloqueio de retenção removido. Justificativa: %s"
+
+#. translators: 1: date and time, 2: user name, 3: reason
+#: src/Admin/Booking/Legal/LegalLockUnlock.php:135
+#, php-format
+msgid "Retention lock lifted %1$s by %2$s: %3$s"
+msgstr "Bloqueio de retenção removido em %1$s por %2$s: %3$s"
+
+#: src/Admin/Booking/Legal/LegalLockUnlock.php:151
+msgid "The retention lock can be lifted after the vehicle is returned."
+msgstr "O bloqueio de retenção pode ser removido depois que o veículo for devolvido."
+
+#: src/Admin/Booking/Legal/LegalLockUnlock.php:156
+msgid "Lift the retention lock"
+msgstr "Remover o bloqueio de retenção"
+
+#: src/Admin/Booking/Legal/LegalLockUnlock.php:157
+msgid "Only when the documents no longer need to be kept, for example by a court or authority decision. The lift is recorded with your name and reason."
+msgstr "Somente quando os documentos não precisarem mais ser mantidos, por exemplo por decisão judicial ou de uma autoridade. A remoção é registrada com seu nome e a justificativa."
+
+#: src/Admin/Booking/Legal/LegalLockUnlock.php:158
+msgid "Reason"
+msgstr "Justificativa"
+
+#: src/Admin/Booking/Legal/LegalLockUnlock.php:160
+msgid "Lift the lock"
+msgstr "Remover o bloqueio"
+
+#: src/Admin/Privacy/BookingEraser.php:81
+msgid "The erasure stopped: a booking could not be marked as kept."
+msgstr "A exclusão foi interrompida: não foi possível marcar uma reserva como mantida."
+
+#. translators: 1: booking ID, 2: date the retention period ends
+#: src/Admin/Privacy/BookingEraser.php:89
+#, php-format
+msgid "Booking #%1$d is kept whole until the retention period you set ends (%2$s). Ask again after that date to have it anonymised."
+msgstr "A reserva #%1$d é mantida integralmente até o fim do prazo de retenção que você definiu (%2$s). Faça a solicitação novamente após essa data para que ela seja anonimizada."
+
+#: src/Admin/Privacy/PolicyText.php:49
+msgid "If a retention period is set, a booking that went ahead (one you were given a document of, or one that was paid and confirmed) is kept whole until that period ends. An erasure request made before then is closed with the booking marked as retained; ask again after the period to have it anonymised."
+msgstr "Se um prazo de retenção estiver definido, uma reserva que se concretizou (uma da qual você recebeu um documento, ou uma paga e confirmada) é mantida integralmente até o fim desse prazo. Uma solicitação de exclusão feita antes é encerrada com a reserva marcada como mantida; faça a solicitação novamente após o prazo para que ela seja anonimizada."
+
+#: src/Admin/Privacy/BookingEraser.php:63
+msgid "The erasure stopped: earlier marks could not be cleared."
+msgstr "A exclusão foi interrompida: não foi possível limpar as marcações anteriores."
+
+#. translators: %d: number of bookings kept for their retention period
+#: src/Admin/Utilities/Uninstall/Uninstaller.php:495
+#, php-format
+msgid "Plugin data was removed; %d booking was kept with its own records until its retention period ends."
+msgid_plural "Plugin data was removed; %d bookings were kept with their own records until their retention period ends."
+msgstr[0] "Os dados do plugin foram removidos; %d reserva foi mantida com seus próprios registros até o fim do seu prazo de retenção."
+msgstr[1] "Os dados do plugin foram removidos; %d reservas foram mantidas com seus próprios registros até o fim do seu prazo de retenção."
+
+#. translators: %s: number of bookings.
+msgid "%s booking is waiting for a refund review: it holds paid money that needs your decision. Refund it, or close the review with \"No refund is due\"."
+msgid_plural "%s bookings are waiting for a refund review: they hold paid money that needs your decision. Refund each one, or close its review with \"No refund is due\"."
+msgstr[0] "%s reserva aguarda uma revisão de reembolso: retém dinheiro pago que precisa da sua decisão. Reembolse-a ou encerre a revisão com \"Nenhum reembolso é devido\"."
+msgstr[1] "%s reservas aguardam uma revisão de reembolso: retêm dinheiro pago que precisa da sua decisão. Reembolse cada uma ou encerre a revisão dela com \"Nenhum reembolso é devido\"."
+
+#. translators: 1: order id, 2: amount still refundable, 3: booking id.
+msgid "Cancelled order #%1$d holds paid money (%2$s); booking #%3$d could not be put up for refund review now. The hourly check will pick it up."
+msgstr "O pedido cancelado #%1$d retém dinheiro pago (%2$s); a reserva #%3$d não pôde ser enviada para revisão de reembolso agora. A verificação de hora em hora vai pegá-la."
+
+msgid "The booking was cancelled; the amount paid was put up for refund review."
+msgstr "A reserva foi cancelada; o valor pago foi enviado para revisão de reembolso."
+
+#. translators: 1: order id, 2: amount still refundable, 3: booking id.
+msgid "Cancelled order #%1$d holds paid money (%2$s); booking #%3$d already has a \"no refund is due\" decision, so no review was opened. Review it by hand if a refund is due."
+msgstr "O pedido cancelado #%1$d retém dinheiro pago (%2$s); a reserva #%3$d já tem a decisão \"nenhum reembolso é devido\", então nenhuma revisão foi aberta. Revise-a manualmente se houver reembolso devido."
+
+#. translators: 1: booking id, 2: amount kept.
+msgid "Booking #%1$d was cancelled; the remaining %2$s is kept under the earlier refund decision."
+msgstr "A reserva #%1$d foi cancelada; os %2$s restantes ficam retidos conforme a decisão de reembolso anterior."
+
+msgid "The order was reopened; the refund review is still open. If no refund is due, close it with \"No refund is due\"."
+msgstr "O pedido foi reaberto; a revisão de reembolso continua aberta. Se nenhum reembolso for devido, encerre-a com \"Nenhum reembolso é devido\"."
+
+#. translators: %d: booking id.
+msgid "Booking: #%d"
+msgstr "Reserva: #%d"
+
+#. translators: %d: booking id.
+msgid "The payment deadline of booking #%d was not extended for its bank transfer; it keeps the deadline it had."
+msgstr "O prazo de pagamento da reserva #%d não foi estendido para a transferência bancária; ela mantém o prazo que tinha."
+
+msgid "Bank transfer payment window (minutes)"
+msgstr "Prazo para pagamento por transferência bancária (minutos)"
+
+msgid "Minutes allowed for payment completion. At least 5 minutes. To turn automatic cancellation off, use the \"Enable Auto Cancel\" box."
+msgstr "Minutos permitidos para concluir o pagamento. No mínimo 5 minutos. Para desativar o cancelamento automático, use a caixa \"Ativar cancelamento automático\"."
+
+#. translators: %d: the general payment deadline in minutes.
+msgid "Same as the payment deadline (%d min)"
+msgstr "Igual ao prazo para pagamento (%d min)"
+
+msgid "The time a customer paying by bank transfer is given for the payment to be confirmed. The vehicle is held during this time; if the payment is not confirmed, the booking is cancelled automatically (when automatic cancellation is on). If you confirm transfers during the working day, make it longer (e.g. 1440 = 24 hours), or payments that arrive at night are cancelled. A longer window also means someone who does not pay can hold the vehicle for longer."
+msgstr "O tempo dado a um cliente que paga por transferência bancária para que o pagamento seja confirmado. O veículo fica reservado durante esse tempo; se o pagamento não for confirmado, a reserva é cancelada automaticamente (quando o cancelamento automático está ativado). Se você confirma transferências durante o horário comercial, aumente-o (ex.: 1440 = 24 horas), ou os pagamentos que chegarem à noite serão cancelados. Um prazo maior também significa que alguém que não paga pode reter o veículo por mais tempo."
+
+msgid "The handover was made in test mode; the agreement copy did not reach the renter."
+msgstr "A entrega foi feita em modo de teste; a cópia do contrato não chegou ao locatário."
+
+msgid "The handover record changed. Reload the page."
+msgstr "O termo de entrega mudou. Recarregue a página."
+
+msgid "The e-mail was sent, but its delivery could not be recorded because the booking is busy. Check the booking's documents before sending again."
+msgstr "O e-mail foi enviado, mas a entrega não pôde ser registrada porque a reserva está ocupada. Verifique os documentos da reserva antes de enviar de novo."
+
+msgid "This request is still being processed. Try again in a few seconds."
+msgstr "Esta solicitação ainda está sendo processada. Tente novamente em alguns segundos."
+
+msgid "The copy was sent; the booking's personal data was erased meanwhile, so no delivery was recorded."
+msgstr "A cópia foi enviada; nesse meio-tempo os dados pessoais da reserva foram apagados, então nenhuma entrega foi registrada."
+
+msgid "This booking's personal data was erased; no new document can be issued."
+msgstr "Os dados pessoais desta reserva foram apagados; nenhum documento novo pode ser emitido."
+
+#. translators: 1: number of bookings, 2: date the earliest retention period ends
+msgid "%1$d booking kept until the retention period you set ends (earliest: %2$s)."
+msgid_plural "%1$d bookings kept until the retention period you set ends (earliest: %2$s)."
+msgstr[0] "%1$d reserva mantida até o fim do prazo de retenção que você definiu (o mais próximo: %2$s)."
+msgstr[1] "%1$d reservas mantidas até o fim do prazo de retenção que você definiu (o mais próximo: %2$s)."
+
+msgid "The erasure stopped: a booking could not be marked as busy."
+msgstr "A exclusão foi interrompida: não foi possível marcar uma reserva como ocupada."
+
+#. translators: %d: booking ID
+msgid "Booking #%d is being worked on (a document is being sent, or the booking is busy); run the erasure again in two minutes."
+msgstr "A reserva #%d está em processamento (um documento está sendo enviado, ou a reserva está ocupada); execute a exclusão novamente daqui a dois minutos."
+
+#. translators: %d: number of bookings.
+msgid "%d booking is being worked on; run the erasure again in two minutes."
+msgid_plural "%d bookings are being worked on; run the erasure again in two minutes."
+msgstr[0] "%d reserva está em processamento; execute a exclusão novamente daqui a dois minutos."
+msgstr[1] "%d reservas estão em processamento; execute a exclusão novamente daqui a dois minutos."
+
+msgid "Retention lock lifted"
+msgstr "Bloqueio de retenção removido"
+
+#. translators: %s: date and time
+msgid "Printed copy handed over, %s"
+msgstr "Cópia impressa entregue, %s"
+
+#. translators: %s: date and time
+msgid "E-mail could not be sent, %s"
+msgstr "Não foi possível enviar o e-mail, %s"
+
+#. translators: %s: date and time
+msgid "Test mode — did not reach the renter, %s"
+msgstr "Modo de teste — não chegou ao locatário, %s"
+
+#. translators: 1: date and time, 2: e-mail address
+msgid "E-mail, %1$s, %2$s"
+msgstr "E-mail, %1$s, %2$s"
+
+#. translators: %d: number of e-mail log entries
+msgid "%d e-mail log entry is kept until the retention period of its booking ends."
+msgid_plural "%d e-mail log entries are kept until the retention period of their booking ends."
+msgstr[0] "%d registro do log de e-mails é mantido até o fim do prazo de retenção da sua reserva."
+msgstr[1] "%d registros do log de e-mails são mantidos até o fim do prazo de retenção da sua reserva."
+
+msgid "The erasure stopped: an item could not be marked as kept."
+msgstr "A exclusão foi interrompida: não foi possível marcar um item como mantido."
+
+msgid "The e-mail was sent; the booking's personal data was erased meanwhile, so no delivery was recorded."
+msgstr "O e-mail foi enviado; nesse meio-tempo os dados pessoais da reserva foram apagados, então nenhuma entrega foi registrada."

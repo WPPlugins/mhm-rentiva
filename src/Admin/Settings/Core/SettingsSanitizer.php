@@ -202,6 +202,7 @@ final class SettingsSanitizer {
 			'mhmrentiva_booking_security_deposit_note',
 			'mhmrentiva_booking_fuel_policy_note',
 			'mhmrentiva_rental_agreement_text',
+			'mhmrentiva_business_address',
 			'mhmrentiva_text_login_required',
 			'mhmrentiva_transfer_custom_types',
 		);
@@ -231,7 +232,7 @@ final class SettingsSanitizer {
 	 * @return array<string, mixed>
 	 */
 	private static function sanitize_programmatic_update( array $input, array $current ): array {
-		$known = array_merge(
+		$known    = array_merge(
 			array_keys( array_merge( SettingsCore::get_defaults(), $current ) ),
 			self::programmatic_keys()
 		);
@@ -271,7 +272,11 @@ final class SettingsSanitizer {
 	 */
 	private static function apply_global_constraints( array $input, array $out, string $tab ): array {
 		if ( isset( $input['mhmrentiva_booking_payment_deadline_minutes'] ) && 'booking' === $tab ) {
-			$out['mhmrentiva_booking_payment_deadline_minutes'] = self::clamp_value( (int) $input['mhmrentiva_booking_payment_deadline_minutes'], 0, 1440 );
+			$out['mhmrentiva_booking_payment_deadline_minutes'] = self::clamp_value( (int) $input['mhmrentiva_booking_payment_deadline_minutes'], 5, 1440 );
+		}
+
+		if ( array_key_exists( \MHMRentiva\Admin\Payment\Core\PaymentDeadline::TRANSFER_SETTING, $input ) && 'booking' === $tab ) {
+			$out[ \MHMRentiva\Admin\Payment\Core\PaymentDeadline::TRANSFER_SETTING ] = self::transfer_window( $input[ \MHMRentiva\Admin\Payment\Core\PaymentDeadline::TRANSFER_SETTING ] );
 		}
 
 		if ( isset( $input['mhmrentiva_booking_payment_gateway_timeout_minutes'] ) ) {
@@ -385,6 +390,24 @@ final class SettingsSanitizer {
 	 * @param int    $max     Maximum value.
 	 * @return int Clamped integer value.
 	 */
+	/**
+	 * The bank transfer payment window: empty stays empty (it follows the
+	 * general payment deadline); a number is held to 5-10080 minutes.
+	 *
+	 * @param mixed $value
+	 */
+	private static function transfer_window( $value ): string {
+		if ( ! is_scalar( $value ) || '' === trim( (string) $value ) || ! is_numeric( trim( (string) $value ) ) ) {
+			return '';
+		}
+
+		return (string) self::clamp_value(
+			(int) trim( (string) $value ),
+			\MHMRentiva\Admin\Payment\Core\PaymentDeadline::TRANSFER_MIN,
+			\MHMRentiva\Admin\Payment\Core\PaymentDeadline::TRANSFER_MAX
+		);
+	}
+
 	private static function get_int( array $input, string $key, int $default, int $min, int $max ): int {
 		return isset( $input[ $key ] ) ? self::clamp_value( (int) $input[ $key ], $min, $max ) : $default;
 	}
@@ -623,7 +646,8 @@ final class SettingsSanitizer {
 
 		return array(
 			'mhmrentiva_booking_cancellation_deadline_hours' => self::get_int( $input, 'mhmrentiva_booking_cancellation_deadline_hours', 24, 1, 168 ),
-			'mhmrentiva_booking_payment_deadline_minutes' => self::get_int( $input, 'mhmrentiva_booking_payment_deadline_minutes', 30, 0, 1440 ),
+			'mhmrentiva_booking_payment_deadline_minutes' => self::get_int( $input, 'mhmrentiva_booking_payment_deadline_minutes', 30, 5, 1440 ),
+			\MHMRentiva\Admin\Payment\Core\PaymentDeadline::TRANSFER_SETTING => self::transfer_window( $input[ \MHMRentiva\Admin\Payment\Core\PaymentDeadline::TRANSFER_SETTING ] ?? '' ),
 			'mhmrentiva_booking_auto_cancel_enabled'      => self::get_bool( $input, 'mhmrentiva_booking_auto_cancel_enabled' ),
 			'mhmrentiva_booking_remaining_payment_policy' => $remaining_policy,
 			'mhmrentiva_booking_buffer_time'              => self::get_int( $input, 'mhmrentiva_booking_buffer_time', 60, 0, 1440 ),
@@ -638,7 +662,43 @@ final class SettingsSanitizer {
 			// Rental agreement on the booking form; an empty text uses the template.
 			'mhmrentiva_rental_agreement_enabled'         => self::get_bool( $input, 'mhmrentiva_rental_agreement_enabled' ),
 			'mhmrentiva_rental_agreement_text'            => \MHMRentiva\Admin\Core\Helpers\Sanitizer::lines( $input['mhmrentiva_rental_agreement_text'] ?? '' ),
+			// Business details for booking documents.
+			'mhmrentiva_business_legal_name'              => self::safe_text( $input['mhmrentiva_business_legal_name'] ?? '' ),
+			'mhmrentiva_business_address'                 => \MHMRentiva\Admin\Core\Helpers\Sanitizer::lines( $input['mhmrentiva_business_address'] ?? '' ),
+			'mhmrentiva_business_tax_id'                  => self::safe_text( $input['mhmrentiva_business_tax_id'] ?? '' ),
+			'mhmrentiva_business_registry_id'             => self::safe_text( $input['mhmrentiva_business_registry_id'] ?? '' ),
+			'mhmrentiva_business_phone'                   => self::safe_text( $input['mhmrentiva_business_phone'] ?? '' ),
+			'mhmrentiva_business_email'                   => \sanitize_email( (string) ( \is_scalar( $input['mhmrentiva_business_email'] ?? null ) ? $input['mhmrentiva_business_email'] : '' ) ),
+			'mhmrentiva_business_incident_contact'        => self::safe_text( $input['mhmrentiva_business_incident_contact'] ?? '' ),
+			'mhmrentiva_legal_retention_years'            => self::get_int( $input, 'mhmrentiva_legal_retention_years', 0, 0, 10 ),
+			'mhmrentiva_country_profile'                  => self::country_profile( $input ),
+			// Prepayment notice at the checkout.
+			'mhmrentiva_prepayment_notice_enabled'        => self::get_bool( $input, 'mhmrentiva_prepayment_notice_enabled' ),
+			'mhmrentiva_prepayment_notice_mode'           => self::validate_enum( (string) ( \is_scalar( $input['mhmrentiva_prepayment_notice_mode'] ?? null ) ? $input['mhmrentiva_prepayment_notice_mode'] : '' ), array( 'text', 'checkbox' ), 'text' ),
+			'mhmrentiva_prepayment_notice_text'           => self::safe_text( $input['mhmrentiva_prepayment_notice_text'] ?? '' ),
 		);
+	}
+
+	/**
+	 * The chosen country profile: a profile an add-on registers, or the stored
+	 * choice whose add-on is off (the selector lists it), so it is there again
+	 * when the add-on comes back. Without the selector on the form (no profile
+	 * add-on active) the stored choice is kept as well.
+	 */
+	private static function country_profile( array $input ): string {
+		$key = \MHMRentiva\Admin\CountryProfile\Profiles::OPTION;
+		if ( ! \array_key_exists( $key, $input ) ) {
+			return (string) SettingsCore::get( $key, '' );
+		}
+
+		$id = \is_scalar( $input[ $key ] ) ? \sanitize_key( (string) $input[ $key ] ) : '';
+		if ( '' === $id ) {
+			return '';
+		}
+
+		// A registered profile, or the stored one kept while its add-on is off.
+		$stored = (string) SettingsCore::get( $key, '' );
+		return \array_key_exists( $id, \MHMRentiva\Admin\CountryProfile\Profiles::registered() ) || $id === $stored ? $id : '';
 	}
 
 	/**

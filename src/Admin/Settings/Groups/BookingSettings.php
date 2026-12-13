@@ -28,6 +28,8 @@ final class BookingSettings {
 	public const SECTION_TIME         = 'mhmrentiva_booking_time_section';
 	public const SECTION_NOTIFICATION = 'mhmrentiva_booking_notification_section';
 	public const SECTION_AGREEMENT    = 'mhmrentiva_booking_agreement_section';
+	public const SECTION_BUSINESS     = 'mhmrentiva_booking_business_section';
+	public const SECTION_PREPAYMENT   = 'mhmrentiva_booking_prepayment_section';
 
 	/**
 	 * Get default settings, fully materialised.
@@ -62,6 +64,22 @@ final class BookingSettings {
 			// Off by default: a site that updates keeps its booking form as it was.
 			'mhmrentiva_rental_agreement_enabled'         => '0',
 			'mhmrentiva_rental_agreement_text'            => static fn (): string => self::rental_agreement_template(),
+			// Business details for booking documents; empty until filled in.
+			'mhmrentiva_business_legal_name'              => '',
+			'mhmrentiva_business_address'                 => '',
+			'mhmrentiva_business_tax_id'                  => '',
+			'mhmrentiva_business_registry_id'             => '',
+			'mhmrentiva_business_phone'                   => '',
+			'mhmrentiva_business_email'                   => '',
+			'mhmrentiva_business_incident_contact'        => '',
+			// 0: booking documents are not kept locked.
+			'mhmrentiva_legal_retention_years'            => 0,
+			// No country profile: the plugin behaves as without one.
+			'mhmrentiva_country_profile'                  => '',
+			// Prepayment notice at the checkout: off; an empty text uses the built-in sentence.
+			'mhmrentiva_prepayment_notice_enabled'        => '0',
+			'mhmrentiva_prepayment_notice_mode'           => 'text',
+			'mhmrentiva_prepayment_notice_text'           => '',
 		);
 	}
 
@@ -124,6 +142,8 @@ final class BookingSettings {
 			\MHMRentiva\Admin\Settings\View\SettingsViewHelper::render_section_cleanly( self::SECTION_TIME );
 			\MHMRentiva\Admin\Settings\View\SettingsViewHelper::render_section_cleanly( self::SECTION_NOTIFICATION );
 			\MHMRentiva\Admin\Settings\View\SettingsViewHelper::render_section_cleanly( self::SECTION_AGREEMENT );
+			\MHMRentiva\Admin\Settings\View\SettingsViewHelper::render_section_cleanly( self::SECTION_PREPAYMENT );
+			\MHMRentiva\Admin\Settings\View\SettingsViewHelper::render_section_cleanly( self::SECTION_BUSINESS );
 		}
 	}
 
@@ -188,13 +208,19 @@ final class BookingSettings {
 			self::SECTION_TIME
 		);
 
-		SettingsHelper::number_field(
-			$page_slug,
+		add_settings_field(
 			'mhmrentiva_booking_payment_deadline_minutes',
 			__( 'Payment Deadline (Minutes)', 'mhm-rentiva' ),
-			0,
-			1440,
-			__( 'Minutes allowed for payment completion. Set to 0 to disable deadline.', 'mhm-rentiva' ),
+			array( self::class, 'render_payment_deadline_field' ),
+			$page_slug,
+			self::SECTION_TIME
+		);
+
+		add_settings_field(
+			\MHMRentiva\Admin\Payment\Core\PaymentDeadline::TRANSFER_SETTING,
+			__( 'Bank transfer payment window (minutes)', 'mhm-rentiva' ),
+			array( self::class, 'render_transfer_deadline_field' ),
+			$page_slug,
 			self::SECTION_TIME
 		);
 
@@ -291,6 +317,162 @@ final class BookingSettings {
 			12,
 			__( 'Leave empty to use the built-in template, which is a starting point, not legal advice: review it and adapt it to your business and local law. Formatting: # Heading, **bold**, - list item, --- line.', 'mhm-rentiva' ),
 			self::SECTION_AGREEMENT
+		);
+
+		self::register_prepayment_section( $page_slug );
+		self::register_business_section( $page_slug );
+	}
+
+	/**
+	 * 5. Prepayment notice: a sentence above the Place order button of a
+	 * booking naming the amount the customer prepays, optionally as a tick
+	 * box.
+	 */
+	private static function register_prepayment_section( string $page_slug ): void {
+		add_settings_section(
+			self::SECTION_PREPAYMENT,
+			__( 'Prepayment notice', 'mhm-rentiva' ),
+			fn() => print( '<p class="description">' . esc_html__( 'Tells the customer, before they place a booking, the amount they agree to prepay. Each confirmation is saved with the booking.', 'mhm-rentiva' ) . '</p>' ),
+			$page_slug
+		);
+
+		SettingsHelper::checkbox_field(
+			$page_slug,
+			'mhmrentiva_prepayment_notice_enabled',
+			__( 'Show the prepayment notice', 'mhm-rentiva' ),
+			__( 'Shown above the button that confirms the booking at checkout, and on the payment page when a booking is paid later. Not shown when the remaining amount is paid.', 'mhm-rentiva' ),
+			self::SECTION_PREPAYMENT
+		);
+
+		SettingsHelper::select_field(
+			$page_slug,
+			'mhmrentiva_prepayment_notice_mode',
+			__( 'How it is confirmed', 'mhm-rentiva' ),
+			array(
+				'text'     => __( 'Shown as text', 'mhm-rentiva' ),
+				'checkbox' => __( 'The customer ticks a box', 'mhm-rentiva' ),
+			),
+			__( 'With the box, a booking cannot be placed until it is ticked.', 'mhm-rentiva' ),
+			self::SECTION_PREPAYMENT
+		);
+
+		SettingsHelper::textarea_field(
+			$page_slug,
+			'mhmrentiva_prepayment_notice_text',
+			__( 'Notice text', 'mhm-rentiva' ),
+			2,
+			sprintf(
+				/* translators: %s: the built-in notice sentence. */
+				__( 'Leave empty to use: "%s" {prepayment_amount} is replaced with the amount due when the booking is placed.', 'mhm-rentiva' ),
+				\MHMRentiva\Admin\Payment\Notice\PrepaymentNotice::default_text()
+			),
+			self::SECTION_PREPAYMENT
+		);
+	}
+
+	/**
+	 * 6. Business details and booking records: who the booking documents
+	 * name as the rental business, how long they are kept, and the country
+	 * profile when an add-on provides one.
+	 */
+	private static function register_business_section( string $page_slug ): void {
+		add_settings_section(
+			self::SECTION_BUSINESS,
+			__( 'Business details and booking records', 'mhm-rentiva' ),
+			fn() => print( '<p class="description">' . esc_html__( 'The rental business as booking documents name it, and how long those documents are kept.', 'mhm-rentiva' ) . '</p>' ),
+			$page_slug
+		);
+
+		SettingsHelper::text_field( $page_slug, 'mhmrentiva_business_legal_name', __( 'Legal business name', 'mhm-rentiva' ), self::SECTION_BUSINESS, __( 'The registered name of the business that rents the vehicles out.', 'mhm-rentiva' ) );
+
+		SettingsHelper::textarea_field(
+			$page_slug,
+			'mhmrentiva_business_address',
+			__( 'Business address', 'mhm-rentiva' ),
+			3,
+			'',
+			self::SECTION_BUSINESS
+		);
+
+		SettingsHelper::text_field( $page_slug, 'mhmrentiva_business_tax_id', __( 'Tax number', 'mhm-rentiva' ), self::SECTION_BUSINESS );
+		SettingsHelper::text_field( $page_slug, 'mhmrentiva_business_registry_id', __( 'Trade registry number', 'mhm-rentiva' ), self::SECTION_BUSINESS );
+		SettingsHelper::text_field( $page_slug, 'mhmrentiva_business_phone', __( 'Business phone', 'mhm-rentiva' ), self::SECTION_BUSINESS );
+		SettingsHelper::email_field( $page_slug, 'mhmrentiva_business_email', __( 'Business e-mail', 'mhm-rentiva' ), '', self::SECTION_BUSINESS );
+		SettingsHelper::text_field( $page_slug, 'mhmrentiva_business_incident_contact', __( 'Breakdown and accident contact', 'mhm-rentiva' ), self::SECTION_BUSINESS, __( 'Who the renter calls after a breakdown or an accident, e.g. a phone number reachable at all hours.', 'mhm-rentiva' ) );
+
+		SettingsHelper::number_field(
+			$page_slug,
+			'mhmrentiva_legal_retention_years',
+			__( 'Keep booking documents (years)', 'mhm-rentiva' ),
+			0,
+			10,
+			__( 'Bookings that carry documents cannot be deleted or anonymised for this many years. 0 = lock off. Lowering the number does not shorten the date already set for existing documents.', 'mhm-rentiva' ),
+			self::SECTION_BUSINESS
+		);
+
+		$profiles = \MHMRentiva\Admin\CountryProfile\Profiles::labels();
+		if ( array() !== $profiles ) {
+			// A stored choice whose add-on is off stays in the list, selected,
+			// so saving the tab does not quietly replace it with None.
+			$stored = (string) SettingsCore::get( 'mhmrentiva_country_profile', '' );
+			if ( '' !== $stored && ! isset( $profiles[ $stored ] ) ) {
+				/* translators: %s: the identifier of a country profile whose plugin is not active. */
+				$profiles[ $stored ] = sprintf( __( '%s (plugin not active)', 'mhm-rentiva' ), $stored );
+			}
+			SettingsHelper::select_field(
+				$page_slug,
+				'mhmrentiva_country_profile',
+				__( 'Country profile', 'mhm-rentiva' ),
+				array( '' => __( 'None', 'mhm-rentiva' ) ) + $profiles,
+				__( 'Adds the document fields of a country and shows the settings it suggests. Nothing changes until you apply them.', 'mhm-rentiva' ),
+				self::SECTION_BUSINESS
+			);
+		}
+	}
+
+	/**
+	 * The general payment deadline. At least 5 minutes: the code has always
+	 * floored it there, so a stored 0-4 is shown as the 5 it acts as.
+	 */
+	public static function render_payment_deadline_field(): void {
+		$value = max( 5, (int) SettingsCore::get( 'mhmrentiva_booking_payment_deadline_minutes', 30 ) );
+		printf(
+			'<input type="number" class="small-text" min="5" max="1440" step="1" name="mhmrentiva_settings[mhmrentiva_booking_payment_deadline_minutes]" value="%s"/>',
+			esc_attr( (string) $value )
+		);
+		printf(
+			'<p class="description">%s</p>',
+			esc_html__( 'Minutes allowed for payment completion. At least 5 minutes. To turn automatic cancellation off, use the "Enable Auto Cancel" box.', 'mhm-rentiva' )
+		);
+	}
+
+	/**
+	 * The bank transfer payment window. Empty follows the general deadline,
+	 * which the placeholder shows.
+	 */
+	public static function render_transfer_deadline_field(): void {
+		$key    = \MHMRentiva\Admin\Payment\Core\PaymentDeadline::TRANSFER_SETTING;
+		$stored = SettingsCore::get( $key, '' );
+		$value  = ( null === $stored || '' === $stored || ! is_numeric( $stored ) ) ? '' : (string) (int) $stored;
+
+		printf(
+			// Wide enough for its placeholder, which says what an empty field does.
+			'<input type="number" class="regular-text" style="max-width: 20em" min="%1$d" max="%2$d" step="1" name="mhmrentiva_settings[%3$s]" value="%4$s" placeholder="%5$s"/>',
+			(int) \MHMRentiva\Admin\Payment\Core\PaymentDeadline::TRANSFER_MIN,
+			(int) \MHMRentiva\Admin\Payment\Core\PaymentDeadline::TRANSFER_MAX,
+			esc_attr( $key ),
+			esc_attr( $value ),
+			esc_attr(
+				sprintf(
+					/* translators: %d: the general payment deadline in minutes. */
+					__( 'Same as the payment deadline (%d min)', 'mhm-rentiva' ),
+					\MHMRentiva\Admin\Payment\Core\PaymentDeadline::general_minutes()
+				)
+			)
+		);
+		printf(
+			'<p class="description">%s</p>',
+			esc_html__( 'The time a customer paying by bank transfer is given for the payment to be confirmed. The vehicle is held during this time; if the payment is not confirmed, the booking is cancelled automatically (when automatic cancellation is on). If you confirm transfers during the working day, make it longer (e.g. 1440 = 24 hours), or payments that arrive at night are cancelled. A longer window also means someone who does not pay can hold the vehicle for longer.', 'mhm-rentiva' )
 		);
 	}
 }

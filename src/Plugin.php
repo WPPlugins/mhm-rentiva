@@ -118,6 +118,9 @@ final class Plugin {
 		// Register currency helper filter hooks
 		\MHMRentiva\Admin\Core\CurrencyHelper::register_hooks();
 
+		// The chosen country profile hooks its filters (none by default).
+		\MHMRentiva\Admin\CountryProfile\Profiles::boot();
+
 		if (is_admin()) {
 			$this->initialize_admin_services();
 		}
@@ -165,6 +168,15 @@ final class Plugin {
 				);
 				$styles->register();
 			}
+		}
+
+		// The retention lock: trash, delete and erasure are refused in every
+		// context (REST, cron, a user deleted with their posts), not only in admin.
+		if ($this->is_class_available('\MHMRentiva\Admin\Booking\Legal\LegalLock')) {
+			\MHMRentiva\Admin\Booking\Legal\LegalLock::register();
+		}
+		if ($this->is_class_available('\MHMRentiva\Admin\Booking\Legal\LegalLockGuard')) {
+			\MHMRentiva\Admin\Booking\Legal\LegalLockGuard::register();
 		}
 
 		// ⭐ CRITICAL: AutoCancel MUST run in ALL contexts (admin, frontend, cron)
@@ -338,6 +350,18 @@ final class Plugin {
 		if ($this->is_class_available('\MHMRentiva\Admin\Booking\Meta\BookingEditNotice')) {
 			\MHMRentiva\Admin\Booking\Meta\BookingEditNotice::register();
 		}
+		// Printable copy of a booking's sealed legal documents (admin-post.php).
+		if ($this->is_class_available('\MHMRentiva\Admin\Booking\Legal\LegalPrintEndpoint')) {
+			\MHMRentiva\Admin\Booking\Legal\LegalPrintEndpoint::register();
+		}
+		// Lifting a booking's retention lock (admin-post.php).
+		if ($this->is_class_available('\MHMRentiva\Admin\Booking\Legal\LegalLockUnlock')) {
+			\MHMRentiva\Admin\Booking\Legal\LegalLockUnlock::register();
+		}
+		// How a handover or return record reads in the e-mail and on paper.
+		if ($this->is_class_available('\MHMRentiva\Admin\Booking\Handover\HandoverRenderer')) {
+			\MHMRentiva\Admin\Booking\Handover\HandoverRenderer::register();
+		}
 		if ($this->is_class_available('\MHMRentiva\Admin\Booking\Meta\BookingDepositMetaBox')) {
 			\MHMRentiva\Admin\Booking\Meta\BookingDepositMetaBox::register();
 		}
@@ -371,6 +395,14 @@ final class Plugin {
 		}
 
 		// Booking admin metaboxes/actions
+		if ($this->is_class_available('\MHMRentiva\Admin\Booking\Legal\DocumentsMetaBox')) {
+			\MHMRentiva\Admin\Booking\Legal\DocumentsMetaBox::register();
+		}
+		// The handover and return records, issued from their own box.
+		if ($this->is_class_available('\MHMRentiva\Admin\Booking\Handover\HandoverMetaBox')) {
+			\MHMRentiva\Admin\Booking\Handover\HandoverMetaBox::register();
+			\MHMRentiva\Admin\Booking\Handover\HandoverAjax::register();
+		}
 		if ($this->is_class_available('\MHMRentiva\Admin\Booking\Meta\BookingPortalMetaBox')) {
 			\MHMRentiva\Admin\Booking\Meta\BookingPortalMetaBox::register();
 		}
@@ -606,6 +638,8 @@ final class Plugin {
 			Admin\Payment\Remaining\LatePayment::register();
 			Admin\Payment\Remaining\RemainingAdminNotices::register();
 			Admin\Payment\Remaining\RemainingAdminCancel::register();
+			Admin\Payment\WooCommerce\CancelledOrderRefundReview::register();
+			Admin\Payment\WooCommerce\OrderItemAdminMeta::register();
 		} else {
 			\MHMRentiva\Admin\PostTypes\Logs\AdvancedLogger::error('WooCommerceBridge class NOT FOUND!');
 		}

@@ -9,6 +9,12 @@ declare(strict_types=1);
 
 namespace MHMRentiva\Admin\Privacy;
 
+use MHMRentiva\Admin\Booking\Helpers\BookingMutex;
+use MHMRentiva\Admin\Booking\Helpers\BookingMutexBusy;
+use MHMRentiva\Admin\Booking\Legal\ErasedBooking;
+use MHMRentiva\Admin\Booking\Legal\LegalClaim;
+use MHMRentiva\Admin\Booking\Legal\LegalLock;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -66,6 +72,16 @@ final class BookingAnonymizer {
 		'_mhmrentiva_receipt_note',
 	);
 
+	/**
+	 * The booking's sealed documents and their delivery rows. They name the
+	 * renter, so an erasure removes them before the booking stops matching
+	 * its person.
+	 */
+	private const LEGAL_KEYS = array(
+		\MHMRentiva\Admin\Booking\Legal\LegalRecord::META,
+		\MHMRentiva\Admin\Booking\Legal\LegalDelivery::META,
+	);
+
 	private const CANCELLATION_DROP = array( 'cancellation_reason', 'cancelled_by', 'cancelled_by_roles' );
 
 	private const LOG_DATA_KEEP = array( 'order_id', 'refund_id', 'amount', 'refund_amount', 'currency', 'old_status', 'new_status', 'emailed' );
@@ -82,13 +98,74 @@ final class BookingAnonymizer {
 	 * @return string[] Empty on full success.
 	 */
 	public static function anonymize( int $booking_id, int $subject_user_id, string $request_email = '' ): array {
+		// Under the booking's lock, as every document is sealed and every
+		// delivery recorded: a document is either issued before the erasure
+		// or refused after it. No mail goes under the lock (nothing here sends).
+		try {
+			return BookingMutex::run(
+				$booking_id,
+				static fn (): array => self::anonymize_locked( $booking_id, $subject_user_id, $request_email ),
+				BookingMutex::waitSeconds( $booking_id )
+			);
+		} catch ( BookingMutexBusy $e ) {
+			return array( 'busy' );
+		}
+	}
+
+	/**
+	 * The part of anonymize() that runs under the booking's lock.
+	 *
+	 * @return string[]
+	 */
+	private static function anonymize_locked( int $booking_id, int $subject_user_id, string $request_email ): array {
+		// Every decision below reads the database, not a cache filled before
+		// the lock was taken.
+		wp_cache_delete( $booking_id, 'post_meta' );
+
+		// A booking kept for its retention period is left exactly as it is,
+		// so it still matches its person when the period has run out.
+		if ( LegalLock::is_locked( $booking_id ) ) {
+			return array( LegalLock::RETENTION );
+		}
+
+		// A document is being sent: wait for it to be sent and recorded, so
+		// no e-mail goes to the real address after the erasure.
+		if ( LegalClaim::has_live( $booking_id ) ) {
+			return array( 'busy' );
+		}
+
+		// First write: from here on no document path issues anything on this
+		// booking. It stays when the erasure stops half-way, until a later
+		// run finishes it.
+		if ( ! metadata_exists( 'post', $booking_id, ErasedBooking::ERASING_KEY ) ) {
+			update_post_meta( $booking_id, ErasedBooking::ERASING_KEY, gmdate( 'c' ) );
+			if ( ! EmailMatch::meta_exists_now( 'post', $booking_id, ErasedBooking::ERASING_KEY ) ) {
+				return array( 'erasing_mark' );
+			}
+		}
+		LegalClaim::clear( $booking_id );
+
+		$left = self::erase_fields( $booking_id, $subject_user_id, $request_email );
+		if ( array() === $left ) {
+			delete_post_meta( $booking_id, ErasedBooking::ERASING_KEY );
+		}
+
+		return $left;
+	}
+
+	/**
+	 * The erasure itself, once the booking is marked as being erased.
+	 *
+	 * @return string[]
+	 */
+	private static function erase_fields( int $booking_id, int $subject_user_id, string $request_email ): array {
 		$customer_id = (int) get_post_meta( $booking_id, '_mhmrentiva_customer_user_id', true );
 		$text        = (string) wp_privacy_anonymize_data( 'text' );
 
 		foreach ( self::NAME_KEYS as $key ) {
 			self::set_every_row( $booking_id, $key, $text );
 		}
-		foreach ( array_merge( self::PHONE_KEYS, self::FREE_TEXT_KEYS ) as $key ) {
+		foreach ( array_merge( self::PHONE_KEYS, self::FREE_TEXT_KEYS, self::LEGAL_KEYS ) as $key ) {
 			delete_post_meta( $booking_id, $key );
 		}
 		self::write_post_fields( $booking_id, $customer_id, $subject_user_id );
@@ -672,6 +749,17 @@ final class BookingAnonymizer {
 		}
 		if ( $post instanceof \WP_Post && self::author_is_the_person( (int) $post->post_author, $customer_id, $subject_user_id ) ) {
 			$left[] = 'post_author';
+		}
+
+		// From the table: a meta cache filled before the delete would hide rows
+		// left. A read that failed is not "nothing left".
+		global $wpdb;
+		foreach ( self::LEGAL_KEYS as $key ) {
+			$found = self::rows( 'post', $booking_id, $key );
+			if ( array() !== $found || '' !== (string) $wpdb->last_error ) {
+				$left[] = 'legal_docs';
+				break;
+			}
 		}
 
 		if ( self::some_row_left( 'post', $booking_id, '_mhmrentiva_cancellation_data', array( self::class, 'anonymous_cancellation' ) ) ) {
